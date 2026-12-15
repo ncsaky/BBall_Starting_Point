@@ -25,7 +25,10 @@ async function openFreeAgentsTool() {
 async function refreshFreeAgencyAfterOffer(nextRoom) {
   const pages = globalThis.CardPages;
   const onTool = pages?.current?.() === "free-agents";
-  await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
+  // Pass 4: a signing closes his page first and Home is drawn again after; the depth chart keeps its rows through it
+  // (it went back to the top).
+  if (typeof pages?.keepScrolls === "function") await pages.keepScrolls(() => refreshDashboardAfterPhaseMutation("freeagency", nextRoom));
+  else await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
   if (!onTool || dashboardPhaseKind() === "free_agency") return;
   state.data.freeagency = nextRoom;
   renderDashboard();

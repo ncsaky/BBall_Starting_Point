@@ -79,9 +79,9 @@ test('note 10: the outlook is Now, Peak, Floor, Ceiling with each heading centre
 
 test('note 29: a list scrolled down is where you left it when a player page closes', () => {
   const pages = read('card-pages.js');
-  assert.match(pages, /returnPage = currentPage; rememberScrolls\(pageEls\.get\(currentPage\)\);/);
+  assert.match(pages, /returnPage = currentPage; if \(!reopen \|\| !keptScrolls\.has\(saveKey\)\) rememberScrolls\(pageEls\.get\(currentPage\), currentPage\);/);
   assert.match(pages, /function restoreScrolls\(\) \{/);
-  assert.match(pages, /if \(node\.isConnected && !node\.scrollTop\) node\.scrollTop = top;/);
+  assert.match(pages, /saved\.forEach\(putBack\)/);   // pass 4: the behaviour is checked in back_scroll_pass4
   assert.ok(pages.split('restoreScrolls();').length - 1 >= 1, 'closing the player page puts the scroll back');
 });
 

@@ -202,6 +202,69 @@
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 
+  // A list scrolled down (the depth chart, the award races) is where you left it when a player's page closes (UI notes
+  // Dec 11). Pass 4 (the June walkthrough): a signing on his page refreshes Home behind it, so by Back the depth chart
+  // is a new list and went back to the top. The list is found again by its page, classes and place among its likes,
+  // and lined up on the rows that were at its top: the middle of what they each need, so the one player who moved (the
+  // one just signed, now with the roster) doesn't pull it off by a row.
+  const keptScrolls = new Map();
+  const scrollKey = (node) => `${node.tagName.toLowerCase()}${[...node.classList].filter(c => !c.startsWith("is-")).map(c => `.${CSS.escape(c)}`).join("")}`;
+  const scaleOf = (node) => (node.offsetHeight ? node.getBoundingClientRect().height / node.offsetHeight : 1) || 1;
+  function rowsAtTop(node) {
+    const box = node.getBoundingClientRect(), scale = scaleOf(node), seen = new Set(), rows = [];
+    for (const row of node.querySelectorAll("[data-player-id]")) {
+      const id = row.dataset.playerId;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const r = row.getBoundingClientRect();
+      if (r.bottom <= box.top + 1) continue;
+      if (r.top >= box.bottom || rows.length >= 7) break;
+      rows.push([id, (r.top - box.top) / scale]);
+    }
+    return rows;
+  }
+  // Every list scrolled down in a page, noted while it is on screen.
+  function noteScrolls(el, pageId = el?.dataset?.pagesPage || "") {
+    const saved = [];
+    if (!el) return saved;
+    const keyed = typeof CSS !== "undefined" && typeof CSS.escape === "function";
+    for (const node of el.querySelectorAll("*")) {
+      if (!(node.scrollTop > 0)) continue;
+      const key = keyed && node.classList.length ? scrollKey(node) : "";
+      saved.push({node, top: node.scrollTop, el, pageId, key, index: key ? [...el.querySelectorAll(key)].indexOf(node) : -1, rows: keyed ? rowsAtTop(node) : []});
+    }
+    return saved;
+  }
+  function putBack(saved) {
+    let node = saved.node.isConnected ? saved.node : null;
+    if (!node && saved.key) {
+      const root = saved.el.isConnected ? saved.el
+        : (saved.pageId && typeof document !== "undefined" ? document.querySelector(`[data-pages-page="${CSS.escape(saved.pageId)}"]`) : null);
+      node = root?.querySelectorAll(saved.key)[saved.index] || null;
+    }
+    if (!node || node.scrollTop || node.scrollHeight <= node.clientHeight) return;
+    // At the top (scrollTop 0), a row's distance below the list's top edge is its place in the list.
+    const box = node.getBoundingClientRect(), scale = scaleOf(node), wants = [];
+    for (const [id, offset] of saved.rows) {
+      const row = node.querySelector(`[data-player-id="${CSS.escape(id)}"]`);
+      if (row) wants.push((row.getBoundingClientRect().top - box.top) / scale - offset);
+    }
+    wants.sort((a, b) => a - b);
+    node.scrollTop = wants.length ? wants[Math.floor(wants.length / 2)] : saved.top;
+  }
+  // A redraw of the page on screen (a signing from the signing page closes it and then refreshes Home): the lists keep
+  // their rows through it.
+  async function keepScrolls(run) {
+    const el = typeof document !== "undefined" ? document.querySelector(".pages-page:not([hidden]):not(.pages-detail)") : null;
+    const saved = noteScrolls(el);
+    try { return await run(); } finally {
+      if (saved.length) {
+        saved.forEach(putBack);
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => saved.forEach(putBack)));
+      }
+    }
+  }
+
   function attach(ctx) {
     const {dashboard, board, toolbar, nodes, frames, layout, options} = ctx;
     const saveKey = String(options.save || "preview");
@@ -768,7 +831,7 @@
       dashboard.style.setProperty("--pages-scale", String(scale));
     }
 
-    function showDetail(id) {
+    function showDetail(id, {reopen = false} = {}) {
       const frame = frames.get(id);
       if (!frame) return false;
       // A slideshow that stepped aside for this player (its "Back to" button is up) keeps its place.
@@ -778,7 +841,7 @@
       pageEls.get(DETAIL).classList.toggle("is-still", !detailShown && onScreenBefore === DETAIL);
       detailShown = true;
       lastOnScreen.set(saveKey, DETAIL);
-      if (currentPage !== DETAIL) { returnPage = currentPage; rememberScrolls(pageEls.get(currentPage)); announcePage(DETAIL); }
+      if (currentPage !== DETAIL) { returnPage = currentPage; if (!reopen || !keptScrolls.has(saveKey)) rememberScrolls(pageEls.get(currentPage), currentPage); announcePage(DETAIL); }
       detailStack = [...detailStack.filter(other => other !== id && layout[other]?.visible), id];
       openDetails.set(saveKey, [...detailStack]);
       currentPage = DETAIL;
@@ -839,15 +902,16 @@
     // A list scrolled down (the depth chart, the award races) is where you left it when a player's page closes (UI
     // notes Dec 11: "after opening a player's card and closing it you should stay on the scrolling of this"). Hiding a
     // page drops its lists' scroll, so it is noted as the player's page opens and put back once the page is shown again.
-    let savedScrolls = [];
-    function rememberScrolls(el) {
-      savedScrolls = el ? [...el.querySelectorAll("*")].filter(node => node.scrollTop > 0).map(node => [node, node.scrollTop]) : [];
+    // Pass 4 (the June walkthrough): kept outside this board (keptScrolls), since a signing's refresh draws the whole
+    // board again behind his page; the board that comes back reopens his page without noting anything over it.
+    function rememberScrolls(el, pageId) {
+      keptScrolls.set(saveKey, noteScrolls(el, pageId));
     }
     function restoreScrolls() {
-      const saved = savedScrolls;
-      savedScrolls = [];
+      const saved = keptScrolls.get(saveKey) || [];
+      keptScrolls.delete(saveKey);
       if (!saved.length) return;
-      requestAnimationFrame(() => requestAnimationFrame(() => saved.forEach(([node, top]) => { if (node.isConnected && !node.scrollTop) node.scrollTop = top; })));
+      requestAnimationFrame(() => requestAnimationFrame(() => saved.forEach(putBack)));
     }
 
     // Moving to a sidebar page leaves every player page.
@@ -1314,7 +1378,7 @@
         const remembered = (openDetails.get(saveKey) || []).filter(id => open.includes(id));
         // A new save's Welcome is only left by finishing or skipping it, so a redraw behind it never closes it.
         showPage(landingPage(), {keepSlideshow: document.body.classList.contains("welcome-locked")});
-        for (const id of [...open.filter(id => !remembered.includes(id)), ...remembered]) showDetail(id);
+        for (const id of [...open.filter(id => !remembered.includes(id)), ...remembered]) showDetail(id, {reopen: true});
       },
       dispose() {
         disposed = true;
@@ -1579,6 +1643,6 @@
 
   window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, wireStrip, current: () => attached?.current?.() ?? null,
     // The sidebar's job list and the year strip, redrawn where they are (a draft pick's room; app-clipboard.js).
-    refreshProgress: () => attached?.renderProgress?.(), PAGES, GROUPS, PAGE_CARD_IDS});
+    refreshProgress: () => attached?.renderProgress?.(), keepScrolls, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();
