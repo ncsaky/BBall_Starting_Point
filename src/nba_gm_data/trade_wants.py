@@ -39,9 +39,19 @@ def normalize_wants(rows, roster_ids):
             except (TypeError, ValueError):
                 raise ValueError('Choose valid draft rounds and years.') from None
             protection, quality = raw.get('protection', 'any'), raw.get('quality', 'any')
+            swap = raw.get('swap', False)
+            if not isinstance(swap, bool):
+                raise ValueError('Invalid pick preference.')
+            if swap:
+                # A swap right is wanted in the first round only, and carries no protection or quality terms.
+                if rnd != 1:
+                    raise ValueError('Swap rights are only wanted in the first round.')
+                protection, quality = 'any', 'any'
             if rnd not in {1, 2} or not 1 <= first <= last <= 7 or not isinstance(protection, str) or not isinstance(quality, str) or protection not in {'any', 'light', 'unprotected'} or quality not in {'any', 'premium'}:
                 raise ValueError('Invalid pick preference.')
             row.update(round=rnd, **{'from': first, 'through': last}, protection=protection, quality=quality)
+            if swap:
+                row['swap'] = True
         else:
             positions = raw.get('positions', [])
             conditions = raw.get('conditions', [])
@@ -67,8 +77,37 @@ def normalize_wants(rows, roster_ids):
                 if not isinstance(pid, str) or pid not in roster_ids:
                     raise ValueError('Choose an upgrade target on your roster.')
                 row['target_player_id'] = pid
+        if isinstance(raw.get('reason'), str) and raw['reason'].strip():
+            row['reason'] = raw['reason'].strip()[:140]
         result.append(row)
     return result
+
+
+def own_first_years(canonical, team_id, want):
+    """The drafts in a want's window where the team still holds its own first-round pick."""
+    first = next_draft_year(canonical)
+    window = range(first + want.get('from', 1) - 1, first + want.get('through', 3))
+    years = set()
+    for pick in canonical.get('draft_picks', []):
+        if (pick.get('round') == 1 and pick.get('original_team_id') == team_id and pick.get('current_owner_team_id') == team_id
+                and pick.get('status') not in {'used_draft_pick', 'expired_draft_pick'}):
+            try:
+                year = int(str(pick.get('season') or 0)[:4])
+            except ValueError:
+                continue
+            if year in window:
+                years.add(year)
+    return sorted(years)
+
+
+def swap_want_issue(canonical, team_id, want):
+    """Why a first-round swap want cannot work for this team, or None. A swap right trades the holder's own pick for
+    a partner's better one, so a team with no first of its own in those drafts has nothing to swap."""
+    if want.get('kind') != 'picks' or not want.get('swap'):
+        return None
+    if not own_first_years(canonical, team_id, want):
+        return 'You hold none of your own first-round picks in those drafts, so a swap right would have nothing to swap.'
+    return None
 
 
 def wants_for_team(canonical, team_id):
@@ -125,10 +164,35 @@ def next_draft_year(canonical):
     return today.year + (today.month > 6)
 
 
+def _match_swap_want(canonical, team_id, want, asset, base):
+    """A first-round swap want matches a swap right (never a pick) in its draft window that the team could use: one
+    of the two picks it swaps must be the team's own. Matching only; swap rights are valued as they always were."""
+    from . import transactions as tx
+    if asset.get('kind') != 'pick_swap':
+        return base
+    swap = tx.pick_swap_by_id(canonical, asset['id'])
+    if not swap or int(swap.get('round') or 0) != 1:
+        return base
+    try:
+        year = int(str(swap.get('season') or 0)[:4])
+    except ValueError:
+        return base
+    first = next_draft_year(canonical)
+    if not first + want['from'] - 1 <= year <= first + want['through'] - 1:
+        return base
+    ids = [swap.get('team_a_pick_id') or swap.get('primary_pick_id'), swap.get('team_b_pick_id') or swap.get('counterparty_pick_id')]
+    picks = [tx.pick_by_id(canonical, pid) for pid in ids if pid]
+    if picks and not any(p and p.get('current_owner_team_id') == team_id for p in picks):
+        return {**base, 'reasons': ['The team holds neither pick in this swap.']}
+    return {**base, 'status': 'exact', 'score': 1., 'reasons': ['A first-round swap right in the wanted drafts.']}
+
+
 def match_want(canonical, team_id, want, asset, *, acquired=False):
     from . import transactions as tx
     from .save import player_position_tokens
     base = {'want_id': want['id'], 'status': 'none', 'score': 0., 'reasons': []}
+    if want['kind'] == 'picks' and want.get('swap'):
+        return _match_swap_want(canonical, team_id, want, asset, base)
     if want['kind'] == 'picks':
         if asset.get('kind') != 'pick':
             return base  # A swap is not ownership of an unencumbered pick.
@@ -344,6 +408,34 @@ def suggested_wants(canonical, team_id):
     return output[:3]
 
 
+def _signature(want):
+    return (want.get('kind'), bool(want.get('swap')), want.get('round'), want.get('target_player_id'),
+            tuple(sorted(want.get('positions') or [])),
+            tuple(sorted(c['field'] for c in want.get('conditions') or [] if c.get('field') not in {'overall', 'age'})))
+
+
+def recommended_wants(canonical, team_id, existing=(), limit=4):
+    """What the Wants screen offers to add in one click: the team's real needs (the same reading the computer
+    teams use), a first-round swap for a team that is competing and holds its own firsts, and nothing the list already
+    covers. Every row says why in a few words. Read-only; the computer teams' own wants are not touched."""
+    have = {_signature(w) for w in existing}
+    rows = [dict(row) for row in suggested_wants(canonical, team_id)]
+    plan = (canonical.get('team_plans') or {}).get(team_id, {})
+    state = next((s for s in canonical.get('team_strategic_states', []) if s['team_id'] == team_id), {})
+    phase = plan.get('window_phase') or state.get('window_phase') or 'rebuilding'
+    swap = {'id': 'ai_swap', 'kind': 'picks', 'round': 1, 'from': 1, 'through': 3, 'protection': 'any', 'quality': 'any',
+            'swap': True, 'reason': 'A way to move up a draft if a rival\'s first lands better than yours.'}
+    if phase not in {'rebuilding', 'exiting'} and not swap_want_issue(canonical, team_id, swap):
+        rows.append(swap)
+    out = []
+    for row in rows:
+        if _signature(row) in have or any(_signature(row) == _signature(o) for o in out):
+            continue
+        row.setdefault('reason', '')
+        out.append(row)
+    return out[:max(0, min(limit, 6 - len(list(existing))))]
+
+
 def refresh_ai_wants(canonical, saved, stamp):
     from .save import human_controlled_team_ids
     human = human_controlled_team_ids(saved)
@@ -412,6 +504,6 @@ def wants_payload(canonical, saved, team_id):
                 reminder.append({'asset': asset, 'name': label, 'matches': matches})
     token = hashlib.sha256(json.dumps([record.get('revision', 0), reminder], sort_keys=True).encode()).hexdigest()[:20]
     return {'version': VERSION, 'team_id': team_id, 'revision': record.get('revision', 0),
-            'entries': entries, 'suggestions': suggested_wants(canonical, team_id),
+            'entries': entries, 'suggestions': recommended_wants(canonical, team_id, [w for w in entries if w.get('active', True)]),
             'reminder': reminder, 'reminder_token': token, 'fields': list(FIELDS),
             'roster': [{'id': p['id'], 'name': p.get('name'), 'position': p.get('position')} for p in players.values() if p.get('team_id') == team_id]}
