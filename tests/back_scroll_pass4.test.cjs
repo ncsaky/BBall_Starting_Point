@@ -18,17 +18,18 @@ function list(order, {scale = 0.8, scrollTop = 0} = {}) {
     scrollHeight: order.length * ROW, clientHeight: VIEW, offsetHeight: VIEW,
     getBoundingClientRect: () => ({top: TOP, bottom: TOP + VIEW * scale, height: VIEW * scale}),
   };
-  const rows = order.map((id, i) => ({dataset: {playerId: id},
+  // Depth chart rows carry data-depth-id (review, Dec 14: the first version matched data-player-id, which they lack).
+  const rows = order.map((id, i) => ({dataset: {depthId: id},
     getBoundingClientRect: () => ({top: TOP + (i * ROW - node.scrollTop) * scale, bottom: TOP + ((i + 1) * ROW - node.scrollTop) * scale})}));
-  node.querySelectorAll = (sel) => sel === '[data-player-id]' ? rows : [];
-  node.querySelector = (sel) => rows.find((r) => sel === `[data-player-id="${r.dataset.playerId}"]`) || null;
+  node.querySelectorAll = (sel) => sel === '[data-depth-id], [data-player-id]' ? rows : [];
+  node.querySelector = (sel) => rows.find((r) => sel.startsWith(`[data-depth-id="${r.dataset.depthId}"]`)) || null;
   return node;
 }
 function page(node) { const el = {node, isConnected: true, dataset: {pagesPage: 'home'}, querySelectorAll: (sel) => (sel === '*' || sel === 'div.depth-body') ? [el.node] : []}; return el; }
 function load() {
   const ctx = {CSS: {escape: (v) => String(v)}};
   vm.createContext(ctx);
-  vm.runInContext(`${piece}\nlet last = [];\nthis.remember = (el) => { last = noteScrolls(el, 'home'); }; this.putBack = putBack; this.saved = () => last; this.keep = keepScrolls;`, ctx);
+  vm.runInContext(`${piece}\nlet last = [];\nthis.remember = (el) => { last = noteScrolls(el, 'home'); }; this.putBack = putBack; this.saved = () => last; this.keep = keepScrolls; this.noteForRedraw = noteForRedraw;`, ctx);
   return ctx;
 }
 const before = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
@@ -75,17 +76,35 @@ test('Home drawn again from scratch (a new page and a new list): found by its pa
   assert.ok([300, 375].includes(Math.round(fresh.node.scrollTop)), `scrollTop ${fresh.node.scrollTop}`);
 });
 
-test('the signing page: Home redrawn while on screen keeps the depth chart rows', async () => {
+test('a signing\'s Home refresh: the old board noted as it comes down, the new list lined up on the same rows', async () => {
   const ctx = load(), old = list(before, {scrollTop: 300}), el = page(old);
   let fresh = null;
-  ctx.document = {querySelector: (sel) => sel === '.pages-page:not([hidden]):not(.pages-detail)' ? el : sel === '[data-pages-page="home"]' ? fresh : null};
-  const value = await ctx.keep(async () => { old.isConnected = false; el.isConnected = false; fresh = page(list(before)); return 7; });
+  ctx.document = {querySelector: (sel) => sel === '[data-pages-page="home"]' ? fresh : null};
+  // Outside a kept refresh, taking the board down notes nothing.
+  ctx.noteForRedraw(el, 'home');
+  const value = await ctx.keep(async () => {
+    ctx.noteForRedraw(el, 'home');   // CardBoard.unmount -> the pages' dispose(), old markup still on screen
+    old.isConnected = false; el.isConnected = false;
+    fresh = page(list(['G', ...before.filter((id) => id !== 'G')]));
+    return 7;
+  });
   assert.equal(value, 7);
-  assert.equal(Math.round(fresh.node.scrollTop), 300);
+  assert.ok([300, 375].includes(Math.round(fresh.node.scrollTop)), `scrollTop ${fresh.node.scrollTop}`);
+});
+
+test('a kept refresh with no redraw leaves the list alone', async () => {
+  const ctx = load(), node = list(before, {scrollTop: 300}), el = page(node);
+  await ctx.keep(async () => { node.scrollTop = 120; });
+  assert.equal(node.scrollTop, 120);
 });
 
 test('the signing page refresh goes through keepScrolls', () => {
   const fa = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app-free-agency.js'), 'utf8');
   assert.match(fa, /pages\.keepScrolls\(\(\) => refreshDashboardAfterPhaseMutation\("freeagency", nextRoom\)\)/);
   assert.match(src, /showDetail\(id, \{reopen: true\}\)/);
+  const depth = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/home-depth.js'), 'utf8');
+  assert.match(depth, /class="depth-row\$\{fitClass\(row\)\}" data-depth-id=/, 'the rows Back lines up on carry data-depth-id');
+  assert.match(src, /dispose\(\) \{\n\s+if \(currentPage && currentPage !== DETAIL\) noteForRedraw\(pageEls\.get\(currentPage\), currentPage\);/);
+  const talks = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/contract-talks.js'), 'utf8');
+  assert.match(talks, /keep\(\(\) => globalThis\.refreshHome\?\.\(\)\)/);
 });

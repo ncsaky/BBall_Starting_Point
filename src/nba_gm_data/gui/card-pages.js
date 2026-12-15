@@ -212,8 +212,9 @@
   const scaleOf = (node) => (node.offsetHeight ? node.getBoundingClientRect().height / node.offsetHeight : 1) || 1;
   function rowsAtTop(node) {
     const box = node.getBoundingClientRect(), scale = scaleOf(node), seen = new Set(), rows = [];
-    for (const row of node.querySelectorAll("[data-player-id]")) {
-      const id = row.dataset.playerId;
+    // Depth chart rows carry data-depth-id (data-player-id is only on some of their buttons); other lists data-player-id.
+    for (const row of node.querySelectorAll("[data-depth-id], [data-player-id]")) {
+      const id = row.dataset.depthId || row.dataset.playerId;
       if (!id || seen.has(id)) continue;
       seen.add(id);
       const r = row.getBoundingClientRect();
@@ -246,21 +247,32 @@
     // At the top (scrollTop 0), a row's distance below the list's top edge is its place in the list.
     const box = node.getBoundingClientRect(), scale = scaleOf(node), wants = [];
     for (const [id, offset] of saved.rows) {
-      const row = node.querySelector(`[data-player-id="${CSS.escape(id)}"]`);
+      const row = node.querySelector(`[data-depth-id="${CSS.escape(id)}"], [data-player-id="${CSS.escape(id)}"]`);
       if (row) wants.push((row.getBoundingClientRect().top - box.top) / scale - offset);
     }
     wants.sort((a, b) => a - b);
     node.scrollTop = wants.length ? wants[Math.floor(wants.length / 2)] : saved.top;
   }
-  // A redraw of the page on screen (a signing from the signing page closes it and then refreshes Home): the lists keep
-  // their rows through it.
+  // A redraw of Home after a signing: the lists on screen keep their rows through it. They are noted when the old board
+  // is taken down (CardBoard.unmount, before the new markup goes in), so a Back pressed while the refresh is on its way
+  // is covered too (the June walkthrough: Back at 13.6 s, the redraw at 14-16 s, the chart at its top). While a player's
+  // page is up nothing is noted here: Back finds the list itself (keptScrolls).
+  let keeping = 0, carried = [];
+  function noteForRedraw(el, pageId) {
+    if (!keeping) return;
+    const noted = noteScrolls(el, pageId);
+    if (noted.length) carried = noted;
+  }
   async function keepScrolls(run) {
-    const el = typeof document !== "undefined" ? document.querySelector(".pages-page:not([hidden]):not(.pages-detail)") : null;
-    const saved = noteScrolls(el);
+    keeping += 1;
+    if (keeping === 1) carried = [];
     try { return await run(); } finally {
-      if (saved.length) {
-        saved.forEach(putBack);
+      keeping -= 1;
+      if (!keeping && carried.length) {
+        const saved = carried;
+        carried = [];
         if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => saved.forEach(putBack)));
+        else saved.forEach(putBack);
       }
     }
   }
@@ -1381,6 +1393,7 @@
         for (const id of [...open.filter(id => !remembered.includes(id)), ...remembered]) showDetail(id, {reopen: true});
       },
       dispose() {
+        if (currentPage && currentPage !== DETAIL) noteForRedraw(pageEls.get(currentPage), currentPage);
         disposed = true;
         if (attached === api) attached = null;
         observer.disconnect();

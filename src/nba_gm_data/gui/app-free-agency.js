@@ -655,7 +655,7 @@ function freeAgencyOfferPreview(player, room = {}, draft = {}) {
     const signs = sheetQuote ? sheetQuote.player_signs : aav >= Number(sheetTerms.want_millions || 0);
     if (sheetTerms.blocked_reason) verdict = { tone: "blocked", headline: "No offer sheet now", detail: sheetTerms.blocked_reason };
     else if (!cap.ok) verdict = { tone: "blocked", headline: sheetQuote && !sheetQuote.legal ? "Not a legal offer sheet" : "Blocked by the cap", detail: cap.message };
-    else if (!signs) verdict = { tone: "no", headline: "He won't sign this sheet", detail: sheetQuote?.player_reason || `He wants at least ${money(sheetTerms.want_millions)} a year now.` };
+    else if (!signs) verdict = { tone: "no", headline: "He won't sign this sheet", detail: sheetQuote?.player_reason || "He wants more to sign a sheet now." };
     else verdict = { tone: "yes", headline: "He signs the offer sheet", detail: `${player.restricted?.team_abbrev || "His team"} then has until the end of the next day to match. ${cap.message || ""}`.trim() };
     return { playerId: player?.id, aav, years, maxYears, minYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires: false, accepts: signs && cap.ok, ratio, seasons, verdict,
       canSubmit: cap.ok && !sheetTerms.blocked_reason, offerSheet: sheetTerms };
@@ -786,7 +786,7 @@ function freeAgencySigningLayout(room, playerId) {
   const head = sheet ? {text: "Offer sheet", tone: "accent"}
     : player.signing_blocked_reason ? {text: "Can't sign him now", tone: "bad"}
     : near ? {text: "He asks for about his minimum", tone: "good"}
-    : {text: exclusive ? "Your rights" : "Ready to sign", tone: "accent"};
+    : {text: exclusive ? "Your rights" : "On the market", tone: "accent"};
   const star = exclusive ? "" : `<button type="button" class="ui-command cx-chip fa-star signing-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(player.id)}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>`;
   const back = `<div class="cx-wide-head">${chip('data-signing-tab="pay"', "Back to the offer")}</div>`;
   const routeSelect = `<select id="faOfferRoute" data-fa-offer-route aria-label="How you pay" title="${escapeAttr(freeAgencyRouteHelp(draft.route, preview.quote) || "Bird rights, cap room, the minimum, the mid-level or the bi-annual. The game picks the first legal one unless you choose.")}"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" title="${escapeAttr(globalThis.ExceptionHelp?.title(row.route) || "")}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select>`;
@@ -977,7 +977,7 @@ function freeAgencyOfferSheetMarkup(player, draft, preview) {
   const schedule = quoted?.salaries_millions?.length ? `<p class="fa-offer-note"><b>Salary by year:</b> ${quoted.salaries_millions.map((v) => money(v)).join(" · ")}${quoted.backloaded ? ` · you count ${money(quoted.bidder_charges_millions[0])} each year` : ""}</p>` : "";
   return `<div class="fa-offer-sheet" data-fa-offer-sheet>
       <p class="fa-offer-note fa-offer-sheet-words"><b>Offer sheet.</b>${globalThis.Manual?.hint("offer-sheet") || ""} ${escapeHtml(sheet.words || "")}</p>
-      <p class="fa-offer-note">His qualifying offer: ${money(sheet.qualifying_offer_millions)}. He signs a sheet from ${money(sheet.want_millions)} a year today.</p>
+      <p class="fa-offer-note">His qualifying offer: ${money(sheet.qualifying_offer_millions)}.</p>
       ${backload}${schedule}
       ${sheet.blocked_reason ? `<p class="fa-offer-note fa-pay-blocked">${escapeHtml(sheet.blocked_reason)}</p>` : ""}
     </div>`;
