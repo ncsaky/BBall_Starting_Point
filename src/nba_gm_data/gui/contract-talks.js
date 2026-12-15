@@ -1572,15 +1572,16 @@
       const svg = box.querySelector("svg.o3-plot"), g = box.querySelector("[data-o3-drag]");
       if (!svg || !g) return;
       const geo = () => ({T: Number(svg.dataset.t), H: Number(svg.dataset.h), B: Number(svg.dataset.b), yMax: Number(svg.dataset.ymax), ratio: Number(svg.dataset.ratio) || 1, lo: Number(svg.dataset.lo), hi: Number(svg.dataset.hi)});
-      const field = () => el.querySelector("[data-ct-aav]");
+      // The salary box lives on the Offer tab, not beside the plot, so the drag sets the draft itself: the same two steps the
+      // box's input event takes (round to 0.1M, then update()), and the box shows the figure whenever the Offer tab is drawn.
+      const field = () => (inst.ui.draft && !ended(inst.talks) ? inst.ui.draft : null);
       // The plotted figure (average salary a season) the form's first-year salary gives, and back.
       const send = (plotted, final) => {
         const f = field(), k = geo();
-        if (!f || f.disabled) return false;
-        const aav = Math.round(Math.min(k.hi, Math.max(k.lo, plotted)) * k.ratio * 10) / 10;
-        f.value = aav.toFixed(1);
-        f.dispatchEvent(new Event("input", {bubbles: true}));
-        if (final) f.dispatchEvent(new Event("change", {bubbles: true}));
+        if (!f) return false;
+        inst.ui.touched = true;
+        f.aav = Math.round(Math.min(k.hi, Math.max(k.lo, plotted)) * k.ratio * 10) / 10;
+        update();
         return true;
       };
       const place = (plotted) => {
@@ -1598,7 +1599,7 @@
         return (1 - (y - k.T) / (k.H - k.T - k.B)) * k.yMax;
       };
       g.addEventListener("pointerdown", (ev) => {
-        if (ev.button > 0 || !field() || field().disabled) return;
+        if (ev.button > 0 || !field()) return;
         ev.preventDefault();
         inst.dragging = true;
         inst.ui.touched = true;
@@ -1626,9 +1627,9 @@
         const step = {ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, PageUp: 1, PageDown: -1}[ev.key];
         if (step == null && ev.key !== "Home" && ev.key !== "End") return;
         ev.preventDefault();
-        if (!f || f.disabled) return;
+        if (!f) return;
         // Steps are in the figure the box holds (the first-year salary), so a step is always 0.1M there.
-        const held = Number(f.value) || Number(g.getAttribute("aria-valuenow")) * k.ratio;
+        const held = Number(f.aav) || Number(g.getAttribute("aria-valuenow")) * k.ratio;
         const aav = ev.key === "Home" ? k.lo * k.ratio : ev.key === "End" ? k.hi * k.ratio : held + step * (ev.shiftKey && Math.abs(step) < 1 ? 10 : 1);
         inst.ui.touched = true;
         inst.refocusDrag = true;
