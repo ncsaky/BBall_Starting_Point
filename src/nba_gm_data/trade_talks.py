@@ -2499,8 +2499,10 @@ def _talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     if talk.get("chosen") is None:
         talk["chosen"] = talk["subject_id"]
     package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
-    memory = _your_offer(active, save, offer, talk, payload, user_id, today)
-    offers.record_talk_offer(active, save, offer, talk, package, user_id, today)
+    seen: dict[str, Any] = {}
+    memory = _your_offer(active, save, offer, talk, payload, user_id, today, seen=seen)
+    if seen.get("candidate") is not None:
+        offers.record_talk_offer(active, save, offer, talk, package, seen["candidate"], user_id, today)
     if memory and memory.get("worse"):
         standing.change(save, talk["partner_id"], today, gm=round(offers.MEMORY_GM * memory["strength"], 2),
                         why="went back on a better offer")
@@ -2510,7 +2512,8 @@ def _talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
 
 
 def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
-                payload: dict[str, Any], user_id: str, today: str) -> dict[str, Any] | None:
+                payload: dict[str, Any], user_id: str, today: str,
+                seen: dict[str, Any] | None = None) -> dict[str, Any] | None:
     """You put your own package on the table. The AI answers with its own unchanged check: yes (the deal is on the
     table for you to accept), a counter (its near-miss counter, else its price on its ladder), or no. PASS6-NEGO:
     what he remembers of a better offer of yours about this player joins the floors (``trade_offers.memory_check``);
@@ -2530,6 +2533,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         issue = rule_words(next(iter(legality.get("issues") or []), ""))
         talk["thread"].append(_line("them", "That one can't go through." + (f" {issue}" if issue else ""), today))
         return None
+    if seen is not None:
+        seen["candidate"] = candidate
     needed = _needed_price(save, offer, talk, today)
     from .trade_offers import memory_check
     memory = memory_check(active, save, partner, user_id, package, partner_price(candidate, partner),

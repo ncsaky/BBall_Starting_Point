@@ -9312,6 +9312,8 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         before = talks.standing_mark(save, partner, today)  # PASS3-1214: how the deal leaves that GM, said if it moved him
         result = apply_trade_to_state(save, fresh_id, date=today, canonical=canonical, save_label=str(save_path))
         if result.get("status") == "applied":
+            from .trade_offers import done as offer_done
+            offer_done(save, talk)  # PASS6-NEGO: an offer of yours he remembers became this trade
             talks._close(talk, "accepted")
             close_group("accepted_executed")
             from .trade_standing import trade_done

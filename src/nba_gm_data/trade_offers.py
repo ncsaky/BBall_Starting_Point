@@ -955,35 +955,22 @@ def accept_check(active: dict[str, Any], save: dict[str, Any], talk: dict[str, A
 
 
 def record_talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
-                      package: dict[str, Any], user_id: str, today: str) -> None:
-    """Your own package in a talk a team started or you called about (trade_talks._your_offer): remembered with his
-    answer, read from the talk after it answered."""
-    try:
-        candidate = _talks().fresh_candidate(active, package, today, _talks()._seed(offer))
-    except (ValueError, KeyError, TypeError):
-        return
-    if (candidate.get("legality") or {}).get("status") != "legal":
-        return
+                      package: dict[str, Any], candidate: dict[str, Any], user_id: str, today: str) -> None:
+    """Your own package in a talk a team started or you called about (trade_talks._your_offer, which checked it as
+    ``candidate``): remembered with his answer, read from the talk after it answered."""
     table = talk.get("table") or {}
-    stage = talk.get("stage")
-    if stage == "over":
+    if talk.get("stage") == "over":
         answer = "ended"
     elif table.get("agreed"):
         answer = "yes"
     elif table.get("counter"):
         answer = "counter"
     else:
-        answer = "no"
+        answer = "no" if rule_refusal(_evaluation(candidate, talk["partner_id"])) is None else "rule"
     counter = None
     if answer == "counter":
-        from .trade_market import evaluation_price
-        try:
-            fresh = _talks().fresh_candidate(active, table, today, _talks()._seed(offer))
-            counter = {k: deepcopy(table[k]) for k in ("from_team_id", "to_team_id", "from_assets", "to_assets")}
-            counter["price"] = round(evaluation_price(_evaluation(fresh, talk["partner_id"])), 3)
-        except (ValueError, KeyError, TypeError):
-            counter = None
+        counter = {k: deepcopy(table[k]) for k in ("from_team_id", "to_team_id", "from_assets", "to_assets") if k in table}
     entry = _record(active, save, talk["partner_id"], user_id, package, candidate, answer, today, counter=counter,
                     offer_id=(offer.get("proposal") or {}).get("id"))
-    if table and (answer in {"yes", "counter"}):
+    if table and answer in {"yes", "counter"}:
         table["memory_n"] = entry["n"]
