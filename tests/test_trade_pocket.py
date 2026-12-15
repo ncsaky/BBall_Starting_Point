@@ -160,6 +160,29 @@ class PocketTest(unittest.TestCase):
         self.assertEqual(tp.reminders_due(save, "2027-02-04", held), [])   # once
         self.assertNotIn("league_events", save)                            # private: no league event
 
+    def test_a_due_reminder_stops_a_watched_sim_once(self):
+        # PASS6-1215 integration: at a sim day's end (save.py) a due reminder posts its news line and the sim watch's
+        # notice, and a sim someone is watching stops; a scripted run (no Stop button) does not; it fires once.
+        import threading
+        from nba_gm_data.simulation_progress import progress_listener, simulation_stop_requested
+        from nba_gm_data.sim_watch import talk_stops
+        held = league(hold="2027-02-03")
+        for watched in (True, False):
+            save, _, deal = self.pocket(TWO, active=held, remind=True)
+            events = []
+            with patch("nba_gm_data.save.canonical_with_save", lambda canonical, save: held), \
+                    patch("nba_gm_data.transactions.with_transaction_context", lambda league: league), \
+                    progress_listener(events.append, stop_event=threading.Event() if watched else None):
+                self.assertEqual(tp.remind_day({}, save, "2027-02-02"), [])
+                notices = tp.remind_day({}, save, "2027-02-03")
+                self.assertEqual([n["deal_id"] for n in notices], [deal["id"]])
+                self.assertEqual(simulation_stop_requested(), watched)
+                stops = talk_stops()
+                self.assertEqual([(s["what"], s["deal_id"]) for s in stops], [("pocket", deal["id"])])
+                self.assertEqual(tp.remind_day({}, save, "2027-02-04"), [])
+            self.assertTrue(any(e.get("talk_offers") for e in events))
+            self.assertEqual([n["kind"] for n in save.get("news_items", [])], ["pocket_reminder"])
+
     def test_a_hold_past_the_deadline_waits_for_the_window(self):
         held = league(hold="2027-02-10")
         save, _, deal = self.pocket(TWO, active=held)

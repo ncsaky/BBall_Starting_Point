@@ -2955,6 +2955,9 @@ def advance_save_day(
     # as a contract change for the rest of the day's work).
     from .contract_talks import daily_update as contract_talks_day
     contract_talks_day(canonical, save, target)
+    # PASS6-1215: pocketed deals whose reminder is due today (news, notice, a stop for a watched sim). Cheap otherwise.
+    from .trade_pocket import remind_day as pocket_remind_day
+    pocket_remind_day(canonical, save, target)
     # PLAYERS-AS-PEOPLE: once a month, the minutes each player expects for his level, and the AI trade-pressure list
     # without the players whose reason for being on it has passed.
     from .player_people import monthly_moods, prune_trade_pressure, refresh_expectations

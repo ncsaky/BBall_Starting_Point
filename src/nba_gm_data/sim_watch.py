@@ -199,3 +199,20 @@ def watch_talk_offer(save: dict[str, Any], alert: dict[str, Any]) -> None:
 def talk_stops() -> list[dict[str, Any]]:
     """The offers in contract talks that arrived during this request's sim (empty when none did)."""
     return list((watch_state() or {}).get("talks") or [])
+
+
+def watch_pocket_reminder(save: dict[str, Any], notice: dict[str, Any]) -> None:
+    """PASS6-1215: a pocketed deal's reminder came due today (trade_pocket.remind_day). Shown like an agent's call (the
+    same notice list, ``what`` "pocket"): the progress updates carry it and a watched sim stops at the end of the day,
+    so the user can restore the deal on the day it can be made."""
+    state = watch_state()
+    if state is None:
+        return
+    alert = {"id": f"pocket|{notice.get('deal_id')}|{notice.get('date')}", "what": "pocket",
+             "deal_id": notice.get("deal_id"), "team_id": notice.get("team_id"),
+             "name": notice.get("name") or "Pocketed deal", "date": notice.get("date"),
+             "state": notice.get("state"), "text": notice.get("text")}
+    state.setdefault("talks", []).append(alert)
+    emit_progress(save, "talks", talk_offers=[alert])
+    if watching_for_talks():
+        request_simulation_stop_from_game()

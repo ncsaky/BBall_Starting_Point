@@ -566,6 +566,25 @@ def reminders_due(save: dict[str, Any], day: str, active: dict[str, Any] | None 
     return notices
 
 
+def remind_day(canonical: dict[str, Any], save: dict[str, Any], day: str) -> list[dict[str, Any]]:
+    """A sim day's end (save.py, after the contract talks' day): the pocketed deals whose reminder is due today get
+    their news line (``post_reminders``) and the sim watch's notice, which stops a sim someone is watching
+    (``sim_watch.watch_pocket_reminder``). The league is built only on a day something is due."""
+    if not reminders_due(save, day):
+        return []
+    from .save import canonical_with_save
+    from .transactions import with_transaction_context
+    active = with_transaction_context(canonical_with_save(canonical, save))
+    notices = reminders_due(save, day, active)
+    if not notices:
+        return []
+    post_reminders(save, notices, day)
+    from .sim_watch import watch_pocket_reminder
+    for notice in notices:
+        watch_pocket_reminder(save, notice)
+    return notices
+
+
 def _quoted(deal: dict[str, Any]) -> str:
     return f"“{deal.get('name') or deal.get('auto_title') or 'Deal'}”"
 

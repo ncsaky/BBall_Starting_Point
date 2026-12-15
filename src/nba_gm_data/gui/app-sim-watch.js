@@ -127,6 +127,14 @@ function simInjuryNoticeMarkup(injury, index) {
 // PASS6-CALL: one of your players (or a free agent) has made you an offer in contract talks: his call, his answer with a
 // counter, a call back. The sim stops at the end of that day; the button opens his talks.
 function simTalkNoticeMarkup(talk, index) {
+  if (talk.what === "pocket") {
+    // PASS6-1215: a pocketed deal's reminder came due (the sim stopped at the end of that day); the button restores it.
+    return `<article class="sim-notice is-talk is-pocket${simNoticeClasses(talk)}" data-sim-notice-key="${simNoticeKey(talk)}">
+    <div class="sim-notice-body"><h4>Pocketed deal</h4>
+      <p>${escapeHtml(talk.text || "")}</p>
+      <button type="button" class="sim-notice-action" data-sim-talk-open data-index="${index}">Open the deal</button></div>
+  </article>`;
+  }
   const face = (typeof knownPlayerRow === "function" ? knownPlayerRow(talk.player_id) : null)?.headshot_url || talk.headshot_url || "";
   const title = talk.what === "counter" ? `${talk.name}'s agent answered` : `${talk.name}'s agent called`;
   const offer = talk.offer ? `${money(talk.offer.aav)} × ${Number(talk.offer.years)}` : "";
@@ -200,10 +208,12 @@ const simListWords = (names) => (names.length > 1 ? `${names.slice(0, -1).join("
 
 function simStopMessage(injuries, date, talks = []) {
   const hurt = [...new Set((injuries || []).map((row) => row.name))];
-  const callers = [...new Set((talks || []).map((row) => row.name))];
+  const callers = [...new Set((talks || []).filter((row) => row.what !== "pocket").map((row) => row.name))];
+  const pocketed = (talks || []).filter((row) => row.what === "pocket").length;
   const parts = [];
   if (hurt.length) parts.push(`${simListWords(hurt)} ${hurt.length > 1 ? "are" : "is"} hurt`);
   if (callers.length) parts.push(`${callers.length > 1 ? `the agents of ${simListWords(callers)} called` : `${callers[0]}'s agent called`}`);
+  if (pocketed) parts.push(pocketed > 1 ? `${pocketed} pocketed deals can be made` : "a pocketed deal can be made");
   const words = parts.join(". ");
   return `Stopped ${formatDashboardShortDate(date) || "today"}: ${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 }
@@ -217,6 +227,13 @@ async function openSimTalk(talk) {
   window.SimRecap?.cancel();
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
+  if (talk.what === "pocket") {
+    // A pocketed deal: the Trade Room's Pocketed tab, then the deal itself restored into the Builder.
+    if (typeof openTradeRoomModal !== "function") return;
+    await openTradeRoomModal("builder", {pocket: true});
+    if (talk.deal_id && globalThis.TradePocket?.restore) return globalThis.TradePocket.restore(talk.deal_id);
+    return;
+  }
   const id = String(talk.player_id || "");
   if (talk.talks === "extension" && typeof openExtensionNegotiation === "function") return openExtensionNegotiation(id);
   if (typeof freeAgencyCandidate === "function" && typeof openFreeAgentNegotiation === "function" && freeAgencyCandidate(id)) return openFreeAgentNegotiation(id);
@@ -291,7 +308,7 @@ async function openSimOffers(notice) {
 function onSimNoticeClick(event) {
   const talk = event.target.closest("[data-sim-talk-open]");
   if (talk) {
-    if (state.simulationRunning) return showToast("His talks open once the sim has stopped.");
+    if (state.simulationRunning) return showToast("It opens once the sim has stopped.");
     return openSimTalk(simNotices.talks[Number(talk.dataset?.index) || 0]).catch((error) => showToast(error.message || "Could not open the talks.", true));
   }
   const look = event.target.closest("[data-sim-offer-look]");
