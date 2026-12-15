@@ -103,7 +103,7 @@
 
   // The right column is three tabs, one thing at a time (a 1280x720 screen has room for one list, not all three):
   // what the team wants and what of yours fits, what it would sell, and its core and roles.
-  const RIGHT_TABS = [["wants", "Wants"], ["block", "For sale"], ["core", "Core and roles"]];
+  const RIGHT_TABS = [["wants", "Wants"], ["block", "Trading block"], ["core", "Core and roles"]];
   let rightTab = "wants";
 
   function wantsPanel(payload) {
