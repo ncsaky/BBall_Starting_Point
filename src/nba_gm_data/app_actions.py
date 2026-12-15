@@ -8936,7 +8936,7 @@ def user_trade_offers_payload(
     # TALKS-YOU-CALL: your own calls sit at the top of the inbox, after a team's call back (TALKS-CALLBACK).
     from .trade_talks import is_user_call
     for group in sorted(grouped.values(), key=lambda rows: (not (rows[0].get("talk") or {}).get("called_back"),
-                                                             not is_user_call(rows[0]))):
+                                                             not (is_user_call(rows[0]) or (rows[0].get("offer_context") or {}).get("source") == "user_offer"))):
         offer = group[0]
         item = enhance_trade_candidate(active, offer, save=save, context=presentation)
         # PASS6-NEGO: an AI team's offer shows its deal, never its exact willingness numbers.

@@ -1,6 +1,6 @@
 # PASS6-NEGO · Private Builder, real offers, GMs who remember (Pass 6 worker, Opus)
 
-Progress: 2/8 - design written; baseline AI-trades run started; building the private read
+Progress: 6/8 - built and tested; AI-trades comparison running; checking it in the game next
 
 ## Design (written before building, Dec 15)
 
