@@ -1,6 +1,112 @@
 # PASS6-NEGO · Private Builder, real offers, GMs who remember (Pass 6 worker, Opus)
 
-Progress: 6/8 - built and tested; AI-trades comparison running; checking it in the game next
+Progress: 8/8 - done; report below, waiting for review
+
+## Report (Dec 15)
+
+**TL;DR.** Checking a deal in the Trade Builder is now private and shows a read in words, never the other GM's exact
+numbers. "Make offer" sends the deal for real: his answer goes into the talks, costs patience, and he remembers it.
+Pulling a deal he said yes to and coming back at once with a clearly worse one gets a believable "we're not going
+backwards". That fades over about a month, and it is dropped after an injury, a trade or signing, or a different target.
+
+**What changed for the player**
+- **Check** (was "Ask ATL") is your assistant's read. It answers in one of five words: Would likely accept, Close,
+  They'd want more, Well short, or Not interested (with his reason). Nothing is sent and nothing is saved. Salaries,
+  cap, roster, legality, every asset's value and your own team's numbers stay exact. For an illegal deal it gives the
+  rule that breaks it and "If it were legal: <read>".
+- **Make offer** sends the deal. He answers in the Builder:
+  - Yes: "You have a deal", with Accept trade or Withdraw.
+  - His usual exact counter: Accept counter, Edit or End talks.
+  - No, in words.
+  - It also appears at the top of the Offers inbox as "Your offer", with the same buttons.
+  - A final offer gets a yes or a no.
+  - Offers past his patience count as pressing, as in the talks: they cost standing and he may end the talks.
+- **Memory**: when a worse offer runs into an earlier one, he points to it. In the game check (Atlanta): "Earlier today
+  you offered Collin Murray-Boyles and a 2037 first-round pick for Bennett Petrovic-Lundqvist, and we said yes. We're
+  not going backwards. We'd still do that one." The earlier deal goes back on the table, and standing with him drops
+  a little. The Check read also says "He remembers a better offer you made", with the history under Details.
+- Unchanged: Anything Else, Redirect, Find Pick Years, the Trade Finder (a Finder deal is already agreed, so Accept is
+  still instant), AI-to-AI trading, and AI offers to you.
+
+**Design, in brief.** The full design is below. Where the build differs from it:
+- The read uses his real answer's own margin, including his standing ask, the best rival bid and the memory floor.
+  A hidden offset is added, fixed per general manager for 14 days. It spreads ±3.5 points when your assistant knows
+  him only by reputation, ±2.75 after a few dealings and ±2.0 after three or more. Real offers sharpen it; checks
+  never do.
+- Band edges: +4, −4 and −20 points.
+- The memory floor is the earlier price minus 5 points × star scale ÷ strength. Strength is full for 7 days and fades
+  to nothing at day 30. It is zero after an injury in either package or a trade or signing by either team. It halves
+  in deadline week and when the target is being shopped. A new general manager starts fresh.
+- The standing cost is 2 × strength.
+- Counter buttons are Accept counter, Edit and End talks (not "Decline").
+
+**Evaluation** (copied Washington save, Dec 16 2034; `scripts/research/nego_offer_eval.py` and
+`nego_ai_trades_check.py`; output in `output/p6-nego/`)
+- **(a) Writes nothing.** 50 private checks of varied packages. 10 files hashed (the save, its history database and side
+  files): none changed. No hidden number reached a response. No counter appeared. All five read words came up.
+- **(b) The line can't be found by stepping.** The test stepped packages in 0.25-point steps; within a 14-day stretch
+  the same package always read the same. The read flips at the hidden offset's edge, not at his line. Brooklyn
+  (reputation only) read "Close" from −4.0 to +3.75 points in one stretch, then −0.75 to +7.0, −6.75 to +1.0 and
+  −5.25 to +2.5 in the next three; his real line is 0 in all of them. Over 276 packages, New York first said yes at
+  +0.68, but the read only said "Would likely accept" from +7.12.
+- **(c) The read matches his answer.**
+  - 276 legal packages to 9 teams: 269 in the same band (97%), 7 one band off, none further.
+  - Every "Would likely accept" read was a real yes (169 of 169); 2 of the 171 real yeses read "Close".
+  - Near the line (within 10 points): 29 of 34 in the same band.
+- **(d) Memory** (Portland, Rafael Walters). Offer A was AJ Dybantsa, which he accepts easily. Offer B was
+  Murray-Boyles and two firsts, which he accepts on its own ("You have a deal"). B sent after A was withdrawn:
+
+  | When B is sent | His answer | Standing cost |
+  |---|---|---|
+  | At once | No, points to A, A re-tabled | −2.0 |
+  | After an injury | Yes | none |
+  | 10 days later | No | −1.74 |
+  | 20 days later | No | −0.87 |
+  | 30 days later | Yes | none |
+  | Asking for a different player | Yes | none |
+
+  Unit tests cover the rest: a trade or signing since, deadline week, a shopped target, a new general manager, the same
+  offer again, a small step down, and talks he started.
+- **(e) AI trading unchanged.** 30 days from Dec 16 2034, fixed seed, before and after: 6 AI-to-AI trades each, the
+  same trades in the same order, the same 18 AI offers to you, and the same trade-market ledger. This run predates the
+  last small fixes, which only touch your own offers.
+
+**Tests**
+- New: 20 Python tests (`tests/test_trade_offers_nego.py`) and 9 browser tests (`tests/trade_offer_nego.test.cjs`).
+- 40 trade, talks and multiplayer modules (572 tests): all pass.
+- All 154 browser test files (1,055 tests): all pass.
+- The full suite has not been run.
+- Updated pins:
+  - `trade_room_redo.test.cjs`: no "3.0 short of their price", and the needle sits at the band's place. The exact
+    margin is hidden by design.
+  - `trade_market_board.test.cjs`: the Final offer box now lives in trade-offer.js.
+
+**Found in the game check and fixed:** the Builder names players by name, so Make offer now resolves them to ids and
+labels. Before the fix, an offer saved with a name in place of an id broke the Offers inbox for that save. The Make
+offer button also comes back after an error.
+
+**Files.**
+- New: `trade_offers.py`, `gui/trade-offer.js`, the two test files and the two research scripts.
+- Changed: `trade_talks.py`, `app_actions.py`, `gui/app-trades.js` (the readout slot and offer flow only),
+  `gui/app-trade-tiles.js`, `gui/trade-talks.js`, `trade-room.css`, `trade-talks.css`, `index.html` (cache tags; merge
+  with other workers' bumps).
+
+**Open questions for the user**
+1. A yes to Make offer leaves the deal waiting with Accept trade (two clicks, so you can still back out). Should it go
+   through at once instead?
+2. Do the band words and widths feel right? How wide should the uncertainty be?
+3. Do the memory numbers feel right: about half a second-round pick of "materially worse", full for a week, gone after
+   a month, a small standing cost?
+4. Trade analysis still shows what the other team thinks each incoming asset is worth (Atlanta valued Murray-Boyles
+   at 460.9, against his listed 354.4). That counts as an asset estimate, so it stays. Together with what they send,
+   it gives a rough idea of their gain, but never their line. Hide it?
+5. Over several two-week stretches a patient user could average reads to close in on the line. Acceptable, or
+   should the offset change less often?
+6. Offers involving three teams get a yes or a no only (counters exist only for two teams).
+7. Older issue, not changed: the trade action still trusts the page's "accepted" flags. A server re-check before
+   any trade would close that. Finder results also still carry numbers in their data (Anything Else needs them),
+   though the page no longer draws them.
+8. In multiplayer, the other human team's numbers are now hidden in the panels too.
 
 ## Design (written before building, Dec 15)
 
