@@ -1,6 +1,88 @@
 # PASS6-FIT · The fit constellation in every trade decision (Pass 6 worker, Opus)
 
-Progress: 2/8 - map comparison (more than five) in the Your Team fit map
+Progress: 8/8 - done, report below (status: review)
+
+## Report (Dec 15, PASS6-FIT, for review)
+
+**TL;DR.** The fit map now compares two fives on one map (the five now and the five after a move, or your five and a
+bench preview), and it opens from every trade decision: the Trade Builder, "What it does › The team", incoming offers
+and talks, another team's player card and a free agent. Every player shows the coach's projected role ("Starts, about
+36 min", "Bench, about 12 min", "Out of the rotation"); a newcomer never shows zero minutes.
+
+**What changed for the player**
+- *Two fives on one map.* Where the two fives differ, that place holds both players inside one faint oval (yours first,
+  the other beside or below); the four who stay keep their places, so nobody jumps. A newcomer takes the place of the
+  starter he replaces. A long-pill picker at the top reads "Your five | Both | Preview" (in trades "Now | Both | After
+  the deal"; on a player card "Now | Both | With Harper"). Shown only while two fives differ, so a plain map is unchanged.
+  - *Preview / After the deal* (default): that five's links; links it gains get a small "+" flag, links it loses stay
+    faint and dashed beside the player who leaves. The panel names the five, says what changes against yours, then the
+    links gained, lost and changed.
+  - *Your five / Now*: your five on its own, with the minutes as they are now.
+  - *Both*: each alternative read in his own five ("Wallace or Harper · With Haliburton, Dybantsa, Murray-Boyles and
+    Kessler. Each five read on its own."), his role, his links, then links between the four that exist in one five only.
+    No five-wide notes and no verdict in this view. The two alternatives are never linked.
+  - Clicking one alternative reads his five; clicking him again shows both. Bench swaps, Undo and Reset work as before.
+- *Numbers only inside a named five.* Ball-screen and shot-share numbers ("about 4 in 10 of Haliburton's ball screens")
+  appear only for the five on show, which the panel names. A pair read in "its most likely five" uses words ("would be
+  one of Tatum's main ball screeners", "both want the ball"), since those fives differ pair by pair and their numbers
+  contradicted each other. A handler's own trap rate stays a number (it is his, in any five).
+- *Several reasons per pair* are drawn as separate badges along the line (already partly true; now spread and
+  flagged per reason in comparisons).
+- *Trade Room › What it does › The team* replaces "On the floor after the deal" with "Five on the floor": five tiles,
+  place by place; a changed place shows "Wallace → Harper" highlighted; each tile has the projected role, and a starter
+  whose minutes the move changes shows "was 32". Below: any bench player whose rotation status changes (Now / After
+  the deal), the five's change lines ("Harper for Wallace: more creation."), "Links gained / Links lost" icons (each
+  with its sentence on hover), and a Fit map button.
+- *Builder:* a "Fit map ↗" button in the steps bar for the deal as it stands (read a moment after the deal stops
+  changing; a slow answer for an older deal is kept, never shown for the new one).
+- *Offers and talks:* a "Fit map" button beside the package of any offer or talk proposal on the desk.
+- *Player card (another team) and free agents:* a "Fit map" button under "With your players". He opens in the place of
+  the starter he would push hardest (same position, fewest minutes), against your five, as a labelled preview: the game
+  itself keeps your five when nobody leaves, so he would start on the bench.
+
+**Projected roles.** Read from the game's own rules, nothing saved: after a move, the plan the game sets on the next
+game day (your plan for the players who stay; each newcomer gets the coach's own minutes for him on the new roster,
+taken first from the minutes of the players who leave, then a minute at a time from the biggest plans); the five is
+your five less anyone who left, the open place filled the way the game fills it. Labelled "Projected after the move,
+everyone available" with the explanation on hover. Your Team keeps "your minutes as set".
+
+**Prototype choice (step 1).** Built in Your Team first (bench swap → split place, three-way picker). Considered and
+rejected: six nodes on one court (reads as six on the floor), and two maps side by side (positions jump, double clutter).
+Chose: one map, one shared place per difference, one picker. At the foot of the court the pair stands one above the
+other with names outside, so a line from the other foot never runs through the first player.
+
+**Tests.** Python `tests.test_fit_map` 16/16 (new: newcomer gets the coach's minutes; arriving starter "Starts, about N
+min", never 0; each five read on its own with its own links, the leaving player never in a pair, swap or bench;
+several links per pair, each its own kind; numbers only in the named five; an asked five read against an asked base
+keeps minutes). `test_lineup_fit`, `test_pair_fit`, `test_roster_fit`, `test_team_fit`: 51/51. Browser: new
+`tests/fit_map_compare.test.cjs` 7/7 (positions, gained/lost marks, no link between alternatives, Both view has no
+five-wide notes, roles, offer/talk requests and button placement, the card's one-arrival preview);
+`pair_fit_moves_ui.test.cjs` 8/8 (two outdated PASS 5 checks rewritten for the new summary); pair_fit_ui, trade_fit,
+free_agency_room, offer_views, trade_talks (+1214), trade_builder_steps, trade_workspace, trade_room_redo,
+player_card_layers, card_1202, trade_counter_offer, trade_projection, talks_phase2_pass4, trade_talk_targets_pass4 all
+pass. The full suite has not been run.
+
+**Speed** (Washington, Dec 16 2034 copy; server warm with the save loaded): a new deal in the Builder 0.45-0.55 s
+(read in the background after a 0.45 s pause), the same deal again 0.008 s; a preview five inside the map 0.42 s; the
+first fit read of a session about 4.9 s (builds the league spreads once, as before). Loading this large save in a fresh
+process takes 22 s, unchanged and not part of the fit.
+
+**Open items / decisions for the coordinator**
+1. *Two minute projections on one page.* The Trade Room's "Who plays" table (trade_team_impact_payload, not mine) shows
+   different minutes from the fit's projection (e.g. Murray-Boyles 34→29 there, "about 24" in the five tiles; the
+   table also ignores injured players differently). Suggest making the table use `_fit_projection` so the page agrees.
+2. Hooks outside the fit section: `app-trades.js` offer list line (`tradeFitOfferCard(offerCard(...))`, one line) and
+   the steps-bar slot from `tradeFitAfterRender`; `roster-fit.js` and `app-free-agency.js` one button each. No edit to
+   trade-talks.js or app-trade-tiles.js.
+3. No incoming offers existed in the test save, so the offer/talk button was checked only by browser tests.
+4. At 1280x720 the map is small and the side panel scrolls in Both view; unchanged layout from Pass 5.
+
+**Files:** `src/nba_gm_data/fit_map.py`, `app_actions.py` (`_fit_projection`, `_fit_minutes`, `lineup_fit_action`,
+`PROJECTION_WORDS`), `gui/fit-map.js`, `gui/fit-map.css`, new `gui/trade-fit.js`, `gui/app-trades.js` (fit section +
+one line), `gui/roster-fit.js`, `gui/app-free-agency.js`, `gui/index.html` (cache tags + trade-fit.js),
+`tests/test_fit_map.py`, `tests/pair_fit_moves_ui.test.cjs`, new `tests/fit_map_compare.test.cjs`.
+**Screenshots** (worktree `output/p6-fit/shots-1440x900/` and `shots-1280x720/`): 1 your-team preview, 2 your-team
+both, 3 builder steps bar, 4 trade "The team", 5 trade map after, 6 trade map both, 7 player card, 8 player card map.
 
 ## Objective (the user's words, condensed)
 The user loves the new constellation (Pass 5 fit map) and wants it much more. Make the complete constellation available
