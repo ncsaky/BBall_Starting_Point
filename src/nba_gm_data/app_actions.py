@@ -547,6 +547,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "contract_talks_act",
                 "contract_promises",
                 "contract_talks_quote",
+                "contract_comparables",
                 "player_talk",
                 "player_talk_answer",
                 "narrative_settings",
@@ -991,6 +992,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return contract_talks_act_action(root, canonical, save_path, payload)
     if action == "contract_talks_quote":
         return contract_talks_quote_action(canonical, save_path, payload)
+    if action == "contract_comparables":
+        return contract_comparables_action(canonical, save_path, payload)
     if action == "contract_promises":
         return contract_promises_action(canonical, save_path, payload)
     if action == "player_talk":
@@ -1247,6 +1250,12 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return team_fit_action(root, canonical, save_path, payload)
     if action == "move_fit":
         return move_fit_action(root, canonical, save_path, payload)
+    if action == "roster_fit":
+        return roster_fit_action(root, canonical, save_path, payload)
+    if action == "lineup_fit":
+        return lineup_fit_action(root, canonical, save_path, payload)
+    if action == "extension_board":
+        return extension_board_action(canonical, save_path)
     if action == "set_pair_preference":
         return set_pair_preference_action(root, canonical, save_path, payload)
     if action == "set_player_rest":
@@ -4601,13 +4610,13 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
 
 
 def _fit_minutes(active: dict[str, Any], save: dict[str, Any], team_id: str, adding: list[str]) -> dict[str, float]:
-    """Minutes for the fit's likely fives: the team's plan (everyone available); an incoming player (a trade or a
-    signing) at his projected minutes."""
+    """Minutes for the fit's likely fives: the team's plan (everyone available). An incoming player (a trade or a
+    signing) gets none of his own: his role is the coach's call, never his old team's (PASS 5); the reads count him in
+    the rotation all the same (roster_fit.Member.arriving)."""
     from .save import rotation_plans
     minutes = dict(rotation_plans(active, save, team_id)[1])
-    for player in active.get("players", []):
-        if str(player.get("id")) in adding:
-            minutes[str(player["id"])] = float(player.get("minutes_projection") or 0.0)
+    for pid in adding:
+        minutes[str(pid)] = 0.0
     return minutes
 
 
@@ -4648,6 +4657,160 @@ def move_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payl
     adding = [str(i) for i in payload.get("adding") or [] if str(i) not in mine]
     minutes = _fit_minutes(active, save, team_id, adding)
     return move_fit(root, active, save, team_id, without=without, adding=adding, minutes=minutes)
+
+
+_SMALL_CACHE_GUARD = threading.Lock()
+
+
+def _cache_put(cache: dict[Any, Any], key: Any, value: Any, limit: int) -> None:
+    """Store in a small first-in-first-out cache. The server answers requests on several threads, so the oldest entry
+    is evicted under a lock (two requests evicting at once raised KeyError: Pass 5 review)."""
+    with _SMALL_CACHE_GUARD:
+        cache[key] = value
+        while len(cache) > limit:
+            cache.pop(next(iter(cache)), None)
+
+
+_LINEUP_FIT_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """PASS 5: the five on the floor and how the shown players connect (fit_map.read): links between named teammates
+    from the game's own rules, the five's few standout notes, each player's role from his own inputs, and every
+    one-player substitution from the bench so a preview is instant. Read-only, from the shared read of the save.
+    payload: `five` (the five the page shows), `ids` (every player it shows, the five included), `minutes` (each one's
+    minutes as shown), and for a trade or a signing `without` (the GM's players leaving) and `adding` (players joining;
+    they get no minutes of their own: the page never assumes a newcomer keeps his old team's role), `focus` (only the
+    pairs with these players) and `swaps` (false: no bench previews)."""
+    from . import fit_map as FM
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
+    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    players = {str(p.get("id")): p for p in active.get("players", [])}
+    mine = [pid for pid, p in players.items() if p.get("team_id") == team_id]
+    without = {str(i) for i in payload.get("without") or [] if str(i) in mine}
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4]
+    roster = [pid for pid in mine if pid not in without] + adding
+    ids = [str(i) for i in payload.get("ids") or [] if str(i) in roster] or roster
+    ids = list(dict.fromkeys(ids))
+    minutes: dict[str, float] = {}
+    for pid, value in (payload.get("minutes") or {}).items():
+        try:
+            if str(pid) in ids:
+                minutes[str(pid)] = max(0.0, min(48.0, float(value)))
+        except (TypeError, ValueError):
+            continue
+    if not payload.get("minutes"):
+        from .save import rotation_plans
+        plan = rotation_plans(active, save, team_id)[1]
+        minutes = {pid: float(plan.get(pid, 0.0)) for pid in ids if pid not in adding}
+    for pid in ids:
+        minutes.setdefault(pid, 0.0)
+    five = [str(i) for i in payload.get("five") or [] if str(i) in ids]
+    if len(set(five)) != 5:
+        # The GM's five at full strength (a stand-in for a hurt starter counts as the starter, as the plan's minutes
+        # do), less anyone a deal sends away, filled by minutes.
+        from .save import starting_five_rows
+        try:
+            saved = [str(row.get("in_for") or row.get("player_id")) for row in starting_five_rows(active, save, team_id, persist=False)]
+        except Exception:  # noqa: BLE001 - a read never fails on the five: minutes order it instead
+            saved = []
+        five = [pid for pid in dict.fromkeys(saved) if pid in ids][:5]
+        five += [pid for pid in sorted(ids, key=lambda pid: (-minutes.get(pid, 0.0), pid)) if pid not in five][:5 - len(five)]
+    focus = [str(i) for i in payload.get("focus") or [] if str(i) in ids] or None
+    # `base`: the GM's own five, when the page previews another (the fit map's second swap): every five is compared
+    # with it, never with the five in between.
+    base = [str(i) for i in payload.get("base") or [] if str(i) in ids]
+    base = base if len(set(base)) == 5 else None
+    key = json.dumps([context.get("revision"), ids, five, minutes, sorted(without), adding, bool(payload.get("swaps", True)), focus, base],
+                     sort_keys=True, default=str)
+    hit = _LINEUP_FIT_CACHE.get(key)
+    if hit is not None:
+        return hit
+    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=bool(payload.get("swaps", True)), focus=focus, base=base)
+    out.update({"team_id": team_id, "adding": adding, "without": sorted(without)})
+    _cache_put(_LINEUP_FIT_CACHE, key, out, 24)
+    return out
+
+
+def roster_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """OFFER-PROTO-1215: what a player lets the GM's team do and what it would lose (roster_fit.py). Read-only.
+    payload: `player_id` for one player's card (his own team's player: what he gives, and the rotation without him; any
+    other player: the rotation with him in it); or `without` / `adding` for a trade or a signing (what changes for the
+    players who stay); or `scan` for the Minutes chart (each player's effect if he left the rotation or joined it).
+    `minutes` (optional, the GM's players only) replaces the plan's minutes, so Minutes reads the chart as it stands."""
+    from . import roster_fit as RF
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    players = {str(p.get("id")): p for p in active.get("players", [])}
+    mine = {pid for pid, p in players.items() if p.get("team_id") == team_id}
+    without = [str(i) for i in payload.get("without") or [] if str(i) in mine]
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine]
+    plan = _fit_minutes(active, save, team_id, adding)
+    for pid, value in (payload.get("minutes") or {}).items():
+        try:
+            if str(pid) in mine:
+                plan[str(pid)] = max(0.0, min(48.0, float(value)))
+        except (TypeError, ValueError):
+            continue
+    before = RF.rotation(root, active, team_id, plan)
+    out: dict[str, Any] = {"team_id": team_id}
+    if payload.get("scan"):
+        rows = {}
+        base = RF.pair_options(root, before)
+        for member in before:
+            changed = dict(plan)
+            playing_now = member.minutes > 0
+            changed[member.pid] = 0.0 if playing_now else max(1.0, float(players[member.pid].get("minutes_projection") or 0.0))
+            c = RF.compare(root, before, RF.rotation(root, active, team_id, changed), base)
+            lines = [f"{RF.PF._first(r['name'])} {r['text']}" for r in c["pairs"] if r["status"] in ("lost", "gained", "eased", "new")][:2]
+            lines += [j["text"] for j in c["jobs"] if j["status"] in ("lost", "gained")][:1]
+            if lines:
+                rows[member.pid] = {"when": "out" if playing_now else "in", "lines": lines[:2]}
+        out["scan"] = rows
+        return out
+    player_id = str(payload.get("player_id") or "")
+    if player_id:
+        player = players.get(player_id)
+        if not player:
+            raise AppActionError("That player is not in this league.")
+        if player_id in mine:
+            me = next((m for m in before if m.pid == player_id), None)
+            in_rotation = bool(me and me.minutes > 0)
+            if in_rotation:
+                members = before
+                view = RF.compare(root, before, RF.rotation(root, active, team_id, plan, without=[player_id]))
+            else:
+                # No planned minutes (out hurt, or out of the rotation): what he would do in it.
+                lifted = dict(plan, **{player_id: max(1.0, float(player.get("minutes_projection") or 0.0))})
+                members = RF.rotation(root, active, team_id, lifted)
+                view = RF.compare(root, before, members)
+            out.update({"mode": "ours", "in_rotation": in_rotation})
+        else:
+            members = RF.rotation(root, active, team_id, _fit_minutes(active, save, team_id, [player_id]), adding=[player_id])
+            view = RF.compare(root, before, members)
+            out.update({"mode": "outside", "in_rotation": False})
+        would = not out["in_rotation"]
+        out.update({"player_id": player_id, "name": player.get("name"),
+                    "standouts": RF.standouts(members, player_id, would)[:3], "gives": RF.gives(root, members, player_id, would)[:4],
+                    "gets": RF.gets(root, members, player_id, would)[:2], "jobs": view["jobs"][:3],
+                    "teammates": RF.by_teammate(view["pairs"])[:4]})
+        if any(row["key"] == "space" for row in out["standouts"]):
+            out["shooting"] = RF.shooting_evidence(save, save_path, player)
+        if player_id in mine:
+            seen = RF.seen_together(save, team_id, player_id, [m.pid for m in RF.playing(members) if m.pid != player_id])
+            names_by_id = {m.pid: m.short for m in members}
+            seen["pairs"] = [{"player_id": k, "name": names_by_id.get(k, ""), "minutes": v} for k, v in list(seen["pairs"].items())[:3]]
+            out["seen"] = seen if seen["pairs"] else None
+        else:
+            out["seen"] = None
+        return out
+    after = RF.rotation(root, active, team_id, plan, without=without, adding=adding)
+    view = RF.compare(root, before, after)
+    out.update({"without": without, "adding": adding, "jobs": view["jobs"][:3], "teammates": RF.by_teammate(view["pairs"])[:5],
+                "left": view["left"], "joined": view["joined"]})
+    return out
 
 
 def set_pair_preference_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -4785,15 +4948,19 @@ def extension_room_payload(
     player_id: Any = None,
     _context: dict[str, Any] | None = None,
     _shared: bool = False,
+    _lean: bool = False,
 ) -> dict[str, Any]:
     """Return cap-aware extension choices without creating pending state.
 
     ``_context`` (contract talks): when given, it receives the loaded save and the league with extension context
     the payload was built from, so a caller can reuse them instead of building them again.
     ``_shared`` (read-only opens: the extension page, the talks window, a quote): the leagues come from the read cache
-    for this save revision instead of being built again (PASS1-1213). A caller that changes the save leaves it off."""
+    for this save revision instead of being built again (PASS1-1213). A caller that changes the save leaves it off.
+    ``_lean`` (Home's status list, PASS 5): with ``_shared``, the save is the read cache's own (same file revision, so
+    it is not parsed again) and each candidate's outlook analysis is left out (the list shows none of it). Every
+    other field is the full payload's."""
     shared = dashboard_read_context(canonical, save_path) if _shared else None
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    save = shared["save"] if (_lean and shared is not None) else ensure_league_save_defaults(load_save(save_path), canonical)
     if shared is not None and _snapshot_id(save) and _snapshot_id(save) == _snapshot_id(shared["save"]):
         active = shared["active"]
     else:
@@ -4931,9 +5098,10 @@ def extension_room_payload(
                 "max_aav_by_years": max_aav_by_years,
                 "cap_projection": cap_rows,
                 "current_contract_seasons": contract_seasons,
-                "analysis": extension_analysis_payload(active, player, season_label_for_app(current_year), start_season, safe_years,
-                                                       projection=kept_outlooks(active, save, save_path, [player], outlook_start)[player["id"]]
-                                                       if outlook_start == current_year else None),
+                "analysis": None if _lean else extension_analysis_payload(
+                    active, player, season_label_for_app(current_year), start_season, safe_years,
+                    projection=kept_outlooks(active, save, save_path, [player], outlook_start)[player["id"]]
+                    if outlook_start == current_year else None),
             }
         )
     candidates.sort(
@@ -5300,6 +5468,77 @@ def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id
     return {"room": room, "candidate": candidate, "save": save, "team": team, "today": today, "facts": facts}
 
 
+def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """OFFER-PROTO-1215: Home's "Can be extended" list, before visiting anybody: for each of the user's players with
+    an extension window, where talks would stand if he were asked today. Read-only: a talks record not begun is read
+    from the facts a new record would open with (asked out, the candidate's wait flag, his window), never stored, so
+    looking is not a refusal; stored talks are read as they
+    are (a calendar jump's catch-up happens when his talks are opened). No salary, ask or range is sent.
+    status: willing | waits (waits for free agency) | asked_out | on_hold | talking | over | signed | not_yet | unknown."""
+    from . import contract_talks
+
+    ctx: dict[str, Any] = {}
+    try:
+        # The team from the read cache's save (user_team_abbrev would parse the whole save file again).
+        abbrev = str((dashboard_read_context(canonical, save_path)["save"].get("meta") or {}).get("user_team_abbrev") or "GSW")
+        room = extension_room_payload(canonical, save_path, abbrev, None, _context=ctx, _shared=True, _lean=True)
+    except AppActionError as error:
+        return {"rows": [], "reason": str(error)}
+    if ctx.get("save") is None:
+        return {"rows": [], "reason": "The save could not be read."}
+    active, save, team, today = ctx["active"], ctx["save"], ctx["team"], str(ctx["date"])
+    players = {str(p.get("id")): p for p in active.get("players", [])}
+    deadline = room.get("deadline")
+    rows = []
+    for candidate in room.get("candidates", []):
+        pid = str(candidate.get("player_id") or "")
+        player = players.get(pid) or {}
+        row: dict[str, Any] = {"player_id": pid, "name": candidate.get("name") or player.get("name")}
+        try:
+            record = contract_talks.current_record(save, str(team.get("id")), pid, today, "extension")
+            if record is None and not candidate.get("eligible"):
+                row.update(status="not_yet", word="Not yet",
+                           title=str(candidate.get("eligibility_reason") or EXTENSION_STATUS_REASONS.get(
+                               str(candidate.get("eligibility_status") or ""), "He is not eligible for an extension today.")))
+            elif record is None:
+                # What talks would open with today, from the same facts new_record reads (gather_facts copies the
+                # candidate's wait flag and checks asked-out; the full facts score his fit with every team, which the
+                # list does not need: review, Dec 15). Nothing is stored.
+                if contract_talks._asked_out(save, pid):
+                    row.update(status="asked_out", word="Asked out", title=contract_talks.ASKED_OUT_TEXT)
+                elif candidate.get("waits_for_free_agency"):
+                    row.update(status="waits", word="Waits for free agency", title=contract_talks.WAITS_TEXT)
+                else:
+                    closes = candidate.get("extension_deadline") or contract_talks.season_end_date(today)
+                    row.update(status="willing", word="Will talk",
+                               title=f"He will talk about an extension. His window closes {contract_talks.day_label(closes)}." if closes
+                               else "He will talk about an extension.")
+            else:
+                status, hold = record.get("status"), record.get("hold") or {}
+                if status in {"open", "waiting"}:
+                    row.update(status="talking", word="Talking", title="Waiting for his answer" if status == "waiting" else "Talks are under way")
+                elif status == "on-hold" and hold.get("reason") == "stepped_away":
+                    row.update(status="on_hold", word="You stepped away", title="You can reopen talks any day.")
+                elif status == "on-hold" and str(hold.get("until") or "") > today:   # a hold lapses on its date (roster_status)
+                    row.update(status="on_hold", word=f"On hold to {contract_talks.day_label(hold.get('until'))}",
+                               title=f"Talks are on hold. You can talk again on {contract_talks.day_label(hold.get('until'))}.")
+                elif status == "signed":
+                    row.update(status="signed", word="Signed", title="He signed an extension.")
+                elif status == "over":
+                    row.update(status="over", word="Talks over", title=contract_talks.ENDING_WORDS.get(
+                        str(record.get("ending") or ""), "He ended talks. He'll look at free agency."))
+                elif record.get("waits_for_free_agency"):
+                    row.update(status="asked_out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "waits",
+                               word="Asked out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "Waits for free agency",
+                               title=str(record.get("waits_text") or contract_talks.WAITS_TEXT))
+                else:
+                    row.update(status="willing", word="Will talk", title="He will talk about an extension.")
+        except Exception:     # one player's facts could not be read: say so, never guess
+            row.update(status="unknown", word="Unknown", title="His stance could not be read right now. Open his card to see it.")
+        rows.append(row)
+    return {"date": today, "deadline": deadline, "rows": rows}
+
+
 def contract_talks_catch_up(canonical: dict[str, Any], save_path: Path, player_id: str) -> bool:
     """CONTRACT-TALKS (UI notes Dec 10: "It's September 16 and there's no answer"): the offseason's calendar jumps
     skip the talks' daily update, so an answer due on the way waited for the next simulated day. Before his talks are
@@ -5564,6 +5803,25 @@ def contract_talks_quote_action(canonical: dict[str, Any], save_path: Path, payl
             "quote": {"ok": problem is None, "message": problem or "", "route": "extension", "label": "Extension",
                       "locks": "An extension adds these seasons to his current contract.", "schedule": rows,
                       "total_millions": round(sum(r["salary_millions"] for r in rows), 2)}}
+
+
+def contract_comparables_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read-only (OFFER-PROTO-1215): signed contracts of players like him for the talks' comparables plot, adjusted to
+    the cap of the season his new deal starts (``start_season``; the contract season counted today when absent)."""
+    from .contract_ai import with_extension_context
+    from .extension_analysis import comparable_contracts
+
+    player_id = str(payload.get("player_id") or "")
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = with_extension_context(canonical_with_save(canonical, save))
+    player = next((p for p in active.get("players", []) if str(p.get("id")) == player_id), None)
+    if player is None:
+        return {"status": "blocked", "reason": "No such player.", "comparables": []}
+    current = save_active_contract_season(save)
+    start = str(payload.get("start_season") or current)
+    if not (len(start) == 7 and start[:4].isdigit() and start[4] == "-" and start[5:].isdigit()):
+        start = current
+    return {"status": "ok", "player_id": player_id, **comparable_contracts(active, player, current, start)}
 
 
 def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -6541,6 +6799,16 @@ def free_agency_room_payload(
             # FA-REAL: his legal salary range and how your team would pay at his price (cap_ledger.quote).
             candidate["legal"] = free_agent_legal_terms(active, save, players_by_id.get(candidate["id"], {}), team,
                                                         ledger_payroll, floors)
+    # PASS 5: a market estimate for each shown free agent from real signed deals (extension_analysis.market_estimate):
+    # no private floor and no ask goes into it, and it is never under his minimum salary.
+    from . import extension_analysis as EA
+    deals = _market_deals(save_path, active, signing_season)
+    for candidate in shown_candidates:
+        legal = candidate.get("legal") or {}
+        minimum = float(legal.get("min_millions") or league_minimum_aav_millions())
+        overall = float((candidate.get("ratings") or {}).get("overall") or 0.0)
+        candidate["market"] = EA.market_estimate(deals, str(candidate.get("position") or ""), overall,
+                                                 float(candidate.get("age") or 27), minimum)
     return {
         "signing_season": signing_season,
         "roster_count": roster_count,
@@ -6800,6 +7068,20 @@ def quote_view(check: dict[str, Any]) -> dict[str, Any]:
         "routes": [{"route": r["route"], "label": r["label"], "short": r["short"], "ok": r["ok"], "reason": r["reason"]}
                    for r in quote.get("routes") or []],
     }
+
+
+_MARKET_DEALS: dict[Any, list[dict[str, Any]]] = {}
+
+
+def _market_deals(save_path: Path, active: dict[str, Any], season: str) -> list[dict[str, Any]]:
+    """The league's signed deals for market estimates, once per save file revision and season (about a second)."""
+    from . import extension_analysis as EA
+    key = (str(Path(save_path).resolve()), save_file_revision(Path(save_path)), str(season))
+    deals = _MARKET_DEALS.get(key)
+    if deals is None:
+        deals = EA.market_deal_index(active, str(season), str(season))
+        _cache_put(_MARKET_DEALS, key, deals, 4)
+    return deals
 
 
 def free_agent_legal_terms(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team: dict[str, Any],

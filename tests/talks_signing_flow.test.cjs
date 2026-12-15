@@ -56,8 +56,12 @@ const CASES = String.raw`
     // Phase 2: the action area has no caption under the button (captions were cut); the button itself is busy.
     check("send: the button is busy", el.querySelector('[data-ct-act="send"]').getAttribute("aria-busy"), "true");
     check("send: the salary box rests", el.querySelector("[data-ct-aav]").disabled, true);
+    // OFFER-PROTO-1215 layout: the conversation is its own tab; opened while the move travels, it shows the offer sent
+    // and his dots under it.
+    el.querySelector('[data-ct-panel="talk"]').click();
     check("send: your offer is in the conversation", el.querySelectorAll(".ct-e.is-pending").length, 1);
     check("send: his dots under it", el.querySelectorAll(".ct-typing").length, 1);
+    check("send: another tab keeps the button as sent", [el.querySelector("[data-ct-main]").textContent, el.querySelector("[data-ct-main]").disabled], ["Offer sent", true]);
     d.resolve({response: true, status: "signed", talks: S("signed-happy", "p1")});
     await settle();
     check("signed: the page shows the deal", el.querySelector(".ct").dataset.ctStatus, "signed");
@@ -194,6 +198,13 @@ const CASES = String.raw`
     opened.stage = "open";
     const ok = () => ({response: true, status: "ok", talks: opened});
     el._ct = CT.mount(el, S("before", "p7"), {open: async (s) => { calls.push("open:" + s); return ok(); }, offer: async () => { calls.push("offer"); return ok(); }, finalOffer: async () => { calls.push("final"); return ok(); }}, {id: "p7", real: true});
+    // OFFER-PROTO-1215 layout: before talks the form opens from "Make the first offer"; it starts empty (no number of
+    // his), so a salary and a length go in first.
+    el.querySelector("[data-ct-first]").click();
+    const aav = el.querySelector("[data-ct-aav]");
+    aav.value = "20";
+    aav.dispatchEvent(new Event("input", {bubbles: true}));
+    el.querySelector('[data-ct-year="3"]').click();
     const box = el.querySelector("[data-ct-final]");
     box.checked = true;
     box.dispatchEvent(new Event("change", {bubbles: true}));
@@ -228,8 +239,8 @@ const CASES = String.raw`
     const seen = [];
     const outside = (ev) => seen.push(ev.type);
     window.addEventListener("wheel", outside);
-    const col = el.querySelector(".cx-offer [data-ct-scroll]");
-    const inner = col.querySelector(".cx-row") || col.firstElementChild;
+    const col = el.querySelector(".o3-talks [data-ct-scroll]");   // OFFER-PROTO-1215 layout: the talks column's body
+    const inner = col.querySelector(".o3-row") || col.firstElementChild;
     const down = new WheelEvent("wheel", {deltaY: 60, bubbles: true, cancelable: true});
     inner.dispatchEvent(down);
     check("wheel: the column under it scrolls", col.scrollTop > 0, true);

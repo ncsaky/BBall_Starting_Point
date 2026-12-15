@@ -25,7 +25,10 @@ test("a free agent's page is chosen before it is drawn: talks, or the signing pa
   const fa = (extra = {}) => ({id: "p", ask_millions: 31.3, legal: {min_millions: 5.5}, ...extra});
   const route = (player, room = open) => ct.realFor(detail, {signing: {player, room}});
   assert.equal(route(fa()), true, "an open-market free agent: talks");
-  assert.equal(route(fa({ask_millions: 5.6, legal: {min_millions: 5.521}})), false, "he asks for about his minimum: the signing page");
+  // OFFER-PROTO-1215: a player who asks for about his minimum keeps the talks layout; it draws the fixed-price page
+  // (fixedPage) with the same one-press signing the signing page had.
+  assert.equal(route(fa({ask_millions: 5.6, legal: {min_millions: 5.521}})), true, "he asks for about his minimum: the fixed-price page in the talks layout");
+  assert.match(read("contract-talks.js"), /function fixedPage\(/);
   assert.equal(route(fa({ask_millions: 5.6, legal: {min_millions: 5.521}}), {...open, user_talk_ids: ["p"]}), true, "unless talks are already under way");
   assert.equal(route(fa({offer_sheet: {min_years: 2}})), false, "another team's restricted free agent: an offer sheet");
   assert.equal(route(fa({restricted: {yours: true}})), false, "your own restricted free agent: his signing page");

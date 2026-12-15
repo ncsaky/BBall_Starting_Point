@@ -71,10 +71,35 @@ function freeAgencyPlayerMaximum(player, room = state.data.freeagency || {}) {
   return Math.max(freeAgencyPlayerMinimum(player, room), Math.floor(top * 10 + 1e-6) / 10);
 }
 
-// "Fits our room": he would sign a guaranteed offer you can legally make, and you have an open roster spot.
+// PASS 5: the ask the page shows. Never under his minimum salary (an ask under it is the old flat league minimum, not
+// his): at or under his minimum he asks for his minimum, and says so.
+function freeAgencyShownAsk(player, room = state.data.freeagency || {}) {
+  const minimum = freeAgencyPlayerMinimum(player, room);
+  const ask = Number(player?.ask_millions);
+  if (!Number.isFinite(ask) || ask <= minimum + 0.05) return {millions: minimum, atMinimum: true};
+  return {millions: ask, atMinimum: false};
+}
+
+// PASS 5: what he is likely to cost, from public figures only: his ask while the market days run (what rival teams bid
+// against), otherwise the market estimate from real deals, never under his minimum. No private floor.
+function freeAgencyKnownPrice(player, room = state.data.freeagency || {}) {
+  const minimum = freeAgencyPlayerMinimum(player, room);
+  if (freeAgencyBidding(room)) return Math.max(minimum, freeAgencyShownAsk(player, room).millions);
+  const estimate = Number(player?.market?.millions);
+  return Math.max(minimum, Number.isFinite(estimate) ? estimate : minimum);
+}
+
+// The most you can legally pay him in year one today (Bird rights, cap room or an exception's budget); null: no way.
+function freeAgencyCanPay(player) {
+  const value = Number(player?.legal?.most_you_can_pay_millions);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+// "Fits our room" (PASS 5): his likely price (above) is within what you can legally pay him today, and you have an open
+// roster spot. It says nothing about whether he would sign: no private floor goes into it.
 function freeAgencyPlayerFitsRoom(player, room) {
-  const floor = Number(player.accept_floor_offer_millions?.guaranteed);
-  return Number.isFinite(floor) && floor <= freeAgencyPlayerMaximum(player, room) + 1e-9 && freeAgencyOpenRosterSpots(room) > 0;
+  const most = freeAgencyCanPay(player);
+  return most !== null && freeAgencyKnownPrice(player, room) <= most + 1e-9 && freeAgencyOpenRosterSpots(room) > 0;
 }
 
 function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
@@ -120,7 +145,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
       <label><span>Pos</span><select data-fa-filter-position aria-label="Position">${[["all", "All"], ...FREE_AGENCY_POSITIONS.map((p) => [p, p])].map(([value, label]) => `<option value="${value}" ${(filters.position || "all") === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label><span>Age</span><select data-fa-filter-age aria-label="Maximum age">${[["", "Any"], ["24", "≤ 24"], ["27", "≤ 27"], ["30", "≤ 30"], ["33", "≤ 33"]].map(([value, label]) => `<option value="${value}" ${String(filters.maxAge || "") === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label><span>OVR ≥</span><input type="number" min="1" max="99" step="1" data-fa-filter-overall value="${escapeAttr(filters.minOverall || "")}" placeholder="Any" aria-label="Minimum overall rating" /></label>
-      <label class="fa-filter-check" title="${escapeAttr(`Only players who would sign a guaranteed offer from you that fits under your cap limit, while you have an open roster spot (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)} used; rosters are cut to ${freeAgencyRosterMaximum(room)} before opening night)`)}"><input type="checkbox" data-fa-filter-afford ${filters.afford ? "checked" : ""} /> <span>Fits our room</span></label>
+      <label class="fa-filter-check" title="${escapeAttr(`Only players whose likely price fits what you can legally pay them today (the ask while the market days run, otherwise the market estimate; never under the minimum), while you have an open roster spot (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)} used). It does not say whether a player would sign.`)}"><input type="checkbox" data-fa-filter-afford ${filters.afford ? "checked" : ""} /> <span>Fits our room</span></label>
       <button type="button" class="ui-command" data-fa-filter-reset>Reset</button>
       <button type="button" class="ui-command${compareMode ? " is-active" : ""}" data-fa-compare-toggle aria-pressed="${compareMode}">${escapeHtml(compareLabel)}</button>
       ${freeAgencyViewsBar()}
@@ -350,11 +375,44 @@ const FREE_AGENCY_MARKET_COLUMNS = [
   { key: "offense", label: "OFF", width: 80 },
   { key: "defense", label: "DEF", width: 80 },
   { key: "production", label: "Last season", width: 66, title: "Points / rebounds / assists per game last season (sorts by points)" },
-  { key: "ask_millions", label: "Ask", width: 66, title: "His market ask per season: what rival teams bid against. It moves each day." },
+  { key: "market", label: "Market", width: 70, title: "An estimate from real signed deals of players like him (position, OVR and age), adjusted to this cap: the median, never under his minimum. Point at a figure for the deals behind it. Not his ask, and not what he would accept." },
+  { key: "ask_millions", label: "Ask", width: 72, title: "His ask per season. While the market days run it is what rival teams bid against, and it moves each day. \"min\": he asks for his minimum salary." },
+  { key: "can_pay", label: "You can pay", width: 82, title: "Exactly the most the signing rules let you pay him in year one today: Bird rights, cap room or an exception's remaining budget." },
   { key: "bids", label: "Bids", width: 90, title: "Live rival bids and the best one" },
   { key: "interest", label: "Interest", width: 104, title: "How keen he is on his best bid. Strong: he signs it at the end of the day unless a better bid arrives. Your own offers face the same rule: reach today's bar and beat the best bid." },
-  { key: "team_fit_score", label: "Fit for us", width: 44, title: "A rough guide: his overall rating plus how many rotation players you have at his position (+6 if he is one of your likely suitors). It does not change whether he signs." },
 ];
+
+// PASS 5 cells. Market: the estimate from real deals ("≈" when the match had to widen past his position; "min" when the
+// deals say his minimum; a dash when there are too few deals), the deals behind it on hover. Ask: never under his
+// minimum. You can pay: the exact legal most.
+function freeAgencyMarketCell(player) {
+  const market = player.market || {};
+  if (market.millions === null || market.millions === undefined) return `<span class="fa-muted" title="${escapeAttr(market.words || "No estimate")}">—</span>`;
+  // His minimum as the slider and the Ask column round it (up to the tenth), so the two never disagree.
+  const minimum = freeAgencyPlayerMinimum(player);
+  const atMinimum = market.basis === "minimum" || Number(market.millions) <= minimum + 0.05;
+  const value = Math.max(Number(market.millions), minimum);
+  return `<span class="fa-market-est is-${escapeAttr(market.basis)}" title="${escapeAttr(market.words || "")}">${market.basis === "wider" && !atMinimum ? "≈" : ""}${escapeHtml(compactMarketMoney(value))}${atMinimum ? `<small class="fa-tag">min</small>` : ""}</span>`;
+}
+function freeAgencyAskCell(player, room) {
+  const shown = freeAgencyShownAsk(player, room);
+  const service = player.legal?.years_of_service;
+  const title = shown.atMinimum ? `He asks for his minimum salary${service != null ? ` (${service} year${Number(service) === 1 ? "" : "s"} in the league)` : ""}.` : "His ask per season.";
+  return `<span class="fa-ask" title="${escapeAttr(title)}"><strong>${escapeHtml(compactMarketMoney(shown.millions))}</strong>${shown.atMinimum ? `<small class="fa-tag">min</small>` : freeAgencyAskChange(player.ask_change_millions)}</span>`;
+}
+function freeAgencyCanPayCell(player, room) {
+  const most = freeAgencyCanPay(player);
+  if (most === null) return `<span class="fa-muted" title="No signing rule lets you pay him today">None</span>`;
+  const short = most + 1e-9 < freeAgencyKnownPrice(player, room);
+  return `<span class="fa-canpay${short ? " is-short" : ""}" title="${escapeAttr(`The most the rules let you pay him in year one today${player.legal?.at_price?.label ? ` (${player.legal.at_price.label})` : ""}.`)}">${escapeHtml(compactMarketMoney(most))}</span>`;
+}
+
+// Why the list is empty: a full roster empties "Fits our room" whatever the prices, so say that instead.
+function freeAgencyEmptyWords(room) {
+  const filters = state.freeAgentMarketFilters || {};
+  if (filters.afford && freeAgencyOpenRosterSpots(room) <= 0) return `Your roster is full (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)}): nobody fits until a spot opens.`;
+  return "No players match these filters.";
+}
 
 function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
   const { exclusive } = freeAgencyRoomState(room);
@@ -391,16 +449,17 @@ function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
       <td class="${sorted("offense").trim()}">${bar(ratings.offense ?? ratings.overall)}</td>
       <td class="${sorted("defense").trim()}">${bar(ratings.defense)}</td>
       <td class="${sorted("production").trim()}">${Number(player.games || 0) ? `${draftMetric(player.ppg)}/${draftMetric(player.rpg)}/${draftMetric(player.apg)}` : `<span class="fa-muted" title="No games played last season">—</span>`}</td>
-      <td class="${sorted("ask_millions").trim()}"><span class="fa-ask"><strong>${escapeHtml(compactMarketMoney(player.ask_millions))}</strong>${freeAgencyAskChange(player.ask_change_millions)}</span></td>
+      <td class="${sorted("market").trim()}">${freeAgencyMarketCell(player)}</td>
+      <td class="${sorted("ask_millions").trim()}">${freeAgencyAskCell(player, room)}</td>
+      <td class="${sorted("can_pay").trim()}">${freeAgencyCanPayCell(player, room)}</td>
       ${bidding ? `<td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
       <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>` : ""}
-      <td class="${sorted("team_fit_score").trim()}">${draftMetric(player.team_fit_score)}</td>
     </tr>${freeAgencyReadoutRow(player, columns.length)}`;
   }).join("");
   return `<table class="fa-market-table" style="min-width:${width}px" aria-label="Free agents" aria-rowcount="${rows.length}">
     <colgroup>${columns.map((column) => `<col style="width:${column.width}px">`).join("")}</colgroup>
     <thead><tr>${head}</tr></thead>
-    <tbody>${body || `<tr><td colspan="${columns.length}" class="fa-empty">No players match these filters.</td></tr>`}</tbody>
+    <tbody>${body || `<tr><td colspan="${columns.length}" class="fa-empty">${escapeHtml(freeAgencyEmptyWords(room))}</td></tr>`}</tbody>
   </table>`;
 }
 
@@ -424,6 +483,9 @@ function freeAgencySortValue(player, key) {
   if (key === "highest_offer") return Number(player.highest_offer?.aav_millions || 0);
   if (key === "bids") return Number(player.offer_count || 0) * 1000 + Number(player.highest_offer?.aav_millions || 0);
   if (key === "age") return Number(player.age || 0);
+  if (key === "market") return player.market?.millions !== null && Number.isFinite(Number(player.market?.millions)) ? Math.max(Number(player.market.millions), freeAgencyPlayerMinimum(player)) : -1;
+  if (key === "ask_millions") return freeAgencyShownAsk(player).millions;
+  if (key === "can_pay") return freeAgencyCanPay(player) ?? -1;
   const value = player[key];
   return typeof value === "number" ? value : String(value || "");
 }
@@ -713,18 +775,20 @@ function freeAgencySigningPage(room, player) {
 function freeAgencyFloorMarkup(player, preview) {
   const room = state.data.freeagency || {};
   const minimum = freeAgencyPlayerMinimum(player, room);
-  const ask = Number(player.ask_millions);
-  const near = Number.isFinite(ask) && ask <= minimum + 1.0;
+  const shown = freeAgencyShownAsk(player, room);
+  const ask = shown.millions;
+  const near = shown.atMinimum || ask <= minimum + 1.0;
   const service = player.legal?.years_of_service;
   const raise = Number(preview.quote?.raise_pct);
   const shape = preview.quote?.ok ? (raise > 0 ? `Rising ${raise}%` : raise < 0 ? `Declining ${-raise}%` : "Flat") : "";
   const terms = [shape, preview.guaranteed ? "" : "Non-guaranteed"].filter(Boolean).join(" · ");
   const gap = preview.verdict.tone === "yes" ? (preview.offerSheet ? "he signs the sheet" : "he signs at once") : freeAgencyVerdictWord(preview).toLowerCase();
-  const nearWords = near ? `near his minimum (${money(minimum)}${service != null ? `, ${service} year${Number(service) === 1 ? "" : "s"} in the league` : ""})` : "";
+  const years = service != null ? `${service} year${Number(service) === 1 ? "" : "s"} in the league` : "";
+  const nearWords = shown.atMinimum ? `his minimum salary${years ? ` (${years})` : ""}` : near ? `near his minimum (${money(minimum)}${years ? `, ${years}` : ""})` : "";
   return `<div class="ct-table">
       <div class="ct-side is-you"><span class="ct-who">Your offer</span><b class="ct-fig">${escapeHtml(money(preview.aav))} × ${escapeHtml(preview.years)}</b>${terms ? `<span class="ct-terms">${escapeHtml(terms)}</span>` : ""}</div>
       <div class="ct-gap"><span>${escapeHtml(gap)}</span></div>
-      <div class="ct-side is-him"><span class="ct-who">He asks for about</span><b class="ct-fig">${Number.isFinite(ask) ? escapeHtml(money(ask)) : "—"}</b>${nearWords ? `<span class="ct-terms">${escapeHtml(nearWords)}</span>` : ""}</div>
+      <div class="ct-side is-him"><span class="ct-who">${shown.atMinimum ? "He asks for" : "He asks for about"}</span><b class="ct-fig">${Number.isFinite(ask) ? escapeHtml(money(ask)) : "—"}</b>${nearWords ? `<span class="ct-terms">${escapeHtml(nearWords)}</span>` : ""}</div>
     </div>`;
 }
 
@@ -1221,18 +1285,16 @@ function freeAgencyAskChange(value) {
 
 
 
-// ---- Fit with your team (user, 2026-12-13): how this free agent would work beside his new teammates, from the game's
-// move_fit read (screens, rolls, spacing, rim protection, shot sharing). A few chips under "What He Wants"; one muted
-// line when nothing stands out. Filled in place when the answer arrives, so the offer controls are never redrawn.
+// ---- Fit with your team (user, 2026-12-13; PASS 5, 2026-12-15): how this free agent would work beside named teammates,
+// from the same read as Your Team's Fit (fit-map.js, lineup_fit): his role and, teammate by teammate, the four-colour
+// icons in the five the two would most likely share. He gets no minutes of his own in it. One muted line when nothing
+// is named. Filled in place when the answer arrives, so the offer controls are never redrawn.
 function freeAgencyFitKey(playerId) { return JSON.stringify([state.currentSave, state.home?.save?.current_date, String(playerId)]); }
 function freeAgencyFitHtml(playerId) {
   const fit = state.faFit?.[freeAgencyFitKey(playerId)];
-  if (!fit || fit.status === "error") return "";
+  if (!fit || fit.status === "error" || !globalThis.FitMap) return "";
   if (fit.status === "loading") return `<p class="fa-fit-quiet" role="status">Working out the fit…</p>`;
-  const mates = (fit.data?.incoming?.[0]?.teammates || []).filter((mate) => (mate.offense || []).length || (mate.defense || []).length);
-  if (!mates.length) return `<p class="fa-fit-quiet">Nothing stands out about how he fits.</p>`;
-  const shown = mates.slice(0, 4);
-  return `<h5 class="fa-fit-head">Fit with your team</h5><ul class="fa-fit-list">${shown.map((mate) => `<li><span class="fa-fit-mate">${escapeHtml(mate.name)}</span>${PairFit.mateLine(mate)}</li>`).join("")}</ul>${mates.length > shown.length ? `<p class="fa-fit-quiet">${mates.length - shown.length} more teammate${mates.length - shown.length === 1 ? "" : "s"} with something to say</p>` : ""}`;
+  return `<h5 class="fa-fit-head">Fit with your team</h5>${globalThis.FitMap.moveList(fit.data, [String(playerId)], {none: "Nothing the game's rules name with your players.", limit: 5})}`;
 }
 function freeAgencyFitSlot(player) {
   if (!player?.id) return "";
@@ -1240,7 +1302,7 @@ function freeAgencyFitSlot(player) {
   return `<div class="fa-fit" data-fa-fit="${escapeAttr(player.id)}">${freeAgencyFitHtml(player.id)}</div>`;
 }
 async function loadFreeAgencyFit(playerId) {
-  if (state.simulationRunning) return;
+  if (state.simulationRunning || !globalThis.FitMap) return;
   const key = freeAgencyFitKey(playerId);
   state.faFit = state.faFit || {};
   if (state.faFit[key] && state.faFit[key].status !== "error") return;
@@ -1249,7 +1311,7 @@ async function loadFreeAgencyFit(playerId) {
   const paint = () => document.querySelectorAll("[data-fa-fit]").forEach((node) => { if (String(node.dataset.faFit) === String(playerId)) node.innerHTML = freeAgencyFitHtml(playerId); });
   paint();
   try {
-    const data = await PairFit.moveFit({adding: [String(playerId)]});
+    const data = await globalThis.FitMap.load({adding: [String(playerId)], focus: [String(playerId)], swaps: false});
     if (data === null) { delete state.faFit[key]; paint(); return; }
     fit.data = data;
     fit.status = "ready";

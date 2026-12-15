@@ -322,6 +322,57 @@ test('in the offseason the front page leads with the payroll and the roster, and
   assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[\n\s+screen\("today", 1, card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
 });
 
+// OFFER-PROTO-1215: before visiting anybody, each eligible player says where talks would stand today.
+test('the extension list says who will talk, from a read-only look-up asked once a day and never during a sim', async () => {
+  const state = quiet();
+  state.home.save.phase = 'offseason';
+  state.data.statusDashboard.cap_summary = {salary_total_millions: 222};
+  state.data.statusDashboard.rotation = [
+    {id: 'p1', name: 'Derrick White', extension_eligible: true, salary_by_year: {a: 1, b: 2}},
+    {id: 'p2', name: 'Sam Hauser', extension_eligible: true, salary_by_year: {a: 1}},
+    {id: 'p3', name: 'Neemias Queta', extension_eligible: true},
+  ];
+  const asked = [];
+  const board = {rows: [
+    {player_id: 'p1', status: 'waits', word: 'Waits for free agency', title: 'The most an extension may pay him is well below what he can get next summer, so he waits for free agency.'},
+    {player_id: 'p2', status: 'willing', word: 'Will talk', title: 'He will talk about an extension. His window closes Oct 20.'},
+    {player_id: 'p3', status: 'on_hold', word: 'On hold to Oct 3', title: 'Talks are on hold. You can talk again on Oct 3.'},
+  ]};
+  const context = {window: {GameProgress: {PHASES: {offseason: {games: false}}}}, state,
+    savePayload: () => ({save: state.currentSave}), action: (name, payload) => { asked.push([name, payload]); return Promise.resolve(board); }};
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(read('home-front.js'), context);
+  const front = context.window.HomeFront;
+  let html = front.markup();
+  assert.match(html, /Can be extended[\s\S]*Derrick White[\s\S]*2 years left/, 'the list stands before the answer is back');
+  assert.doesNotMatch(html, /front-ext/, 'no stance is guessed while it is being read');
+  await new Promise((resolve) => setImmediate(resolve));
+  html = front.markup();
+  front.markup();
+  assert.deepEqual(asked.map(([name]) => name), ['extension_board'], 'asked once for the save and the day');
+  const order = ['Sam Hauser', 'Neemias Queta', 'Derrick White'].map((name) => html.indexOf(name));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'willing first, then on hold, then waiting for the market');
+  assert.match(html, /<em class="front-ext is-good" style="color: var\(--gm-good\)" title="He will talk about an extension\. His window closes Oct 20\.">Will talk<\/em>/);
+  assert.match(html, />On hold to Oct 3<\/em>/);
+  assert.match(html, />Waits for market<\/em>/);
+  assert.doesNotMatch(html.slice(html.indexOf('front-eligible'), html.indexOf('front-stories')), /\$\d/, 'no salary, ask or range');
+  state.home.save.current_date = '2026-12-26';
+  state.simulationRunning = true;
+  front.markup();
+  assert.equal(asked.length, 1, 'nothing is asked while a sim runs');
+  state.simulationRunning = false;
+  front.markup();
+  assert.equal(asked.length, 2, 'a new day asks again');
+  const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
+  const action = server.slice(server.indexOf('def extension_board_action('), server.indexOf('def contract_talks_catch_up('));
+  // A talks record not begun is read from what a new record would open with (asked out, his wait flag), never stored.
+  assert.match(action, /contract_talks\._asked_out\(save, pid\)/, 'asked out, as a new record reads it');
+  assert.match(action, /candidate\.get\("waits_for_free_agency"\)/, "the candidate's own wait flag");
+  assert.match(action, /status == "on-hold" and str\(hold\.get\("until"\) or ""\) > today/, 'a hold lapses on its date');
+  assert.doesNotMatch(action, /write_save|catch_up\(|talks_book\(|setdefault\(/, 'looking stores nothing');
+});
+
 test('the storyline data is gathered by a display-only action: stored things only, nothing saved', () => {
   const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
   const payload = server.slice(server.indexOf('def home_storylines_payload('), server.indexOf('def league_efficiency_average('));

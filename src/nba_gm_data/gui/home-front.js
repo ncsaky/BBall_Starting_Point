@@ -110,11 +110,43 @@
     return Boolean(phase) && typeof window !== "undefined" && window.GameProgress?.PHASES?.[phase]?.games === false;
   }
 
+  // OFFER-PROTO-1215: where talks would stand with each of them if he were asked today (action "extension_board",
+  // read-only: a preview is not a refusal and nothing is stored). Read once per save and day, after Today is drawn;
+  // no request while a sim runs. The word is short; the reason and the dates are in its hover.
+  const extBoard = {key: "", data: null, asking: false, failed: false};
+  const EXT_RANK = {willing: 0, talking: 1, on_hold: 2, waits: 3, asked_out: 4, over: 5, signed: 6, unknown: 7, not_yet: 8};
+  const EXT_WORD = {willing: "Will talk", talking: "Talking", waits: "Waits for market", asked_out: "Asked out", over: "Talks over",
+    signed: "Signed", unknown: "Unknown", not_yet: "Not yet"};
+  const EXT_TONE = {willing: "good", talking: "accent", on_hold: "warn", waits: "warn", asked_out: "bad", over: "bad", signed: "good", unknown: "quiet", not_yet: "quiet"};
+  // An inline colour: the clear-glass look whitens every other text colour (glass-clear.css keeps [style*="color"]).
+  const EXT_INK = {good: "var(--gm-good)", accent: "var(--gm-accent)", warn: "var(--gm-warn)", bad: "var(--gm-bad)", quiet: "var(--gm-ink-2)"};
+  function extensionBoard(st) {
+    // A talks move, a signing or a trade the same day asks again (Smooth.changes counts the requests that changed the save).
+    const key = `${st?.currentSave || ""}|${st?.home?.save?.current_date || ""}|${globalThis.Smooth?.changes || 0}`;
+    if (extBoard.key !== key) Object.assign(extBoard, {key, data: null, asking: false, failed: false});
+    // A failed read is not asked again until the key changes (every Home redraw re-asked: Pass 5 review).
+    if (!extBoard.data && !extBoard.asking && !extBoard.failed && !st?.simulationRunning && typeof globalThis.action === "function" && typeof globalThis.savePayload === "function") {
+      extBoard.asking = true;
+      globalThis.action("extension_board", globalThis.savePayload()).then((data) => {
+        if (extBoard.key !== key) return;
+        extBoard.data = data || {rows: []};
+        repaint();
+      }, () => { if (extBoard.key === key) Object.assign(extBoard, {asking: false, failed: true}); });
+    }
+    return new Map((extBoard.data?.rows || []).map((row) => [String(row.player_id), row]));
+  }
   // Your players who can sign an extension now (the same flag the Contracts table marks).
   function eligible(st) {
     const dash = st?.data?.statusDashboard || {};
-    const rows = (dash.rotation || []).filter((row) => row.extension_eligible);
+    const list = (dash.rotation || []).filter((row) => row.extension_eligible);
+    // No one can be extended (most of the summer): nothing to ask the server about (review, Dec 15).
+    const stance = list.length ? extensionBoard(st) : new Map();
+    const rows = list
+      .map((row, index) => ({row, index, ext: stance.get(String(row.id))}))
+      .sort((a, b) => (EXT_RANK[a.ext?.status] ?? 9) - (EXT_RANK[b.ext?.status] ?? 9) || a.index - b.index).map((item) => item.row);
     if (!rows.length) return "";
+    const word = (ext) => ext ? (ext.status === "on_hold" ? ext.word : EXT_WORD[ext.status] || ext.word) : "";
+    const mark = (row) => { const ext = stance.get(String(row.id)); const tone = EXT_TONE[ext?.status] || "quiet"; return ext ? `<em class="front-ext is-${tone}" style="color: ${EXT_INK[tone]}" title="${esc(ext.title || "")}">${esc(word(ext))}</em>` : ""; };
     // Signed seasons only: option years are a choice still (user, 2026-12-06). Seasons already paid don't count (Pass 4:
     // all summer the finished season was still "a year left").
     const from = String(st?.home?.save?.contract_season || st?.home?.save?.season || "");
@@ -122,7 +154,7 @@
     return `<section class="front-block front-eligible"><h2><button type="button" data-front-go="contracts">Can be extended</button></h2>
       <div class="front-list front-movelist">${rows.slice(0, 10).map((row) => `<button type="button" class="front-move" data-front-player="${esc(row.id)}">
         <span class="front-face">${row.headshot_url ? `<img src="${esc(row.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</span>
-        <b>${esc(row.name)}</b><span></span><i>${left(row) ? `${left(row)} year${left(row) === 1 ? "" : "s"} left` : ""}</i></button>`).join("")}</div></section>`;
+        <b><span>${esc(row.name)}</span>${left(row) ? `<small>${left(row)} year${left(row) === 1 ? "" : "s"} left</small>` : ""}</b><i>${mark(row)}</i></button>`).join("")}</div></section>`;
   }
 
   // The summer's biggest signatures: extensions and free-agent deals, largest first (the same league events as the news).

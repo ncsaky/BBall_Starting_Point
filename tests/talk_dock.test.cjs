@@ -139,10 +139,15 @@ const pinned = (html) => {
 };
 const offerOf = (aav, years) => ({aav, years, promises: [], salary_path: "flat", option: "none"});
 
-test("before talks: one main move sends the offer; Ask and Wait stand under More (and beside his priorities); no dock", () => {
+// OFFER-PROTO-1215 layout: before talks the pinned bar holds the three ways to begin, each with its cost: wait for his
+// call, ask his price, or make the first offer (which opens the form). No More menu and no dock yet.
+test("before talks: the bar offers wait, ask his price and make the first offer; no dock", () => {
   const html = realMarkup({});
-  assert.deepEqual(pinned(html), {main: "send:Send offer", more: ["Ask what he wants", "Wait for his call"], final: true, docked: false});
-  assert.match(html, /data-ct-open="ask"[^>]*>Ask what he wants</, "the Ask button sits beside what he has told you");
+  const bar = html.slice(html.indexOf("data-ct-bar"));
+  assert.deepEqual([...bar.matchAll(/data-ct-(open="wait"|open="ask"|first)/g)].map((m) => m[1]), ['open="wait"', 'open="ask"', "first"]);
+  assert.match(bar, /data-ct-open="ask"><span>Ask his price<\/span><em>Costs a little patience<\/em>/);
+  assert.match(bar, /data-ct-first><span>Make the first offer<\/span>/);
+  assert.deepEqual(pinned(html), {main: null, more: [], final: false, docked: false});
 });
 test("an open talk with his counter: send is the main move; take his, make it final and step away stand beside it", () => {
   const html = realMarkup({status: "open", stage: "open:1", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
@@ -161,7 +166,13 @@ test("waiting: the main move rests and only step away is left; on hold: reopen; 
   assert.deepEqual(pinned(waiting), {main: "send:Send offer (off)", more: ["Step away"], final: false, docked: false});
   const hold = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Jan 15", untilDate: "2027-01-15"}, moves: ["reopen"], thread: [{kind: "you", text: "Later.", offer: offerOf(16.8, 3)}]});
   assert.equal(pinned(hold).main, "reopen:Reopen talks");
-  assert.match(hold, /cx-offer is-empty/, "nothing left in the offer column but the bar");
+  assert.match(hold, /o3-panel--offer" data-ct-scroll><p class="o3-plain">He has stepped back from talks for now\.<\/p><\/div>/, "one plain line above the bar, no form");
+  // The stored reason is a key: it is said in words, never printed as is.
+  const away = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Sep 2", untilDate: "2034-09-02", reason: "stepped_away"}, moves: ["reopen"]});
+  assert.match(away, /<p class="o3-plain">You stepped away\. You can reopen talks any day\.<\/p>/);
+  const tired = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Jan 15", untilDate: "2027-01-15", reason: "patience"}, moves: ["reopen"]});
+  assert.match(tired, /<p class="o3-plain">He has stepped back from talks until Jan 15\.<\/p>/);
+  assert.ok(!/stepped_away|>patience</.test(away + tired));
   const over = realMarkup({status: "over", ending: "over", moves: [], comeBack: []});
   assert.equal(pinned(over).main, null);
   const signed = realMarkup({status: "signed", moves: [], lastOffer: offerOf(18.5, 3), ending: "happy", outcome: {kind: "happy", headline: "EXTENSION SIGNED", line: "x", quote: "y", morale: {player: 0, locker: 0}, fuse: false}, deal: {rows: [{season: "28-29", salary: 18.5}], promises: []}});

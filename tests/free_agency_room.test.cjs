@@ -235,10 +235,11 @@ test('market: mood compares the best rival bid with today\'s bar; filters and so
   assert.equal(scope.freeAgencyMood({...miller, sign_bar_today: 78}).tone, 'hot');
   assert.equal(scope.freeAgencyMood({...miller, highest_offer: null}).label, 'No bids');
   assert.equal(scope.freeAgencyMood(miller, true).label, 'Your rights');
+  // PASS 5: "fits our room" reads his public price (the ask while bidding) against the exact legal most you can pay.
   const players = [
-    {...miller},
-    {...miller, id: 'p_b', name: 'Old Guard', position: 'PG/SG', age: 35, ask_millions: 9, offer_count: 0, highest_offer: null, accept_floor_offer_millions: {guaranteed: 80}},
-    {...miller, id: 'p_c', name: 'Young Big', position: 'C', age: 21, ask_millions: 4, ratings: {overall: 50}},
+    {...miller, legal: {min_millions: 2.3, most_you_can_pay_millions: 40}},
+    {...miller, id: 'p_b', name: 'Old Guard', position: 'PG/SG', age: 35, ask_millions: 9, offer_count: 0, highest_offer: null, accept_floor_offer_millions: {guaranteed: 80}, legal: {min_millions: 3.3, most_you_can_pay_millions: 40}},
+    {...miller, id: 'p_c', name: 'Young Big', position: 'C', age: 21, ask_millions: 4, ratings: {overall: 50}, legal: {min_millions: 1.3, most_you_can_pay_millions: 10}},
   ];
   const r = room({candidates: players, user_offer_history: [{player_id: 'p_c', accepted: false}]});
   assert.deepEqual(Array.from(scope.freeAgencyMarketRows(r), (p) => p.id), ['p_miller', 'p_b', 'p_c']);

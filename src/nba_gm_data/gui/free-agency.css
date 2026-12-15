@@ -95,6 +95,11 @@ body.unified-terminal-ui .fa-star.is-active { color:#c48a12; }
 .fa-rating i, .fa-id-rating i { display:block; height:5px; background:#172228; overflow:hidden; }
 .fa-rating i b, .fa-id-rating i b { display:block; height:100%; width:var(--fill,0%); background:var(--bar-color,#5b86b8); }
 .fa-ask { display:inline-flex; align-items:center; gap:3px; }
+/* PASS 5: market estimate, "min" tag and the exact legal most. */
+.fa-tag { margin-left:3px; color:var(--gm-ink-3); font:var(--gm-weight-semibold) 9px/1 var(--gm-font); text-transform:uppercase; letter-spacing:.03em; }
+.fa-market-est { display:inline-flex; align-items:baseline; font-weight:var(--gm-weight-semibold); }
+.fa-market-est.is-wider { color:var(--gm-ink-2); font-weight:var(--gm-weight-regular); }
+.fa-canpay.is-short { color:var(--gm-ink-3); }
 .fa-ask .ask-change { gap:1px; font-size:9px; }
 .fa-ask .ask-change b { font-size:9px; }
 .fa-ask .ask-change-arrows i { font-size:5px; line-height:4px; }

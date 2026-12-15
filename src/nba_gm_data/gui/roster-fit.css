@@ -1,0 +1,44 @@
+/* OFFER-PROTO-1215: what a player lets our team do and what we would lose (roster-fit.js). Plain lines with a small
+   mark at the left: red for a loss, green for a gain, amber for a shared cost, none for a covered (quiet) line. */
+.rf-page { min-height: 0; padding: var(--gm-space-2) var(--gm-space-3); overflow: auto; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.35 var(--gm-font); }
+.rf-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gm-space-3) var(--gm-space-5); align-items: start; }
+@media (max-width: 900px) { .rf-cols { grid-template-columns: minmax(0, 1fr); } }
+.rf-col { display: grid; gap: var(--gm-space-3); min-width: 0; }
+.rf-block h4 { margin: 0 0 4px; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: .02em; text-transform: uppercase; }
+.rf-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.rf-list > .rf-row { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; column-gap: var(--gm-space-2); align-items: baseline; padding: 4px 6px 4px 0; border-radius: var(--gm-radius-tile); }
+.rf-row[data-rf-why] { cursor: help; }
+.rf-row[data-rf-why]:hover, .rf-row[aria-expanded="true"] { background: var(--gm-glass-tile); }
+.rf-row:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+.rf-mark { align-self: stretch; width: 4px; border-radius: 2px; background: transparent; }
+.rf-row.is-lost .rf-mark { background: var(--gm-bad); }
+.rf-row.is-gained .rf-mark { background: var(--gm-good); }
+.rf-row.is-cost .rf-mark { background: var(--gm-warn); }
+.rf-row.is-plain .rf-mark { background: var(--gm-line-strong); }
+.rf-row.is-quiet { color: var(--gm-ink-2); }
+.rf-text { min-width: 0; }
+.rf-text b { font-weight: var(--gm-weight-semibold); }
+.rf-sub { display: block; margin-top: 1px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.rf-kind { color: var(--gm-ink-3); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
+.rf-why { grid-column: 2 / -1; margin-top: 3px; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.35 var(--gm-font); }
+.rf-why[hidden] { display: none; }
+.rf-wait, .rf-quiet { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.35 var(--gm-font); }
+.rf-ordinary { max-width: 60ch; padding: var(--gm-space-2) 0; }
+
+/* Trade Room: the deal's one line beside its answer, and the section in "What it does". */
+.rf-hint { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; }
+.rf-hint .rf-mark { align-self: stretch; flex: none; }
+.rf-hint.is-lost .rf-mark { background: var(--gm-bad); }
+.rf-hint.is-gained .rf-mark { background: var(--gm-good); }
+.rf-hint.is-cost .rf-mark { background: var(--gm-warn); }
+.tr-fit .rf-list { max-width: 760px; margin-top: 4px; }
+.tr-fit .rf-list > .rf-row, .tr-fit-counter .rf-list > .rf-row { grid-template-columns: 4px minmax(0, 1fr) auto; gap: 0 var(--gm-space-2); align-items: baseline; }
+.tr-fit-counter .rf-list { margin-top: 2px; }
+
+/* Minutes: the line under a player whose slider crosses into or out of the rotation. */
+.rf-minutes-note { display: block; grid-column: 1 / -1; margin-top: 2px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.rf-minutes-note b { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); }
+.rf-minutes-note[hidden] { display: none; }
+.rf-bar-lines { display: block; min-width: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-bar:has(.rf-bar-lines) { flex-wrap: wrap !important; row-gap: 2px !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-bar .rf-bar-lines { flex: 1 0 100% !important; order: 3; white-space: normal !important; }

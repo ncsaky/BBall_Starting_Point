@@ -138,16 +138,51 @@ test('signing wire never dates an applied move after today and names other years
   assert.equal(s.freeAgencyWireDate('2027-07-03', '').label, '07/03');
 });
 
-test('"Fits our room" needs an open roster spot as well as the price', () => {
+test('"Fits our room" reads the public price against the exact legal room and an open spot, never a private floor', () => {
   const s = scope();
   vm.runInContext(slice('function freeAgencyMinimum(', 'function phaseFreeAgencyMarketCard('), s);
-  const player = { accept_floor_offer_millions: { guaranteed: 10 } };
-  const base = { offer_rules: { minimum_aav_millions: 1.9, season_roster_maximum: 15 }, cap: { max_offer_aav_millions: 20 } };
+  vm.runInContext(slice('function freeAgencyBidding(', '\n}\n') + '\n}\n', s);
+  const legal = { min_millions: 2.31, most_you_can_pay_millions: 9.2 };
+  const base = { phase: 'free_agency', offer_rules: { minimum_aav_millions: 1.9, season_roster_maximum: 15 }, cap: { max_offer_aav_millions: 20 } };
+  // A hidden floor far above the room changes nothing: it is never read.
+  const player = { legal, ask_millions: 8, market: { millions: 6 }, accept_floor_offer_millions: { guaranteed: 25 } };
   assert.equal(s.freeAgencyPlayerFitsRoom(player, { ...base, roster_count: 14 }), true);
   assert.equal(s.freeAgencyPlayerFitsRoom(player, { ...base, roster_count: 15 }), false);
   assert.equal(s.freeAgencyPlayerFitsRoom(player, { ...base, roster_count: 17 }), false);
-  assert.equal(s.freeAgencyPlayerFitsRoom({ accept_floor_offer_millions: { guaranteed: 25 } }, { ...base, roster_count: 12 }), false);
+  // While the market days run the stated ask is the known price; after them, the market estimate (never under his minimum).
+  assert.equal(s.freeAgencyPlayerFitsRoom({ ...player, ask_millions: 12 }, { ...base, roster_count: 12 }), false);
+  const later = { ...base, phase: 'regular_season', roster_count: 12 };
+  assert.equal(s.freeAgencyPlayerFitsRoom({ ...player, ask_millions: 12 }, later), true);
+  assert.equal(s.freeAgencyPlayerFitsRoom({ ...player, market: { millions: 10 } }, later), false);
+  assert.equal(s.freeAgencyKnownPrice({ legal, market: { millions: null } }, later), 2.4);
+  // No legal way to pay him: he never fits.
+  assert.equal(s.freeAgencyPlayerFitsRoom({ ...player, legal: { min_millions: 2.31 } }, later), false);
   assert.equal(s.freeAgencyOpenRosterSpots({ ...base, roster_count: 12 }), 3);
+});
+
+test('Market, Ask and You can pay cells agree on his minimum and an empty full-roster filter says why', () => {
+  const s = scope({ compactMarketMoney: (v) => `$${Number(v).toFixed(1).replace(/\.0$/, '')}M` });
+  vm.runInContext(slice('function freeAgencyMinimum(', 'function phaseFreeAgencyMarketCard('), s);
+  vm.runInContext(slice('function freeAgencyBidding(', '\n}\n') + '\n}\n', s);
+  vm.runInContext(slice('function freeAgencyMarketCell(', 'function freeAgencyMarketTable('), s);
+  const room = { phase: 'free_agency', roster_count: 15, offer_rules: { minimum_aav_millions: 1.9, season_roster_maximum: 15 } };
+  const legal = { min_millions: 6.55, most_you_can_pay_millions: 9.2 };
+  // The estimate's minimum (6.55 rounds to 6.5 at a tenth) shows as the same rounded-up $6.6M the Ask shows.
+  const atMin = { legal, ask_millions: 1.8, market: { millions: 6.55, basis: 'minimum', words: 'w' } };
+  assert.match(s.freeAgencyMarketCell(atMin), /\$6\.6M<small class="fa-tag">min<\/small>/);
+  assert.match(s.freeAgencyAskCell(atMin, room), /\$6\.6M/);
+  assert.match(s.freeAgencyAskCell(atMin, room), /min/);
+  // A wider match is marked approximate; too few deals show a dash with the reason on hover.
+  assert.match(s.freeAgencyMarketCell({ legal, market: { millions: 8, basis: 'wider', words: 'w' } }), /≈\$8M/);
+  assert.match(s.freeAgencyMarketCell({ legal, market: { millions: null, basis: 'few', words: 'Too few signed deals' } }), /title="Too few signed deals"[^>]*>—/);
+  // You can pay: the exact legal most, "None" when no rule lets you pay him, marked short when under his price.
+  assert.match(s.freeAgencyCanPayCell({ legal, ask_millions: 8 }, room), /\$9\.2M/);
+  assert.match(s.freeAgencyCanPayCell({ legal: { min_millions: 2 } }, room), />None</);
+  assert.match(s.freeAgencyCanPayCell({ legal, ask_millions: 12 }, room), /is-short/);
+  s.state.freeAgentMarketFilters = { afford: true };
+  assert.match(s.freeAgencyEmptyWords(room), /Your roster is full \(15 of 15\)/);
+  s.state.freeAgentMarketFilters = {};
+  assert.equal(s.freeAgencyEmptyWords(room), 'No players match these filters.');
 });
 
 test('Assistant GM phone tucks away from open windows and expands on hover or focus', () => {

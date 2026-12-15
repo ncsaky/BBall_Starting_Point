@@ -77,7 +77,8 @@
   const barMarkup = (name, loading) => `<span class="pf-bar-text">Fit with <b>${esc(name)}</b>${loading ? ' <small class="pf-loading">Loading\u2026</small>' : ""}</span><button type="button" class="pf-clear" data-pf-clear>Clear</button>`;
 
   // ---- The server calls. A look-up never goes out while a sim runs (one process serves both).
-  const busy = () => Boolean(globalThis.state?.simulationRunning);
+  // app.js keeps its state in a top-level const: a shared global name, not a property of globalThis.
+  const busy = () => Boolean((typeof state !== "undefined" ? state : globalThis.state)?.simulationRunning);
   const call = (name, payload) => globalThis.action(name, {...globalThis.savePayload(), ...payload});
   async function load(playerId, options = {}) {
     if (busy()) return null;

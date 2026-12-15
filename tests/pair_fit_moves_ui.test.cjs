@@ -1,5 +1,6 @@
-// Fit in the trade builder and free agency (2026-12-13): the move_fit answer drawn as chips for the user's own team,
-// the one-line hint, the counter-offer differences, the free agent's block, and no request while a sim runs.
+// Fit in the trade builder and free agency (2026-12-13; the trade part rewritten for OFFER-PROTO-1215, Dec 15): what
+// changes for the players who stay, the one-line hint, the counter-offer differences, the free agent's block, and no
+// request while a sim runs.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,20 +13,19 @@ const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace
 
 const reason = (key, tone, text, extra = {}) => ({key, tone, text, why: `${text}.`, by: 'x', ...extra});
 const mate = (id, name, offense = [], defense = [], friend = null) => ({player_id: id, name, offense, defense, friend});
-const OWN = {
-  incoming: [{player_id: 'okongwu', name: 'Onyeka Okongwu', teammates: [mate('luka', 'Luka Dončić', [reason('screens', 'plus', "Freed by Okongwu's screens")])]}],
-  leaving: [{player_id: 'kessler', name: 'Walker Kessler', teammates: [mate('luka', 'Luka Dončić', [reason('screens', 'plus', "Freed by Kessler's screens")])]}],
-};
-const COUNTER = {
-  incoming: OWN.incoming,
-  leaving: [OWN.leaving[0], {player_id: 'looney', name: 'Kevon Looney', teammates: [mate('reaves', 'Austin Reaves', [], [reason('rim', 'plus', 'Covered at the rim by Looney')])]}],
-};
+// OFFER-PROTO-1215: the Trade Room reads roster_fit (what changes for the players who stay), not move_fit's chips.
+const item = (key, status, text) => ({key, status, text, why: `Why ${key}.`, kind: 'game'});
+const group = (id, name, items, quiet = false) => ({player_id: id, name, items, quiet});
+const OWN = {teammates: [group('luka', 'Luka Dončić', [item('screens', 'covered', 'still gets his screens from Okongwu')], true)],
+  jobs: [{key: 'rim_d', label: 'Rim protection', status: 'covered', text: 'Rim protection: Okongwu would take over from Kessler', why: 'x'}]};
+const LOSS = {teammates: [group('luka', 'Luka Dončić', [item('screens', 'lost', 'loses his main screener (Kessler)')])], jobs: []};
+const COUNTER = {teammates: [...OWN.teammates, group('reaves', 'Austin Reaves', [item('rim', 'lost', 'loses the rim protection behind him (Looney)')])], jobs: OWN.jobs};
 
 function tradeScope(calls, answers = [OWN]) {
   const scope = {
     state: {currentSave: 's', home: {save: {current_date: '2027-01-31'}}, modal: {kind: 'tradeRoom'}, tradeTab: 'builder', simulationRunning: false,
       selectedFrom: [{kind: 'player', id: 'kessler', name: 'Walker Kessler'}], selectedTo: [{kind: 'player', id: 'okongwu', name: 'Onyeka Okongwu'}]},
-    escapeHtml, JSON, Number, String, Map, Array, Promise, RegExp,
+    escapeHtml, escapeAttr: escapeHtml, JSON, Number, String, Map, Array, Promise, RegExp, Set, Object, setTimeout,
     userTeam: () => 'LAL', teamLabel: (id) => id,
     savePayload: () => ({save: 's'}),
     action: async (name, payload) => { calls.push([name, payload]); return answers[Math.min(calls.length - 1, answers.length - 1)]; },
@@ -34,6 +34,7 @@ function tradeScope(calls, answers = [OWN]) {
   scope.globalThis = scope;
   vm.createContext(scope);
   vm.runInContext(read('pair-fit.js'), scope);
+  vm.runInContext(read('roster-fit.js'), scope);
   scope.tradeWorkspaceParticipants = () => [{team: 'LAL', selected: scope.state.selectedFrom}, {team: 'ATL', selected: scope.state.selectedTo}];
   scope.tradeReceivedAssets = (team, parts) => parts.filter((row) => row.team !== team).flatMap((row) => row.selected);
   const source = read('app-trades.js');
@@ -44,43 +45,50 @@ function tradeScope(calls, answers = [OWN]) {
   return scope;
 }
 
-test('the trade asks for the user team\'s own leavers and arrivals and draws them as chips', async () => {
+test('the trade asks what changes for the players who stay, and an undo answers at once', async () => {
   const calls = [];
-  const scope = tradeScope(calls);
+  const scope = tradeScope(calls, [LOSS, OWN]);
   assert.match(scope.tradeFitSectionHtml(), /Working out the fit/);
   await scope.loadTradeFit();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], 'move_fit');
+  assert.equal(calls[0][0], 'roster_fit');
   assert.deepEqual([...calls[0][1].without], ['kessler']);
   assert.deepEqual([...calls[0][1].adding], ['okongwu']);
   const html = scope.tradeFitSectionHtml();
   assert.match(html, /Fit with your team/);
-  assert.match(html, /<b>Onyeka Okongwu<\/b> joins/);
-  assert.match(html, /What leaves/);
-  assert.match(html, /<b>Walker Kessler<\/b> leaves/);
-  assert.match(html, /class="pf-chip is-plus"[^>]*>.*Freed by Kessler&#39;?s screens|Freed by Kessler's screens/);
-  assert.match(html, /Luka Dončić/);
+  assert.match(html, /<b>Dončić<\/b> loses his main screener \(Kessler\)/);
+  assert.match(html, /rf-row is-lost/);
+  assert.doesNotMatch(html, /pluses|clashes|trade-offs|What leaves/, 'no tally and no old columns');
   assert.doesNotMatch(html, /player_|kessler"|okongwu"/i, 'no internal ids on screen');
   // Asked again with the same package: cached, no second request.
   await scope.loadTradeFit();
   assert.equal(calls.length, 1);
-  // A different package asks again.
-  scope.state.selectedFrom = [];
+  // A different package asks again; going back to the first is answered at once, with no request.
+  scope.state.selectedTo = [{kind: 'player', id: 'capela', name: 'Clint Capela'}];
   await scope.loadTradeFit();
   assert.equal(calls.length, 2);
+  scope.state.selectedTo = [{kind: 'player', id: 'okongwu', name: 'Onyeka Okongwu'}];
+  const undo = scope.loadTradeFit();
+  assert.equal(scope.state.tradeFit.status, 'ready', 'the earlier answer is there before anything is awaited');
+  await undo;
+  assert.equal(calls.length, 2);
+  assert.match(scope.tradeFitSectionHtml(), /loses his main screener/);
 });
 
-test('the hint counts pluses and clashes: a joining plus is a plus, a leaving plus is lost', async () => {
-  const scope = tradeScope([]);
+test('a backup who does the same thing says less: one quiet line, and no hint on the deal', async () => {
+  const scope = tradeScope([], [OWN]);
   await scope.loadTradeFit();
-  assert.match(scope.tradeFitHintHtml(), /Fit: 1 plus, 1 clash/);
-  assert.match(scope.tradeFitHintHtml(), /data-trade-fit-open/);
-  const leavingMinus = {incoming: [], leaving: [{player_id: 'k', name: 'K', teammates: [mate('luka', 'Luka', [reason('x', 'minus', 'Crowds him')])]}]};
-  assert.deepEqual({...scope.tradeFitCounts(leavingMinus)}, {plus: 1, minus: 0, mixed: 0});
-  assert.equal(scope.tradeFitCounts({incoming: [], leaving: []}).plus, 0);
-  const calm = tradeScope([], [{incoming: [], leaving: []}]);
-  await calm.loadTradeFit();
-  assert.equal(calm.tradeFitHintHtml(), '', 'an ordinary fit shows no hint');
+  const html = scope.tradeFitSectionHtml();
+  assert.match(html, /Still covered: ball screens for Dončić · rim protection/);
+  assert.match(html, /rf-row is-quiet/);
+  assert.equal(scope.tradeFitHintHtml(), '', 'nothing changes, nothing is shown beside the answer');
+  const loss = tradeScope([], [LOSS]);
+  await loss.loadTradeFit();
+  assert.match(loss.tradeFitHintHtml(), /Dončić loses his main screener \(Kessler\)/);
+  assert.match(loss.tradeFitHintHtml(), /data-trade-fit-open/);
+  const none = tradeScope([], [{teammates: [], jobs: []}]);
+  await none.loadTradeFit();
+  assert.match(none.tradeFitSectionHtml(), /Nothing the game counts changes/);
 });
 
 test('a counter-offer shows only what it changes against your own offer', async () => {
@@ -96,14 +104,12 @@ test('a counter-offer shows only what it changes against your own offer', async 
   await scope.loadCounterFit();
   assert.deepEqual([...calls[1][1].without], ['kessler', 'looney']);
   const html = scope.tradeCounterFitHtml();
-  assert.match(html, /Their counter also takes Looney: Reaves loses “Covered at the rim by Looney”/);
-  assert.doesNotMatch(html, /Kessler/, 'what your own offer already did is not repeated');
+  assert.match(html, /With their counter: Reaves loses the rim protection behind him \(Looney\)\./);
+  assert.doesNotMatch(html, /Okongwu|Dončić/, 'what your own offer already did is not repeated');
   assert.equal((html.match(/tr-fit-counter-line/g) || []).length, 1);
-  // The same package as your own offer says nothing.
-  const lines = scope.tradeFitDifferences(OWN, OWN);
-  assert.equal(lines.length, 0);
-  // A suffix is not the surname.
+  assert.equal(scope.tradeFitDifferences(OWN, OWN).length, 0, 'the same package says nothing');
   assert.equal(scope.tradeFitShort('Jaren Jackson Jr.'), 'Jackson');
+  assert.equal(scope.RosterFit.short('Jaren Jackson Jr.'), 'Jackson');
 });
 
 test('no fit request goes out while a simulation runs', async () => {
@@ -113,6 +119,7 @@ test('no fit request goes out while a simulation runs', async () => {
   await scope.loadTradeFit();
   scope.state.tradeCandidate = {counter_offer: {proposal: {from_team_id: 'LAL', to_team_id: 'ATL', from_assets: [{kind: 'player', id: 'k'}], to_assets: []}}};
   await scope.loadCounterFit();
+  assert.equal(await scope.RosterFit.load({adding: ['x']}), null);
   assert.equal(await scope.PairFit.moveFit({adding: ['x']}), null);
   assert.equal(calls.length, 0);
   scope.state.simulationRunning = false;
@@ -131,43 +138,90 @@ function faScope(calls, answer, nodes = []) {
   scope.globalThis = scope;
   vm.createContext(scope);
   vm.runInContext(read('pair-fit.js'), scope);
+  vm.runInContext(read('fit-map.js'), scope);
   const source = read('app-free-agency.js');
   vm.runInContext(source.slice(source.indexOf('function freeAgencyFitKey')), scope);
   return scope;
 }
 
-test('a free agent shows chips for his notable teammates, filled in when the answer arrives', async () => {
+// PASS 5: the free agent's block is Your Team's Fit read (lineup_fit): his role, then each named teammate with the
+// four-colour icons, read in the five the two would most likely share. He gets no minutes of his own.
+const KINDS = {screens: {title: 'Ball screens', category: 'Complement', cat: 0, side: 'off', why: 'Screens.'},
+  rim_overlap: {title: 'Two rim protectors', category: 'Overlap', cat: 2, side: 'def', why: 'Rim.'}};
+const fitAnswer = (pairs, roles = []) => ({players: {fa1: {name: 'Free Agent', short: 'Agent', roles}, luka: {name: 'Luka Dončić', short: 'Dončić'}, ivey: {name: 'Jaden Ivey', short: 'Ivey'}},
+  kinds: KINDS, pairs, five: {links: [], notes: {off: [], def: []}}});
+
+test('a free agent shows his role and icons for named teammates, filled in when the answer arrives', async () => {
   const calls = [];
   const node = {dataset: {faFit: 'fa1'}, innerHTML: ''};
-  const answer = {incoming: [{player_id: 'fa1', name: 'Free Agent', teammates: [mate('luka', 'Luka Dončić', [reason('space', 'plus', 'Spaces the floor for Dončić')])]}], leaving: []};
+  const answer = fitAnswer([{a: 'fa1', b: 'luka', kind: 'screens', cat: 0, side: 'off', strength: .4, text: 'Agent sets about 4 in 10 of Dončić\'s ball screens.', read_in: 'likely', with: ['ivey']}],
+    [{key: 'screen_q', text: 'Sets a lot of ball screens'}]);
   const scope = faScope(calls, answer, [node]);
   const slot = scope.freeAgencyFitSlot({id: 'fa1'});
   assert.match(slot, /data-fa-fit="fa1"/);
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], 'move_fit');
+  assert.equal(calls[0][0], 'lineup_fit');
   assert.deepEqual([...calls[0][1].adding], ['fa1']);
-  assert.deepEqual([...calls[0][1].without], []);
+  assert.deepEqual([...calls[0][1].focus], ['fa1']);
+  assert.equal(calls[0][1].swaps, false);
+  assert.equal(calls[0][1].minutes, undefined, 'the newcomer is given no minutes');
   assert.match(node.innerHTML, /Fit with your team/);
-  assert.match(node.innerHTML, /Luka Dončić/);
-  assert.match(node.innerHTML, /pf-chip is-plus/);
+  assert.match(node.innerHTML, /Sets a lot of ball screens/);
+  assert.match(node.innerHTML, /fx-move-mate">Dončić/);
+  assert.match(node.innerHTML, /fx-mark/);
+  assert.doesNotMatch(node.innerHTML, /pf-chip/, 'no old chips');
+  assert.doesNotMatch(node.innerHTML.replace(/<[^>]*>/g, ' '), /\b\d+\.\d\b|\/100/, 'no score in the words shown');
   // The next draw of the offer page uses the stored answer: no second request.
-  assert.match(scope.freeAgencyFitSlot({id: 'fa1'}), /Luka Dončić/);
+  assert.match(scope.freeAgencyFitSlot({id: 'fa1'}), /Dončić/);
   assert.equal(calls.length, 1);
 });
 
-test('a free agent with nothing notable gets one muted line, and no request while a sim runs', async () => {
+test('a free agent with no named link gets one muted line, and no request while a sim runs', async () => {
   const calls = [];
-  const node = {dataset: {faFit: 'fa2'}, innerHTML: ''};
-  const scope = faScope(calls, {incoming: [{player_id: 'fa2', name: 'Plain', teammates: []}], leaving: []}, [node]);
-  scope.freeAgencyFitSlot({id: 'fa2'});
+  const node = {dataset: {faFit: 'fa1'}, innerHTML: ''};
+  const scope = faScope(calls, fitAnswer([]), [node]);
+  scope.freeAgencyFitSlot({id: 'fa1'});
   await new Promise((resolve) => setTimeout(resolve, 5));
-  assert.match(node.innerHTML, /^<p class="fa-fit-quiet">Nothing stands out/);
-  assert.doesNotMatch(node.innerHTML, /pf-chip/);
+  assert.match(node.innerHTML, /fx-quiet">Nothing the game's rules name with your players/);
+  assert.doesNotMatch(node.innerHTML, /fx-mark/);
   const calls2 = [];
-  const quiet = faScope(calls2, {incoming: []});
+  const quiet = faScope(calls2, fitAnswer([]));
   quiet.state.simulationRunning = true;
   quiet.freeAgencyFitSlot({id: 'fa3'});
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.equal(calls2.length, 0);
+});
+
+test('the Trade Room reads the incoming players on the roster after the deal', async () => {
+  const calls = [];
+  const answer = {players: {okongwu: {name: 'Onyeka Okongwu', short: 'Okongwu', roles: [{key: 'rim_d', text: 'Protects the rim'}]}, luka: {name: 'Luka Dončić', short: 'Dončić'}},
+    kinds: KINDS, pairs: [{a: 'okongwu', b: 'luka', kind: 'screens', cat: 0, side: 'off', strength: .5, text: 'Okongwu sets about 5 in 10 of Dončić\'s ball screens.', read_in: 'five', with: []}]};
+  const scope = tradeScope(calls, [OWN, answer]);
+  vm.runInContext(read('fit-map.js'), scope);
+  await scope.loadTradeFit();
+  const request = scope.tradeFitRequest();
+  assert.equal(scope.tradeFitMapHtml(request), '', 'nothing until the answer is in');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const fit = calls.find((call) => call[0] === 'lineup_fit');
+  assert.ok(fit, 'asks the five-on-the-floor read');
+  assert.deepEqual([...fit[1].without], ['kessler']);
+  assert.deepEqual([...fit[1].adding], ['okongwu']);
+  assert.deepEqual([...fit[1].focus], ['okongwu']);
+  const html = scope.tradeFitMapHtml(request);
+  assert.match(html, /On the floor after the deal/);
+  assert.match(html, /<b>Onyeka Okongwu<\/b>/);
+  assert.match(html, /Protects the rim/);
+  assert.match(html, /fx-move-mate">Dončić/);
+});
+
+// Codex's input audit (Dec 15): a bench preview says first what it changes against your own five (three-point threat
+// against creation, who carries more of the shots), and a second swap is still compared with your five.
+test('the fit map shows a preview\'s changes against your own five, only in a preview', () => {
+  const map = read('fit-map.js');
+  const panel = map.slice(map.indexOf('function panel('), map.indexOf('function paint('));
+  assert.match(panel, /const moved = M\.swapped && M\.side !== "def" \? now\(\)\?\.change \|\| \[\] : \[\];/);
+  assert.match(panel, /Compared with your five/);
+  assert.ok(panel.indexOf('${changes}') < panel.indexOf('${list.map('), 'the changes come before the five\'s own notes');
+  assert.match(read('home-depth.js'), /fetch: \(five\) => globalThis\.FitMap\.load\(\{five, ids: shown\.ids, minutes: shown\.minutes, base: shown\.five\}\)/);
 });

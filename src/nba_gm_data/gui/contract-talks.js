@@ -338,6 +338,10 @@
   // The most you can pay a first season of that length (flat), from the server; null when it does not say.
   const isFA = (t) => t.kind === "free_agent" || t.kind === "re_signing";
   const defaultPath = (t) => t.defaultPath || (isFA(t) ? "rising" : "flat");
+  // OFFER-PROTO-1215: an extension offers the three shapes too when the server sends limits for them (each shape has
+  // its own first-year limit under the hard cap, its own worth to him, and signs on that path: contract_ai
+  // offer_contract_seasons). A season rises or falls by maxRaise of year one.
+  const choosesPath = (t) => isFA(t) || ["rising", "declining"].some((p) => Object.keys(t.maxAavByPath?.[p] || {}).length > 0);
   // His ask, his range and "What he'd sign for" are his worth: the first season of a deal on the talks' own path
   // (defaultPath: rising for free agents, flat for most extensions), no option, guaranteed. The server values an offer
   // the same way (contract_talks.offer_worth; a promise's value is hidden and only ever adds). An offer on another path,
@@ -379,7 +383,7 @@
   }
   // Every open length out of reach on every salary path the talks let you choose (free agents choose one).
   function allOver(t) {
-    const open = openYears(t), paths = isFA(t) ? ["rising", "flat", "declining"] : [defaultPath(t)];
+    const open = openYears(t), paths = choosesPath(t) ? ["rising", "flat", "declining"] : [defaultPath(t)];
     return t.status !== "signed" && open.length > 0 && open.every((e) => paths.every((p) => overLimit(t, e.years, p)));
   }
   const can = (t, move) => !t.moves || t.moves.includes(move);
@@ -542,19 +546,14 @@
   }
   function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0"><div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
 
+  // The form starts from your own last offer (or the one on the table) and is otherwise empty (OFFER-PROTO-1215: no
+  // salary or length comes from his range or his preferred length; his counter goes in only with "Use his terms").
   function initialDraft(t) {
-    const o = t.lastOffer || t.counter;
-    let years = o?.years || t.ask?.years || t.range?.years || 3;
-    const open = openYears(t);
-    if (open.length && !open.some((e) => e.years === years)) years = open[0].years;
-    const r = rangeFor(t, years);
-    const path = o?.salary_path || defaultPath(t);
-    let aav = o ? o.aav : (r.high > 0 ? Math.round((r.low + r.high) / 2 * 10) / 10 : Math.round(Math.max(1, t.ask?.aav || t.brief?.now || 1) * 10) / 10);
-    const m = maxFor(t, years, path);
-    if (m != null && aav > m) aav = Math.floor(m * 10) / 10;
+    const o = t.standingBid || t.lastOffer || null;
+    const path = o?.salary_path || o?.path || defaultPath(t);
     const mn = t.minutes || {};
-    const minutes = t.lastOffer?.minutes ?? (Number.isFinite(Number(mn.now)) ? Math.max(mn.min ?? 10, Math.min(mn.max ?? 36, Math.round(mn.now / (mn.step || 2)) * (mn.step || 2))) : 28);
-    return {aav, years, promises: [...(t.lastOffer?.promises || [])], minutes, path, guaranteed: true, route: ""};
+    const minutes = o?.minutes ?? (Number.isFinite(Number(mn.now)) ? Math.max(mn.min ?? 10, Math.min(mn.max ?? 36, Math.round(mn.now / (mn.step || 2)) * (mn.step || 2))) : 28);
+    return {aav: o ? Number(o.aav) : null, years: o ? Number(o.years) : null, promises: [...(o?.promises || [])], minutes, path, guaranteed: o ? o.guaranteed !== false : true, route: ""};
   }
 
   // A track with the range band, dated marks above it (a label moves to another row when it is within `gap`% of
@@ -714,9 +713,14 @@
   const shortSeason = (s) => String(s || "").replace(/^\d{2}(\d{2})-(\d{2})$/, "$1-$2");
   // An extension's salary by year, worked out here (it is paid one way: his talks' path, flat for most). Seasons from
   // the season his new deal starts.
+  // An extension's salaries by year, as the game writes them when he signs (cap_ledger.raise_schedule: each season
+  // adds or loses the raise as a share of year one, rounded to the dollar).
   function localSched(t, d, start) {
-    if (!Number.isFinite(start) || pathOf(t, d) !== "flat") return null;
-    return {ok: true, schedule: Array.from({length: d.years}, (_, i) => ({season: `${start + i}-${String(start + i + 1).slice(2)}`, salary_millions: d.aav}))};
+    if (!Number.isFinite(start) || !(Number(d?.years) > 0)) return null;
+    const raise = Number.isFinite(Number(t.maxRaise)) ? Number(t.maxRaise) : 0.08;
+    const rate = {rising: raise, flat: 0, declining: -raise}[pathOf(t, d)] ?? 0;
+    return {ok: true, schedule: Array.from({length: Number(d.years)}, (_, i) => ({season: `${start + i}-${String(start + i + 1).slice(2)}`,
+      salary_millions: Math.round(Number(d.aav) * 1e6 * (1 + rate * i)) / 1e6}))};
   }
 
   // One line under the salary when the draft's terms change what a salary is worth to him: his ask on these terms.
@@ -861,7 +865,7 @@
     if (waiting || standing) return {act: "send", label: ui.stance === "final" ? "Send final offer" : "Send offer", off: true};
     if (t.counter && can(t, "accept_counter") && isCounterDraft(t, ui.draft) && ui.stance !== "final") return {act: "accept", label: "Take his counter", off: false};
     const d = ui.draft, cap = maxFor(t, d.years, d.path);
-    const off = allOver(t) || (isFA(t) && ui.quote?.ok === false) || (cap != null && d.aav > cap + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
+    const off = !hasDraft(d) || allOver(t) || (isFA(t) && ui.quote?.ok === false) || (cap != null && d.aav > cap + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
     // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
     const fresh = t.counter && can(t, "accept_counter");
     return {act: "send", label: ui.stance === "final" ? "Send final offer" : fresh ? "Send new offer" : "Send offer", off};
@@ -982,14 +986,374 @@
     return Number.isFinite(n) ? n : NaN;
   }
 
+  /* ---------- OFFER-PROTO-1215: the negotiation, laid out again ----------
+     Left, the talks: one status line, relationship and patience, the two sides' figures and his latest words, then ONE
+     area that holds the comparable contracts at the start and the offer editor once you have chosen how to open (a
+     long-pill switch goes back and forth, with the conversation as a third view), and the action bar at its foot.
+     Right, the consequences: the team's four-season payroll at full height (380 px), whose contracts end each season,
+     then other offers and leverage. Nothing on screen comes from his private number: no range band, no preferred-length
+     marks, no pre-filled salary or length, no live verdict. What he has actually said (his ask, his counter) is shown
+     and plotted, and so is the largest amount the rules allow, with the rule. */
+  const O3_PANELS = [["offer", "Offer"], ["compare", "Comparables"], ["talk", "Conversation"]];
+  const hasDraft = (d) => Number(d?.aav) > 0 && Number(d?.years) > 0;
+  const meanOf = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+  // A contract's average a season (his rising ask is compared with signed deals by its average, never its first year).
+  const avgOf = (o) => meanOf((o?.salaries || []).map(Number).filter((v) => Number.isFinite(v) && v > 0)) ?? (Number(o?.aav) || null);
+  const lastName = (name) => { const parts = String(name || "").split(" ").filter(Boolean); const tail = parts.slice(-1)[0] || ""; return /^(jr\.?|sr\.?|ii|iii|iv)$/i.test(tail) && parts.length > 1 ? parts.slice(-2).join(" ") : tail; };
+  const seasonNext = (s) => { const y = Number.parseInt(String(s), 10); return Number.isFinite(y) ? `${y + 1}-${String(y + 2).slice(2)}` : ""; };
+  const yearsOpen = (t, path) => Object.keys(t.maxAavByPath?.[path || defaultPath(t)] || {}).map(Number).filter(Number.isFinite);
+  const entryState = (t, ui) => t.status === "before" && !ui.chosen;
+
+  // The largest legal first-year salary and the rule that sets it: an extension's from the server's own sentence; a
+  // free agent's from the way the game would pay that amount (a quote at the ceiling, asked once).
+  function legalCeiling(t, ui) {
+    const d = ui.draft || {}, years = Number(d.years) || null, path = d.path || defaultPath(t);
+    const exact = (years ? maxFor(t, years, path) : null) ?? legalTop(t);
+    if (!(exact > 0)) return null;
+    // To the $0.1M step below (a $104.26M limit is $104.2M: the box and the server take no more, so it never reads $104.3M).
+    const top = Math.floor(Number(exact) * 10 + 1e-6) / 10;
+    const m = /:\s*(.+?)\.?$/.exec(String(t.limitNote || ""));
+    const rule = m ? m[1] : isFA(t) ? String(ui.ceilingRule || "") : "";
+    return {top, rule};
+  }
+
+  // His patience: five steps from Patient to Done; the mark sits where the server's coarse position puts it. Asking his
+  // price costs 4 of his 100 points (contract_talks.ASK_COST): the meter shows that much while Ask is pointed at.
+  function patience3(t) {
+    const m = Math.max(0, Math.min(4, Number(t.mood) || 0));
+    const spot = Number.isFinite(Number(t.moodAt)) ? Number(t.moodAt) : m * 20 + 10;
+    const steps = MOODS.map((w, i) => `<i class="${i < m ? "is-used" : ""}${i === m ? " is-now" : ""}"></i>`).join("");
+    return `<span class="o3-pat" role="img" aria-label="His patience: ${esc(MOODS[m])}, step ${m + 1} of 5"><span class="o3-pat-track">${steps}<em class="o3-pat-cost" style="left:${spot.toFixed(1)}%"></em><b class="o3-pat-mark" style="left:${spot.toFixed(1)}%"></b></span><b class="o3-pat-word" style="color:${MOOD_TEXT[m]}">${esc(MOODS[m])}</b></span>`;
+  }
+  // One row of standing facts: relationship (his agency on hover), patience, what he has told you matters most, other
+  // teams' offers or interest and leverage. Labels in the small grey, values in the row size, no boxes.
+  function facts3(t, logo) {
+    const live = !(t.status === "signed" || (t.status === "over" && !(t.comeBack || []).length));
+    const rel = t.relationship ? `<div class="o3-fact"${t.agency?.name ? ` title="${esc(`Represented by ${t.agency.name}`)}"` : ""}><span>Relationship</span><b><i class="o3-dot is-${REL_TONE[t.relationship] || "accent"}" aria-hidden="true"></i>${esc(t.relationship)}</b></div>` : "";
+    const pat = live ? `<div class="o3-fact o3-fact--pat"><span>Patience</span>${patience3(t)}</div>` : "";
+    // Only what he has said, strongest first, in words (never bars or the weights behind them).
+    const known = (t.priorities || []).filter((p) => p.value != null).sort((a, b) => b.value - a.value);
+    const told = known.length ? `<div class="o3-fact" title="He has told you these matter most to him, in that order"><span>Cares most about</span><b>${known.map((p) => esc(p.label)).join(", ")}</b></div>` : "";
+    const context = live && !ended(t) && logo ? `${othersMeter(t, logo)}${leverageMeter(t, null)}` : "";
+    return rel || pat || told || context ? `<div class="o3-facts">${rel}${pat}${context}${told}</div>` : "";
+  }
+  // One line: what is happening (only when there is something to say) and the next date.
+  function status3(t) {
+    const head = effectiveHeadline(t);
+    const day = isFA(t) && t.market?.day ? `Market day ${t.market.day} of ${t.market.dayCount}` : "";
+    // A signed deal has nothing left to wait for: no deadline under "Signed" (it read "Oct 20 window closes" after he
+    // signed). Talks that are over keep theirs only while he may come back.
+    const settled = t.status === "signed" || (t.status === "over" && !(t.comeBack || []).length);
+    const when = settled ? "" : [day, whenLine(t)].filter(Boolean).join(" · ");
+    const title = head ? `<h3 class="o3-state is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>`
+      : `<h3 class="o3-state is-quiet">${esc(t.kindLabel || (isFA(t) ? "Free agent" : "Extension"))}</h3>`;
+    // The headline's own second sentence when it has one (the rule that blocks every length, "You keep his Bird rights").
+    const sub = head?.sub ? `<p class="o3-sub o3-headsub">${esc(head.sub)}</p>` : "";
+    return `<div class="o3-status">${title}${when ? `<span class="o3-when">${esc(when)}</span>` : ""}</div>${sub}`;
+  }
+  // Where it stands: your offer and his figure, each with its terms, only once either exists. A free agent's market
+  // ask (the free-agent table's, what rival teams bid against) is labelled as that, never as his own terms.
+  function sides3(t, ui) {
+    const tb = tableOf(t);
+    if (!tb.you && !tb.him) return "";
+    const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
+    const since = t.standingBid && tb.you === t.standingBid ? `On the table since ${t.standingBid.since}` : "";
+    // No verdict on where your offer landed (OFFER-OPEN-1215: no hot/cold words; "lands" places it in his range).
+    const landed = "";
+    const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer" : tb.you ? "Your last offer" : "Your offer";
+    const market = Boolean(tb.him) && tb.him === t.marketAsk;
+    const himWho = t.status === "signed" ? "Signed" : t.counter && tb.him === t.counter ? "His counter" : market ? "Market ask" : "His ask";
+    const use = t.counter && tb.him === t.counter && can(t, "accept_counter") && !t.standingBid && t.status !== "waiting" && !isCounterDraft(t, ui.draft)
+      ? chip("data-ct-useterms", "Use his terms", "o3-use") : "";
+    const side = (cls, who, o, extra, tone = "") => `<div class="o3-side is-${cls}"><span class="o3-who">${esc(who)}</span>${o
+      ? `<b class="o3-fig">${esc(contract(o.aav, o.years))}</b><span class="o3-terms">${esc(market ? "What teams bid against, league-wide" : termsLine(t, o) || (Number(o.years) === 1 ? "One season" : ""))}</span>${marksMarkup([...promiseMarks(o), ...(o.guaranteed === false ? ["Non-guaranteed"] : [])])}${extra ? `<span class="o3-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}`
+      : `<b class="o3-fig is-none">—</b><span class="o3-terms">${cls === "you" ? "None yet" : "Not asked yet"}</span>`}</div>`;
+    const lapsed = t.lapsed && !t.counter ? `<p class="o3-sub">His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</p>` : "";
+    return `<div class="o3-sides">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="o3-gap">${tb.gap ? `<span>${esc(tb.gap)}</span>` : ""}${use}</div>${side("him", himWho, tb.him, until)}</div>${lapsed}`;
+  }
+  // His latest words, under the figures (the whole conversation is one press away).
+  function quote3(t, ui) {
+    if (ui.panel === "talk" || ui.panel === "compare") return "";
+    const last = [...(t.thread || [])].reverse().find((e) => e.kind === "agent" && e.text);
+    return last ? `<p class="o3-quote">${esc(last.text)}</p>` : "";
+  }
+  // What he cares about: only what he has told you, strongest first, in words (never six bars, never the formula).
+  function told3(t) {
+    const known = (t.priorities || []).filter((p) => p.value != null).sort((a, b) => b.value - a.value);
+    return known.length ? `<div class="o3-told"><span>He has told you</span><b>${known.map((p) => esc(p.label)).join(", ")}</b><em>matter most, in that order</em></div>` : "";
+  }
+  function tabs3(t, ui, offerLabel = "Offer") {
+    const items = O3_PANELS.filter(([k]) => k !== "talk" || (t.thread || []).length).map(([k, label]) => [k, k === "offer" ? offerLabel : label]);
+    const k = Math.max(0, items.findIndex(([key]) => key === ui.panel));
+    const said = (t.thread || []).filter((e) => e.kind === "agent" || e.kind === "you").length;
+    return `<div class="o3-tabs cx-seg ct-long" role="tablist" aria-label="Show" style="--n:${items.length};--k:${k}"><i class="ct-thumb"></i>${items.map(([key, label]) => `<button type="button" role="tab" data-ct-panel="${key}" aria-selected="${ui.panel === key}" tabindex="${ui.panel === key ? 0 : -1}">${esc(label)}${key === "talk" && said ? `<em>${said}</em>` : ""}</button>`).join("")}</div>`;
+  }
+
+  /* The offer editor: first-year salary (box and slider, no band), years, raises, how it is paid, promises, and the
+     salary by year with the total. Starts empty: no salary or length comes from his private numbers. */
+  function domain3(t, ui) {
+    const c = legalCeiling(t, ui);
+    const lo = Math.max(0.5, Number(ui.payment?.salary?.min_millions) || 1);
+    const seen = [c?.top, avgOf(t.ask), avgOf(t.counter), avgOf(t.lastOffer), Number(t.player?.salary), Number(ui.draft?.aav)].filter((v) => v > 0);
+    const hi = Math.max(lo + 1, c?.top || 0, ...seen.map((v) => v * 1.08));
+    return {lo, hi, at: (v) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)))};
+  }
+  function salary3(t, ui, off) {
+    const d = ui.draft, dom = domain3(t, ui), c = legalCeiling(t, ui), has = Number(d.aav) > 0;
+    const now = Number(t.player?.salary);
+    // His ask, his counter and your last offer sit where each is worth the same to him on the draft's terms (PASS1-1213,
+    // Noah Penda: on a flat draft his rising $15.5M ask is a flat $16.7M; drawn at $15.5M, a flat $15.5M looked like his
+    // number and was worth $1.1M a season less to him). The hover gives both figures.
+    const here = (o) => (o && Number(o.aav) > 0 ? {raw: Number(o.aav), v: markAt(t, o, d), path: pathOf(t, o)} : null);
+    const said = (m) => (m.raw && Math.abs(m.raw - m.v) >= 0.05
+      ? `${m.n}: ${money(m.raw)} ${String(PATH_WORD[m.path] || "").toLowerCase()}. On your draft's terms that is ${money(m.v)} ${pathOf(t, d) === "flat" ? "a season" : "in the first year"}.`
+      : `${m.n}: ${money(m.v)}`);
+    const marks = [{key: "now", n: "Now", v: now > 0 && !isFA(t) ? now : null}, {key: "ask", n: "His ask", ...(t.counter ? {} : here(t.ask))},
+      {key: "counter", n: "Counter", ...here(t.counter)}, {key: "last", n: "Your last", ...here(t.lastOffer)}, {key: "top", n: "Legal max", v: c?.top ?? null}]
+      .filter((m) => m.v > 0).map((m) => ({...m, p: dom.at(m.v) * 100}));
+    // The legal maximum is a bare tick (its figure and rule are printed beside the box); the others are labelled.
+    const named = labelsRows(marks.filter((m) => m.key !== "top").map((m) => ({...m, v: m.p})), 17);
+    const top = marks.find((m) => m.key === "top");
+    const ticks = named.map((m) => `<span class="o3-tick is-${m.key}" style="left:${at(m.v)};--row:${m.row}" title="${esc(said(marks.find((x) => x.key === m.key)))}"><i></i><em>${esc(m.n)}</em></span>`).join("")
+      + (top ? `<span class="o3-tick is-top" style="left:${at(top.p)}" title="${esc(`Largest legal: ${money(top.v)}`)}"><i></i></span>` : "");
+    const rows = Math.max(1, ...named.map((m) => m.row + 1));
+    const ceiling = c ? `<span class="o3-ceiling"><span>Largest legal</span> <b>${esc(money(c.top))}</b>${c.rule ? ` <em>${esc(c.rule)}</em>` : ""}</span>` : "";
+    return `<div class="o3-row o3-salary"><label class="o3-label" for="ctAav">First-year salary</label><div class="o3-field">
+        <div class="o3-line"><span class="ct-box"><b>$</b><input id="ctAav" type="number" inputmode="decimal" step="0.1" min="${dom.lo.toFixed(1)}" max="${(c?.top ?? dom.hi).toFixed(1)}" value="${has ? Number(d.aav).toFixed(1) : ""}" placeholder="—" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>${ceiling}</div>
+        <div class="o3-track${has ? "" : " is-empty"}" style="--rows:${rows}"><span class="o3-rail"></span>${ticks}<input type="range" tabindex="-1" min="${dom.lo.toFixed(2)}" max="${dom.hi.toFixed(2)}" step="0.1" value="${(has ? Number(d.aav) : dom.lo).toFixed(1)}" data-ct-range aria-label="First-year salary, in millions" ${off ? "disabled" : ""}></div></div></div>`;
+  }
+  function years3(t, ui, off) {
+    const d = ui.draft, open = yearsOpen(t, d.path);
+    const most = open.length ? Math.max(...open) : 5;
+    const buttons = [1, 2, 3, 4, 5].map((y) => {
+      const legal = !open.length || open.includes(y), on = Number(d.years) === y;
+      return `<button type="button" role="radio" data-ct-year="${y}" aria-checked="${on}" tabindex="${on || (!d.years && y === 1) ? 0 : -1}" ${off || !legal ? "disabled" : ""}${legal ? "" : ` title="${esc(`The rules allow at most ${most} ${most === 1 ? "season" : "seasons"} here`)}"`}>${y}</button>`;
+    }).join("");
+    return `<div class="o3-row"><span class="o3-label" id="ctYears">Years</span><div class="o3-field"><div class="ct-long cx-seg o3-years${d.years ? "" : " is-unset"}" data-ct-years style="--n:5;--k:${Math.max(0, (Number(d.years) || 1) - 1)}" role="radiogroup" aria-labelledby="ctYears"><i class="ct-thumb"></i>${buttons}</div>
+        <label class="cx-check"><input type="checkbox" data-ct-guarcheck${d.guaranteed === false ? "" : " checked"} ${off ? "disabled" : ""}><span>Fully guaranteed</span></label></div></div>`;
+  }
+  // Raises: rising, flat or declining. A free agent's salaries come from the server's quote; an extension's follow the
+  // extension raise (localSched), when the server sends a limit for each shape (choosesPath).
+  function raises3(t, ui, off) {
+    if (!choosesPath(t)) return `<div class="o3-row"><span class="o3-label">Raises</span><div class="o3-field"><span class="o3-plain">None: the same salary each season</span></div></div>`;
+    const path = pathOf(t, ui.draft);
+    const k = ["rising", "flat", "declining"].indexOf(path);
+    return `<div class="o3-row"><span class="o3-label" id="ctRaises">Raises</span><div class="o3-field o3-paid"><div class="ct-long cx-seg o3-path" style="--n:3;--k:${Math.max(0, k)}" role="radiogroup" aria-labelledby="ctRaises"><i class="ct-thumb"></i>${[["rising", "Rising"], ["flat", "Flat"], ["declining", "Declining"]].map(([v, label]) => `<button type="button" role="radio" data-ct-path="${v}" aria-checked="${v === path}" tabindex="${v === path ? 0 : -1}" ${off ? "disabled" : ""}>${label}</button>`).join("")}</div>${isFA(t) ? routeField(ui, off) : ""}</div></div>`;
+  }
+  function promises3(t, d, off) {
+    if (!(t.promises || []).length) return "";
+    const mn = t.minutes || {now: 28, min: 10, max: 36, step: 2}, minutesOn = d.promises.includes("Minutes");
+    const boxes = t.promises.map((pr) => `<label class="cx-check"><input type="checkbox" data-ct-promise="${esc(pr)}"${d.promises.includes(pr) ? " checked" : ""} ${off ? "disabled" : ""}><span>${esc(PROMISE_SHORT[pr] || pr)}</span></label>`).join("");
+    const coach = Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? ` title="The coach projects ${esc(Math.round(mn.coach))} minutes"` : "";
+    const mins = t.promises.includes("Minutes") ? `<span class="cx-mins"${minutesOn ? "" : " hidden"}${coach}><input type="number" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${d.minutes}" data-ct-mins aria-label="Minutes a game promised" ${off ? "disabled" : ""}><span>min</span></span>` : "";
+    return `<div class="o3-row"><span class="o3-label">Promises</span><div class="o3-field cx-promises">${boxes}${mins}</div></div>`;
+  }
+  const total3 = (d, sched) => {
+    if (!hasDraft(d)) return "";
+    const sum = sched?.ok && (sched.schedule || []).length === Number(d.years) ? sched.schedule.reduce((a, r) => a + Number(r.salary_millions || 0), 0) : d.aav * d.years;
+    return `${money(sum)} over ${d.years} ${Number(d.years) === 1 ? "season" : "seasons"}`;
+  };
+  function editor3(t, ui) {
+    const d = ui.draft, off = t.status === "waiting" || Boolean(t.standingBid);
+    const start = startSeason(t, ui);
+    const q = isFA(t) ? ui.quote : localSched(t, d, start);
+    const sched = hasDraft(d) ? schedMarkup(q) : "";
+    return `<div class="o3-form${off ? " is-waiting" : ""}" data-ct-form>
+      ${salary3(t, ui, off)}
+      ${years3(t, ui, off)}
+      <div class="o3-row o3-byyear"><span class="o3-label">By year</span><div class="o3-field"><span class="ct-sched" data-ct-sched>${sched || `<span class="o3-plain is-dim">Choose a salary and a length</span>`}</span><span class="o3-total" data-ct-total>${esc(total3(d, q))}</span></div></div>
+      ${raises3(t, ui, off)}
+      ${promises3(t, d, off)}</div>`;
+  }
+
+  // The comparables area: drawn once its data comes (contract_comparables, read-only), redrawn as the draft moves.
+  function compare3() { return `<div class="o3-compare" data-o3-compare><div class="ct-loading" role="status"><i aria-hidden="true"></i><span>Finding signed deals like his</span></div></div>`; }
+  function niceStep(span) { const raw = span / 4, mag = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw; }
+  function compsSvg(t, ui, data, width, height) {
+    const rows = data?.comparables || [];
+    const W = Math.max(280, Math.round(width || 440)), H = Math.max(120, Math.min(330, Math.round(height || 214))), L = 40, R = 10, T = 14, B = 24;
+    const his = Number(data?.overall) || 0, x0 = his - 8.5, x1 = his + 8.5;
+    const c = legalCeiling(t, ui);
+    const marks = [];
+    if (t.counter) marks.push({k: "counter", n: "Counter", v: avgOf(t.counter)});
+    else if (t.ask) marks.push({k: "ask", n: "His ask", v: avgOf(t.ask)});
+    if (t.lastOffer) marks.push({k: "last", n: "Your last", v: avgOf(t.lastOffer)});
+    const d = ui.draft;
+    if (hasDraft(d) && !isCounterDraft(t, d)) {
+      const sched = isFA(t) && ui.quote?.ok && (ui.quote.schedule || []).length === Number(d.years) ? ui.quote.schedule.map((r) => Number(r.salary_millions)) : null;
+      const v = sched ? meanOf(sched) : Number(d.aav);
+      if (!(t.lastOffer && Math.abs(avgOf(t.lastOffer) - v) < 0.05)) marks.push({k: "draft", n: "Your draft", v});
+    }
+    // The scale follows the bulk of the deals (up to the 90th percentile), the ceiling and the marks; a deal above it
+    // sits on the top edge as a small triangle, its real figure in its hover.
+    const pays = rows.map((r) => r.annual_salary).sort((a, b) => a - b);
+    const bulk = pays.length ? pays[Math.min(pays.length - 1, Math.floor(pays.length * 0.9))] : 0;
+    const top = Math.max(10, bulk, c?.top || 0, ...marks.map((m) => m.v || 0)) * 1.12;
+    const step = niceStep(top), yMax = Math.ceil(top / step) * step;
+    const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - v / yMax) * (H - T - B);
+    const grid = [];
+    for (let v = 0; v <= yMax + 1e-9; v += step) grid.push(`<line class="o3-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="o3-ylab" x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}">${v ? `$${Number(v.toFixed(1))}M` : "0"}</text>`);
+    const xs = [];
+    for (let v = Math.ceil(x0); v <= Math.floor(x1); v += 1) if (Math.round(v - his) % 2 === 0) xs.push(`<text class="o3-xlab" x="${X(v).toFixed(1)}" y="${H - 6}">${v}</text>`);
+    const pts = rows.map((r, i) => {
+      const label = esc(`${r.name}, ${r.team || ""}, age ${r.age}, ${r.overall} OVR, ${money(r.annual_salary)} a season, ${r.years_left} left`);
+      const x = X(r.overall).toFixed(1);
+      if (r.annual_salary > yMax) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${x} ${T - 1} l4.5 7 h-9 z" tabindex="0" data-o3-pt="${i}" aria-label="${label}"/>`;
+      return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${x}" cy="${Y(r.annual_salary).toFixed(1)}" r="4.2" tabindex="0" data-o3-pt="${i}" aria-label="${label}"/>`;
+    }).join("");
+    const gx = X(his).toFixed(1);
+    const guide = `<line class="o3-guide" x1="${gx}" x2="${gx}" y1="${T}" y2="${H - B}"/><text class="o3-guide-lab" x="${(Number(gx) + 5).toFixed(1)}" y="${T + 8}">${esc(lastName(t.player?.name))} ${esc(his.toFixed(1))}</text>`;
+    const ceil = c ? `<line class="o3-ceil" x1="${L}" x2="${W - R}" y1="${Y(c.top).toFixed(1)}" y2="${Y(c.top).toFixed(1)}"/><text class="o3-ceil-lab" x="${W - R - 2}" y="${(Y(c.top) - 4).toFixed(1)}">Largest legal ${esc(money(c.top))}</text>` : "";
+    const qs = marks.filter((m) => m.v > 0).map((m) => `<g class="o3-q is-${m.k}"><circle cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="5.5"/><text x="${(Number(gx) - 9).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`).join("");
+    return `<svg class="o3-plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Signed contracts of players like him: average salary a season against current OVR">${grid.join("")}${xs.join("")}<text class="o3-axis" x="${W - R}" y="${H - B - 5}">OVR</text>${ceil}${guide}${pts}${qs}</svg>`;
+  }
+  function compsMarkup(t, ui, data, width, height) {
+    if (!data) return compare3();
+    const rows = data.comparables || [];
+    const basis = infoMark((data.basis || []).map((line) => [null, line]), "o3-basis-info");
+    const few = data.close_count < 3 ? `<span class="o3-few">${data.close_count ? `Only ${data.close_count} within 4 OVR of him` : "None within 4 OVR of him"}</span>` : "";
+    const head = `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}</div>`;
+    return `${head}<div class="o3-plotbox">${rows.length || ui.draft?.aav ? compsSvg(t, ui, data, width, height) : ""}<div class="o3-tip" hidden></div></div><p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span><span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
+  }
+  function tipMarkup(r, data) {
+    const role = r.minutes >= 28 ? "Starter minutes" : r.minutes >= 18 ? "Rotation minutes" : "Bench minutes";
+    return `<b>${esc(r.name)}</b><span>${esc([r.team, `age ${r.age}`, `${r.overall} OVR`].filter(Boolean).join(" · "))}</span><span>${esc(`${role}, ${Math.round(r.minutes)} a game`)}</span><span>${esc(`${money(r.annual_salary)} a season, ${r.years_left} ${r.years_left === 1 ? "season" : "seasons"} left`)}</span><em>${esc(`Signed ${shortSeason(r.signed_season)}; the mean of its remaining salaries at the ${shortSeason(data.start_season)} cap`)}</em>`;
+  }
+
+  // An extension he will not sign now: the rule's ceiling and the reason where the decision is made, the dates that
+  // matter (never "next summer" for a player whose contract runs longer), and the moves left: wait, or explore a trade.
+  function waitPanel3(t, ui) {
+    const c = legalCeiling(t, ui);
+    const cal = [...(t.calendar || [])].filter((x) => x.tone !== "today").sort((a, b) => a.at - b.at);
+    const parse = (label) => { const m = /^([A-Z][a-z]{2} \d{1,2}(?:, \d{4})?)\s*(.*)$/.exec(String(label || "")); return m ? {date: m[1], what: m[2]} : {date: "", what: String(label || "")}; };
+    const closes = cal.map((x) => parse(x.label)).find((x) => /window closes/i.test(x.what));
+    const freeAgent = cal.map((x) => parse(x.label)).find((x) => /free agent/i.test(x.what));
+    const start = ui.startSeason ? String(ui.startSeason) : "";
+    const row = (label, value, note = "") => `<div class="o3-wrow"><span>${esc(label)}</span><b>${value}</b>${note ? `<em>${esc(note)}</em>` : ""}</div>`;
+    const rows = [
+      c ? row("An extension can pay", `${esc(money(c.top))} a season at most`, c.rule) : "",
+      row("He expects", "More as a free agent", "He has not named a figure"),
+      closes ? row("Extension window", `Closes ${esc(closes.date)}`, "") : "",
+      freeAgent ? row("Free agent", esc(freeAgent.date), start ? `A new deal would start in ${shortSeason(start)}` : "") : "",
+    ].join("");
+    return `<div class="o3-wait">${rows}</div>`;
+  }
+  function over3(t, logo) {
+    if (t.ending === "signed_elsewhere" && t.signedWith) {
+      const sw = t.signedWith;
+      return `<div class="ct-gone">${logo(sw.abbrev) ? `<img src="${esc(logo(sw.abbrev))}" alt="">` : ""}<strong>${esc(sw.name || sw.abbrev || "Another team")}</strong></div>`;
+    }
+    return t.comeBack?.length ? `<h4 class="o3-h">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row${c.met ? " is-met" : ""}" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? chip(`data-ct-back="${i}"`, c.action.label) : ""}</div>`).join("")}</div>` : "";
+  }
+
+  // The action bar. At the start: the two ways to open, side by side, and waiting for his call as the quiet third.
+  function bar3(t, ui) {
+    const waitOnly = t.status === "over" && t.waitsForFreeAgency;
+    if (waitOnly) return `<div class="cx-bar o3-bar" data-ct-bar><span class="cx-gap"></span><button type="button" class="ui-command cx-chip" data-o3-trade>Explore a trade</button></div>`;
+    if (t.status === "over" || t.status === "signed") return "";
+    if (t.status === "on-hold") {
+      const ready = can(t, "reopen");
+      return `<div class="cx-bar o3-bar" data-ct-bar><span class="cx-gap"></span>${ui.real ? `<button type="button" class="ct-main cx-main" data-ct-act="reopen" data-ct-main${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
+        : `<button type="button" class="ct-main cx-main" data-ct-act="nextDay" data-ct-main>Reopen on ${esc(t.hold.until)}</button>`}</div>`;
+    }
+    if (entryState(t, ui)) {
+      const opening = can(t, "open") && !allOver(t);
+      const ask = opening ? `<button type="button" class="ct-main cx-main o3-ask" data-ct-open="ask"><span>Ask his price</span><em>Costs a little patience</em></button>` : "";
+      const wait = opening ? `<button type="button" class="ui-command cx-chip o3-waitbtn" data-ct-open="wait">Wait for his call</button>` : "";
+      return `<div class="cx-bar o3-bar is-entry" data-ct-bar>${wait}<span class="cx-gap"></span>${ask}<button type="button" class="ct-main cx-main o3-first" data-ct-first${can(t, "offer") && !allOver(t) ? "" : " disabled"}><span>Make the first offer</span><em>Your number, before his</em></button></div>`;
+    }
+    const move = mainMove(t, ui), items = moreItems(t, ui).filter(([attrs]) => !/data-ct-open/.test(attrs));
+    const off = t.status === "waiting" || Boolean(t.standingBid);
+    const finalBox = can(t, "final_offer") && !off ? `<label class="cx-check cx-final"><input type="checkbox" data-ct-final${ui.stance === "final" ? " checked" : ""}><span>Make it final</span></label>` : "";
+    const more = items.length ? `<div class="cx-more"><button type="button" class="ui-command cx-chip cx-morebtn" data-ct-more aria-haspopup="menu" aria-expanded="false">More<svg class="cx-chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="cx-menu" role="menu" hidden>${items.map(([attrs, label]) => `<button type="button" role="menuitem" class="cx-item" ${attrs}>${esc(label)}</button>`).join("")}</div></div>` : "";
+    const note = off ? `<span class="o3-legal is-wait" data-o3-legal role="status">${esc(t.standingBid ? "Your offer is on the table" : answerLine(t))}</span>` : `<span class="o3-legal" data-o3-legal role="status">${esc(legal3(t, ui))}</span>`;
+    const hint = mainHint(move);
+    return `<div class="cx-bar o3-bar" data-ct-bar>${note}<span class="cx-gap"></span>${finalBox}${more}<button type="button" class="ct-main cx-main" data-ct-act="${move.act}" data-ct-main${move.off ? " disabled" : ""}${hint ? ` title="${esc(hint)}"` : ""}>${esc(move.label)}</button></div>`;
+  }
+  // Only what makes an offer impossible to send, never how he would take it.
+  function legal3(t, ui) {
+    const d = ui.draft;
+    if (!hasDraft(d)) return "";
+    const cap = maxFor(t, d.years, d.path);
+    if (isFA(t) && ui.quote && ui.quote.ok === false) return ui.quote.message || "No legal way to pay this";
+    if (cap != null && Number(d.aav) > cap + 1e-9) return `Over the largest legal first year (${money(cap)})`;
+    return "";
+  }
+
+  function talks3(t, prev, ui, logo, typing, signed) {
+    if (signed) {
+      return `<section class="ct-col o3-talks is-signed" aria-label="The deal">${status3(t)}<div class="o3-body" data-ct-scroll><div class="ct-signed">${signed.centre}</div>${signed.morale}${signed.deal}</div></section>`;
+    }
+    const waitOnly = t.status === "over" && t.waitsForFreeAgency;
+    const entry = entryState(t, ui);
+    const panel = entry ? "compare" : ui.panel;
+    let body;
+    if (panel === "talk") body = `<div class="ct-thread o3-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing) || `<p class="o3-plain is-dim">Nothing said yet.</p>`}</div>`;
+    else if (panel === "compare") body = compare3();
+    else if (waitOnly) body = waitPanel3(t, ui);
+    else if (t.status === "over") body = over3(t, logo);
+    else if (t.status === "on-hold") {
+      // The hold's reason is a stored key (stepped_away, patience), never shown as is (overnight check, Dec 15).
+      const until = t.hold?.until ? ` until ${t.hold.until}` : " for now";
+      const said = {stepped_away: "You stepped away. You can reopen talks any day.", patience: `He has stepped back from talks${until}.`}[t.hold?.reason];
+      body = `<p class="o3-plain">${esc(said || "He has stepped back from talks for now.")}</p>`;
+    }
+    else body = editor3(t, ui);
+    const tabs = entry ? "" : tabs3(t, {...ui, panel}, waitOnly || t.status === "over" ? "Decision" : t.status === "on-hold" ? "Status" : "Offer");
+    const sub = "";
+    return `<section class="ct-col o3-talks${entry ? " is-entry" : ""}" aria-label="The talks">
+      ${status3(t)}${sub}${facts3(t, logo)}${sides3(t, ui)}${quote3(t, ui)}${tabs}
+      <div class="o3-body o3-panel--${esc(panel)}" data-ct-scroll>${body}</div>
+      <p class="ct-blocked cx-blocked" data-ct-blocked role="alert" hidden></p>${bar3(t, ui)}</section>`;
+  }
+  // The reason he waits, in the game's terms and with the ceiling, without implying when he leaves.
+  function waitReason(t, ui) {
+    const c = legalCeiling(t, ui);
+    return c ? `The most an extension can pay him is ${money(c.top)} a season. He expects more as a free agent, so he will not extend now.` : String(t.assistant || "");
+  }
+
+  // Right column: the payroll for the four seasons from his new deal's first, at full height, then whose deals end.
+  function pay3(t, ui, logo) {
+    const fa = isFA(t) && ui.panels && !ended(t);
+    const links = fa ? `<div class="o3-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
+    const chart = t.status === "signed" ? payrollMarkup(t) : `<div class="cx-payroll" data-ct-live-payroll></div>`;
+    return `<section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">Payroll</h4>${links}</div>
+      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div></div></section>`;
+  }
+  // Whose contracts end each season (his own when the draft or deal ends there), options marked.
+  function endsMarkup(p) {
+    if (!p?.seasons?.length) return "";
+    const cells = p.seasons.slice(0, 4).map((s) => {
+      const next = seasonNext(s);
+      const ending = p.rows.filter((r) => Number(r.salary_by_year?.[s]) > 0 && !(Number(r.salary_by_year?.[next]) > 0))
+        .sort((a, b) => Number(b.salary_by_year[s]) - Number(a.salary_by_year[s]));
+      const names = ending.map((r) => {
+        const opt = String(r.option_by_year?.[s] || "");
+        const mark = opt.includes("player") ? " (PO)" : opt.includes("team") ? " (TO)" : "";
+        const words = opt ? ` (${opt.split("_").join(" ")})` : "";
+        const title = `${r.name}: ${money(r.salary_by_year[s])} in ${s}, his last season${words}`;
+        const cls = String(r.id) === String(p.changedId) ? ' class="is-him"' : "";
+        return `<span${cls} title="${esc(title)}">${esc(lastName(r.name))}${mark}</span>`;
+      });
+      // One line a season: as many names as fit in about 15 letters, then "+N"; the full list on hover.
+      let room = 15, k = 0;
+      for (const r of ending) { const n = lastName(r.name).length + (k ? 2 : 0); if (k && n > room) break; k += 1; room -= n; }
+      const all = ending.map((r) => lastName(r.name)).join(", ");
+      const shown = names.slice(0, k).join(""), more = names.length > k ? `<em>+${names.length - k}</em>` : "";
+      return `<div class="o3-end"${all ? ` title="${esc(`Last season under contract: ${all}`)}"` : ""}>${shown || `<i>—</i>`}${more}</div>`;
+    }).join("");
+    return `<div class="o3-ends-row" aria-label="Contracts in their last season"><span class="o3-ends-lab">Deals ending</span>${cells}</div>`;
+  }
+
   function shell(t, prev, ui, logo, typing) {
     const signed = t.status === "signed" ? bannerMarkup(t) : null;
     // The banner's entrance plays when the deal is struck here, not each time the page is drawn again afterwards.
     if (signed && prev && prev.status !== "signed") signed.centre = signed.centre.replace('class="ct-banner ', 'class="ct-banner is-arriving ');
     const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !ended(t));
-    return `<div class="ct ct2${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
-      ${standMarkup(t, prev, ui, logo, typing, signed)}
-      ${offerMarkup(t, prev, ui, logo)}</div>`;
+    const wide = isFA(t) && ui.panels && !ended(t) ? `<div class="ct-wide cx-wide" data-ct-wide hidden></div>` : "";
+    return `<div class="ct ct2 ct3${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
+      ${talks3(t, prev, ui, logo, typing, signed)}
+      ${pay3(t, ui, logo)}${wide}</div>`;
   }
 
   // The thread opens on its newest messages (UI notes Dec 10: the first one was cut in half with nothing to say there
@@ -1015,6 +1379,11 @@
   // as sent and takes no second one, and the answer goes to whichever page of his is showing when it comes.
   const flights = new Map();
   const flightKey = (id) => `${(typeof state !== "undefined" ? state?.currentSave : "") || ""}:${id}`;
+  // OFFER-PROTO-1215: drafts and views kept across redraws of the page, and the comparables read once per player and day.
+  const draftStore = new Map();
+  const compsCache = new Map();
+  const compsKey = (id, start, date) => `${flightKey(id)}:${start || ""}:${date || ""}`;
+  const EMPTY_SCHED = `<span class="o3-plain is-dim">Choose a salary and a length</span>`;
   // One "deal" sound for each signing, however many times the signed page is drawn (before: two, 1.6 s apart).
   const celebrated = new Set();
   function celebrate(t) {
@@ -1088,12 +1457,12 @@
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
     // The season his new deal starts: an extension's from his room, a free agent's the season being signed for.
     const startOf = (pn) => pn?.candidate?.start_season || pn?.signing_season || "";
-    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || [], startSeason: startOf(options.panels)}, busy: false, quoteTimer: 0, quoteKey: "", sending: null};
+    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || [], startSeason: startOf(options.panels), panel: "compare", chosen: false, payment: options.payment || null, comps: null, ceilingRule: ""}, busy: false, quoteTimer: 0, quoteKey: "", sending: null};
     // The offer the payroll chart and the Cap and Other panels draw: the form's own terms (pass 4: the form is on screen
     // before the talks open too, so there is no separate guess at his preferred length).
     function panelDraft() {
       const d = inst.ui.draft;
-      return {years: d.years, aav: d.aav, option: d.promises.includes("Player option") ? "player" : "none"};
+      return {years: Number(d.years) || 1, aav: Number(d.aav) || 0, option: d.promises.includes("Player option") ? "player" : "none"};
     }
     // Free agents: the Cap sheet and Other ways views are the old signing page's own functions, fed by `panels`.
     function faHtml(g, cand) {
@@ -1128,18 +1497,118 @@
     // salaries and dead money, the numbers the tax and apron checks use; cap holds are not in the bars, so his own hold
     // is never counted beside his new salary. His new seasons are outlined; they follow the form as it changes.
     function fillPayroll() {
+      const ends = el.querySelector("[data-o3-ends]");
       const box = el.querySelector("[data-ct-live-payroll]");
-      if (!box) return;
+      if (!box) { if (ends) ends.innerHTML = inst.talks?.payroll ? endsMarkup(inst.talks.payroll) : ""; return; }
       const t = inst.talks, row0 = box.closest(".cx-payrow");
       let base = null;
       try { base = typeof options.payroll === "function" ? options.payroll(t) : null; } catch { base = null; }
       const start = Number.parseInt(String(inst.ui.startSeason || base?.seasons?.[0] || ""), 10);
-      if (!base || !Number.isFinite(start)) { if (row0) row0.hidden = true; box.innerHTML = ""; return; }
+      if (!base || !Number.isFinite(start)) { if (row0) row0.hidden = true; box.innerHTML = ""; if (ends) ends.innerHTML = ""; return; }
       if (row0) row0.hidden = false;
-      const d = panelDraft();
-      // A free agent's salaries come from the quote when it is for these terms (rising, flat or declining).
-      const q = inst.ui.quote, sched = isFA(t) && q?.ok && (q.schedule || []).length === d.years ? q.schedule : null;
-      box.innerHTML = payrollMarkup({payroll: withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option})});
+      // No draft yet: the payroll as it stands. A draft goes in on its own terms (a free agent's salaries come from the
+      // quote when it is for these terms: rising, flat or declining).
+      const d = panelDraft(), q = inst.ui.quote;
+      const sched = isFA(t) ? (q?.ok && (q.schedule || []).length === d.years ? q.schedule : null)
+        : hasDraft(inst.ui.draft) ? localSched(t, {...inst.ui.draft, aav: d.aav, years: d.years}, start)?.schedule || null : null;
+      const shown = hasDraft(inst.ui.draft) ? withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option}) : base;
+      box.innerHTML = payrollMarkup({payroll: shown});
+      if (ends) { ends.innerHTML = endsMarkup(shown); alignEnds(box, ends); }
+    }
+    // Each season's names sit under that season's bar: the row copies the chart's column positions.
+    function alignEnds(box, ends) {
+      const row = ends.querySelector(".o3-ends-row"), cols = [...box.querySelectorAll(".salary-horizon-year")].slice(0, 4);
+      const r0 = row?.getBoundingClientRect?.();
+      if (!row || cols.length !== 4 || !r0?.width) return;
+      const b = cols.map((c) => c.getBoundingClientRect());
+      row.style.paddingLeft = `${Math.max(0, b[0].left - r0.left).toFixed(1)}px`;
+      row.style.columnGap = `${Math.max(0, b[1].left - b[0].right).toFixed(1)}px`;
+      row.style.gridTemplateColumns = `repeat(4, ${b[0].width.toFixed(1)}px)`;
+    }
+    // The comparables plot, drawn when its data is here (read once per player and day; the draft's mark moves with it).
+    function fillCompare() {
+      const box = el.querySelector("[data-o3-compare]");
+      if (!box) return;
+      const key = compsKey(options.id || inst.talks?.player?.id, inst.ui.startSeason, inst.talks?.date);
+      // The deals shown belong to one key (player, first season, date): a new first season looks them up again.
+      if (inst.ui.comps && inst.ui.compsKey !== key) inst.ui.comps = null;
+      if (!inst.ui.comps && compsCache.has(key)) { inst.ui.comps = compsCache.get(key); inst.ui.compsKey = key; }
+      if (!inst.ui.comps) {
+        if (inst.compsFailed === key) { box.innerHTML = `<p class="o3-plain is-dim">Comparable deals could not be loaded.</p>`; return; }
+        loadComps(key); return;
+      }
+      const width = box.clientWidth || box.parentElement?.clientWidth || 440;
+      // The plot takes the height the area has, less its one line above and one below.
+      const height = (box.clientHeight || 262) - 50;
+      box.innerHTML = compsMarkup(inst.talks, inst.ui, inst.ui.comps, width, height);
+      wireTips(box, inst.ui.comps);
+    }
+    async function loadComps(key) {
+      if (inst.compsAsked === key || typeof options.comparables !== "function") {
+        if (typeof options.comparables !== "function") { const box = el.querySelector("[data-o3-compare]"); if (box) box.innerHTML = `<p class="o3-plain is-dim">Comparable deals show in the game.</p>`; }
+        return;
+      }
+      inst.compsAsked = key;   // one request per key; a blocked or failed answer says so instead of spinning on
+      let data = null;
+      try { data = await options.comparables(inst.ui.startSeason); } catch { data = null; }
+      if (data && data.status !== "blocked") {
+        compsCache.set(key, data);
+        const now = compsKey(options.id || inst.talks?.player?.id, inst.ui.startSeason, inst.talks?.date);
+        if (now === key) { inst.ui.comps = data; inst.ui.compsKey = key; }
+      } else {
+        inst.compsFailed = key;
+      }
+      if (inst.compsAsked === key) inst.compsAsked = null;
+      fillCompare();
+    }
+    function wireTips(box, data) {
+      const tip = box.querySelector(".o3-tip"), plot = box.querySelector(".o3-plotbox");
+      if (!tip || !plot) return;
+      const show = (n) => {
+        const r = data.comparables[Number(n.dataset.o3Pt)];
+        if (!r) return;
+        tip.innerHTML = tipMarkup(r, data);
+        tip.hidden = false;
+        const pr = plot.getBoundingClientRect(), cr = n.getBoundingClientRect();
+        const x = cr.left - pr.left + cr.width / 2, y = cr.top - pr.top;
+        const w = tip.offsetWidth, h = tip.offsetHeight;
+        tip.style.left = `${Math.max(4, Math.min(pr.width - w - 4, x - w / 2))}px`;
+        tip.style.top = `${y - h - 8 < 0 ? y + cr.height + 8 : y - h - 8}px`;
+      };
+      const hide = () => { tip.hidden = true; };
+      plot.querySelectorAll("[data-o3-pt]").forEach((n) => {
+        n.addEventListener("pointerenter", () => show(n));
+        n.addEventListener("pointerleave", hide);
+        n.addEventListener("focus", () => show(n));
+        n.addEventListener("blur", hide);
+      });
+    }
+    // A free agent's ceiling is named by the way the game would pay it: one quote at the ceiling, asked once.
+    async function ensureCeiling() {
+      const t = inst.talks;
+      if (!t || !isFA(t) || inst.ui.ceilingRule || inst.ceilingAsked || !options.quote) return;
+      const top = legalTop(t);
+      if (!(top > 0)) return;
+      inst.ceilingAsked = true;
+      const years = Math.min(...(yearsOpen(t, defaultPath(t)).length ? yearsOpen(t, defaultPath(t)) : [1]));
+      try {
+        const q = await options.quote({aav: top, years, promises: [], path: defaultPath(t), guaranteed: true, route: ""});
+        if (q?.ok && q.label) {
+          inst.ui.ceilingRule = q.label;
+          const c = el.querySelector(".o3-ceiling");
+          if (c && !c.querySelector("em")) c.insertAdjacentHTML("beforeend", ` <em>${esc(q.label)}</em>`);
+        }
+      } catch { /* the amount shows without its rule */ }
+    }
+    // The draft and the chosen view survive a redraw of the page (Home's refresh rebuilds it): kept per player, stage and day.
+    const draftKey = (t) => `${flightKey(options.id || t?.player?.id || "")}:${t?.stage || ""}:${t?.date || ""}`;
+    function saveDraft() {
+      const t = inst.talks;
+      if (t) draftStore.set(draftKey(t), clone({draft: inst.ui.draft, chosen: inst.ui.chosen, panel: inst.ui.panel, stance: inst.ui.stance}));
+    }
+    function restoreDraft(t) {
+      const kept = draftStore.get(draftKey(t));
+      if (kept) Object.assign(inst.ui, clone(kept));
     }
     // The Other view's buttons (two-way, camp, sign-and-trade) and the cap sheet's Renounce, through the game's own functions.
     function wireFaPanel(box, cand) {
@@ -1159,23 +1628,26 @@
     function paintQuote() {
       const ui = inst.ui;
       const sched = el.querySelector("[data-ct-sched]");
-      if (sched && isFA(inst.talks)) { sched.innerHTML = schedMarkup(ui.quote); sched.parentElement.hidden = !sched.innerHTML; }
+      if (sched && isFA(inst.talks)) sched.innerHTML = hasDraft(ui.draft) ? schedMarkup(ui.quote) || EMPTY_SCHED : EMPTY_SCHED;
+      const total = el.querySelector("[data-ct-total]"); if (total && isFA(inst.talks)) total.textContent = total3(ui.draft, ui.quote);
       const field = el.querySelector("[data-ct-routefield]");
       if (field && !field.contains(document.activeElement)) { const off = el.querySelector("[data-ct-route]")?.disabled; field.outerHTML = routeField(ui, off); }
       refreshBar();
       fillPayroll();
       if (ui.panels && ui.tab !== "offer") fillWide();
+      fillCompare();
     }
     function requestQuote(now) {
       if (!options.quote || !inst.talks || !isFA(inst.talks)) return;
       clearTimeout(inst.quoteTimer);
+      if (!hasDraft(inst.ui.draft)) { inst.ui.quote = null; inst.quoteKey = ""; return; }
       const run = async () => {
         const terms = quoteTerms(), key = JSON.stringify(terms);
         if (key === inst.quoteKey && inst.ui.quote) return;
         inst.quoteKey = key;
         try {
           const q = await options.quote(terms);
-          if (q && key === inst.quoteKey) { inst.ui.quote = q; if (q.routes?.length) inst.ui.routes = q.routes; paintQuote(); }
+          if (q && key === inst.quoteKey) { inst.ui.quote = q; if (q.routes?.length) inst.ui.routes = q.routes; paintQuote(); el.querySelector(".o3-byyear")?.classList.remove("is-pending"); }
         } catch { /* the schedule line stays as it was */ }
       };
       if (now) run(); else inst.quoteTimer = setTimeout(run, 250);
@@ -1183,6 +1655,9 @@
     const seed = (t) => {
       inst.ui.draft = initialDraft(t);
       inst.ui.stance = t.status === "before" ? "none" : "offer";
+      inst.ui.chosen = t.status !== "before";
+      inst.ui.panel = t.status === "before" ? "compare" : "offer";
+      restoreDraft(t);
     };
 
     // More's click-away listener (set by openMenu). A redraw with the menu open drops it: the new menu starts closed,
@@ -1208,7 +1683,9 @@
       }));
       fillWide();
       fillPayroll();
+      fillCompare();
       markScrollers();
+      ensureCeiling();
       if (isFA(t) && !inst.ui.quote) requestQuote(true);
     }
     function render(t, prev) {
@@ -1250,7 +1727,7 @@
       if (!ct) return;
       const held = [];
       closeMenu(false);
-      ct.querySelectorAll(".cx-offer input, .cx-offer select, .cx-offer button, [data-ct-open], [data-ct-useterms]").forEach((n) => { if (!n.disabled) { n.disabled = true; held.push(n); } });
+      ct.querySelectorAll(".o3-form input, .o3-form select, .o3-form button, .o3-bar button, [data-ct-open], [data-ct-useterms], [data-ct-first]").forEach((n) => { if (!n.disabled) { n.disabled = true; held.push(n); } });
       // The main button says what was sent (a move from More too, whose menu has closed); an opening shows on its own button.
       const main = ct.querySelector("[data-ct-main]");
       const btn = f.act ? (main || ct.querySelector(`[data-ct-act="${f.act}"]`)) : f.open ? ct.querySelector(`[data-ct-open="${f.open}"]`) : null;
@@ -1299,6 +1776,7 @@
       const prev = inst.talks;
       if (panels) { inst.panels = panels; inst.ui.startSeason = startOf(panels) || inst.ui.startSeason; }
       if (payment?.quote?.routes) inst.ui.routes = payment.quote.routes;
+      if (payment) inst.ui.payment = payment;
       if (next.stage !== prev.stage) {
         const final = prev.status === "before" && inst.ui.stance === "final";
         seed(next);
@@ -1379,8 +1857,7 @@
       ui.touched = true;
       ui.draft.years = Number(b.dataset.ctYear);
       b.closest(".ct-long")?.style.setProperty("--k", ui.draft.years - 1);
-      el.querySelectorAll("[data-ct-year]").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
-      update(true);
+      redrawTerms(`[data-ct-year="${ui.draft.years}"]`);
     }
     el.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
@@ -1399,10 +1876,27 @@
         return;
       }
       if (b.dataset.ctEarlier) { ui.view = b.dataset.ctEarlier; paint(inst.talks, inst.talks, false); return; }
+      if (b.dataset.ctPanel) {
+        ui.panel = b.dataset.ctPanel;
+        paint(inst.talks, null, false);
+        // A move still on its way stays shown as sent on the tab you open (the conversation shows it going, the button
+        // keeps "Offer sent" and rests); the redraw had put an idle "Send offer" back (overnight review, Dec 15).
+        const flying = options.id ? flights.get(flightKey(options.id)) : null;
+        if (flying && inst.busy) showSending(flying.f);
+        saveDraft(); el.querySelector(`[data-ct-panel="${ui.panel}"]`)?.focus(); return;
+      }
+      if (b.dataset.ctFirst != null) { ui.chosen = true; ui.panel = "offer"; paint(inst.talks, null, false); saveDraft(); el.querySelector("[data-ct-aav]")?.focus(); return; }
+      if (b.dataset.ctPath) { ui.touched = true; ui.draft.path = b.dataset.ctPath; redrawTerms(`[data-ct-path="${b.dataset.ctPath}"]`); return; }
+      if (b.dataset.o3Trade != null) {
+        const id = inst.talks?.player?.id;
+        Promise.resolve().then(() => globalThis.openTradeRoomModal?.("finder", {targetPlayerId: id})).catch((e) => say(e?.message || "Trades are closed now."));
+        return;
+      }
       if (b.dataset.ctUseterms != null) {
         // His counter into the form: the main button then takes it, on exactly his terms.
         ui.touched = true;
         ui.draft = draftFromCounter(inst.talks, ui.draft);
+        ui.panel = "offer";
         if (ui.stance === "final") ui.stance = "offer";
         redrawTerms("[data-ct-main]");
         return;
@@ -1451,33 +1945,31 @@
       if (use) use.hidden = isCounterDraft(t, ui.draft);
       const bar = el.querySelector("[data-ct-bar]");
       if (!bar || t.status === "waiting" || t.standingBid) return;
-      const l = bar.querySelector("[data-ct-lands]");
-      if (l) { const v = verdictOf(t, ui); l.className = `ct-land cx-verdict is-${v.tone}`; l.querySelector("b").textContent = v.label; l.title = termsNote(t, ui.draft); }
+      const l = bar.querySelector("[data-o3-legal]");
+      if (l) l.textContent = legal3(t, ui);
       const main = bar.querySelector("[data-ct-main]");
       if (main && (main.dataset.ctAct === "send" || main.dataset.ctAct === "accept")) { const m = mainMove(t, ui); main.dataset.ctAct = m.act; main.textContent = m.label; main.disabled = m.off; main.title = mainHint(m); }
     }
-    function update(moveBand) {
+    function update() {
       const t = inst.talks, d = inst.ui.draft;
       const cap = maxFor(t, d.years, d.path);
-      if (cap != null && d.aav > cap) d.aav = Math.floor(cap * 10) / 10;
+      if (cap != null && Number(d.aav) > cap) d.aav = Math.floor(cap * 10) / 10;
       if (isFA(t)) requestQuote(false);
+      // A free agent's salaries by year come from the server's quote (his raises depend on his Bird rights): until the
+      // quote for these terms is back, the line shows the last terms, dimmed, not as if they were these.
+      if (isFA(t)) el.querySelector(".o3-byyear")?.classList.toggle("is-pending", hasDraft(d) && JSON.stringify(quoteTerms()) !== inst.quoteKey);
+      const has = Number(d.aav) > 0;
       const box = el.querySelector("[data-ct-aav]"), range = el.querySelector("[data-ct-range]");
-      if (box && document.activeElement !== box) box.value = d.aav.toFixed(1);
-      if (range) range.value = d.aav;
-      const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = totalWords(d);
-      if (!isFA(t)) { const s = el.querySelector("[data-ct-sched]"); if (s) { s.innerHTML = schedMarkup(localSched(t, d, startSeason(t, inst.ui))); s.parentElement.hidden = !s.innerHTML; } }
+      if (box && document.activeElement !== box) box.value = has ? Number(d.aav).toFixed(1) : "";
+      if (range && has) range.value = d.aav;
+      el.querySelector(".o3-track")?.classList.toggle("is-empty", !has);
+      const local = isFA(t) ? null : localSched(t, d, startSeason(t, inst.ui));
+      const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = total3(d, isFA(t) ? inst.ui.quote : local);
+      if (!isFA(t)) { const s = el.querySelector("[data-ct-sched]"); if (s) s.innerHTML = hasDraft(d) ? schedMarkup(local) || EMPTY_SCHED : EMPTY_SCHED; }
       fillPayroll();
+      fillCompare();
       refreshBar();
-      if (moveBand) {
-        // The band follows the chosen length (the transitions on the band and its two values do the sliding).
-        const b = bandGeo(t, d.years, d), band = el.querySelector(".ct-band");
-        if (band) { band.style.left = at(b.l); band.style.width = span(b.w); }
-        const lo = el.querySelector('[data-ct-end="low"]'), hi = el.querySelector('[data-ct-end="high"]'), both = el.querySelector('[data-ct-end="both"]');
-        if (lo) { lo.style.left = at(b.l); lo.textContent = money(b.low); }
-        if (hi) { hi.style.left = at(b.l + b.w); hi.textContent = money(b.high); }
-        if (both) { both.style.left = at(b.l + b.w / 2); both.textContent = `${money(b.low)} to ${money(b.high)}`; }
-        if (lo && hi) { const narrow = b.w < 16; lo.hidden = narrow; hi.hidden = narrow; if (both) both.hidden = !narrow; }
-      }
+      saveDraft();
     }
     // Enter in the salary box sends the offer through the same main button (a deliberate earlier choice, kept).
     el.addEventListener("keydown", (ev) => {
@@ -1537,6 +2029,9 @@
     el.addEventListener("focusin", () => requestAnimationFrame(markScrollers));
     seed(talks);
     paint(talks, null, false);
+    // A free agent's page opened on a kept draft prices it at once, so "By year" shows his salaries, not a prompt to
+    // choose terms already chosen.
+    if (isFA(talks) && !ended(talks) && hasDraft(inst.ui.draft)) requestQuote(true);
     const api = {update(next, panels, payment) { take(next, panels, payment, true); }, take, unsend, say, showStale, showSending, get talks() { return inst.talks; }, get sending() { return Boolean(inst.sending); }, setLoading};
     // Drawn while one of his moves is still on its way (the page was rebuilt): it shows as sent here too.
     const flying = options.id ? flights.get(flightKey(options.id)) : null;
@@ -1621,8 +2116,9 @@
       if ((room.user_talk_ids || []).map(String).includes(String(p.id)) || roomCache.has(cacheKey(p.id))) return true;   // talks under way
       if (String(room.phase || "") === "free_agency" && String(room.state?.status || "") === "completed") return false;   // the market days are over
       if (["offseason", "training_camp", "preseason", "regular_season"].includes(String(room.phase || ""))) return false;
-      const ask = Number(p.ask_millions), min = Number(p.legal?.min_millions);
-      return !(Number.isFinite(ask) && Number.isFinite(min) && ask <= min + 1.0);   // he asks for about his minimum: one press signs him
+      // OFFER-PROTO-1215: a player who asks for about his minimum keeps the talks layout too (fixedPage: the room says
+      // "use the signing page" and the fixed-price page draws instead, with the same one-press signing).
+      return true;
     }
     if (options?.extension) return true;
     const id = detail.player_id || detail.id;
@@ -1796,10 +2292,72 @@
     el._ct = null; el._signingPage = true;
     return true;
   }
+  // OFFER-PROTO-1215: a known fixed price (he asks for about his minimum). The talks layout stays and the constraint is
+  // said once; there is no negotiation to fake, so the only choices are the length and the guarantee. Signing goes
+  // through the game's own signing call (submitFreeAgentOffer: its confirmation, the automatic way to pay him and the
+  // same save change as the signing page). Anything it cannot read falls back to the signing page.
+  function fixedPage(el, id, res) {
+    const g = globalThis, room = appState()?.data?.freeagency, player = g.freeAgencyCandidate?.(id);
+    const ready = ["freeAgencyOfferDraft", "freeAgencyPlayerMinimum", "freeAgencyOfferPreview", "submitFreeAgentOffer"].every((f) => typeof g[f] === "function");
+    if (!/minimum/i.test(String(res?.eligibility_reason || "")) || !room || !player || !ready || player.offer_sheet) return false;
+    const draft = g.freeAgencyOfferDraft(player, room), min = g.freeAgencyPlayerMinimum(player, room);
+    const most = Math.max(1, Math.min(2, Number(g.freeAgencyOfferPreview(player, room, draft)?.maxYears) || 2));
+    const ui = {years: Math.min(most, Math.max(1, Number(draft.years) || 1)), guaranteed: draft.guaranteed !== false};
+    const base = payrollFromApp({player: {id, name: player.name}});
+    const start = base?.seasons?.[0] || "";
+    const svc = player.legal?.years_of_service;
+    const logo = typeof teamLogoSrc === "function" ? teamLogoSrc : () => "";
+    const bids = (room.active_offers || []).filter((o) => String(o.player_id || "") === String(id));
+    const others = bids.length ? `${logo(bids[0].team_abbrev || bids[0].team_id) ? `<img src="${esc(logo(bids[0].team_abbrev || bids[0].team_id))}" alt="">` : ""}<b>${esc(bids[0].team_abbrev || bids[0].team_id || "")}</b>${bids.length > 1 ? `<span>+${bids.length - 1}</span>` : ""}` : `<span class="cx-mnone">None yet</span>`;
+    const seasons = () => Array.from({length: ui.years}, (_, i) => seasonPlus(start, i));
+    const draw = () => {
+      const sched = seasons().map((s) => `<span><em>${esc(shortSeason(s))}</em> <b>${esc(money(min))}</b></span>`).join("");
+      const years = [1, 2].map((y) => `<button type="button" role="radio" data-fx-year="${y}" aria-checked="${ui.years === y}" tabindex="${ui.years === y ? 0 : -1}"${y > most ? " disabled" : ""}>${y}</button>`).join("");
+      el.innerHTML = `<div class="ct ct2 ct3 is-fixed" data-ct-status="fixed">
+        <section class="ct-col o3-talks" aria-label="The signing">
+          <div class="o3-status"><h3 class="o3-state is-good"><i aria-hidden="true"></i>${ui.signed ? `Signed · ${esc(contract(ui.signed.aav_millions, ui.signed.years))}` : "Minimum contract"}</h3></div>
+          <p class="o3-sub">He asks for about his minimum: ${esc(money(min))} a season${Number.isFinite(Number(svc)) ? ` for a player with ${esc(svc)} ${Number(svc) === 1 ? "season" : "seasons"} in the league` : ""}. There is nothing to negotiate.</p>
+          <div class="o3-facts"><div class="cx-meter cx-others"><span class="cx-mlabel">Other offers</span><span class="cx-mval">${others}</span></div></div>
+          <div class="o3-body" data-ct-scroll><div class="o3-form">
+            <div class="o3-row"><span class="o3-label">Salary</span><div class="o3-field"><span class="o3-plain"><b>${esc(money(min))}</b> a season, his minimum</span></div></div>
+            <div class="o3-row"><span class="o3-label" id="fxYears">Years</span><div class="o3-field"><div class="ct-long cx-seg o3-years" style="--n:2;--k:${ui.years - 1}" role="radiogroup" aria-labelledby="fxYears"><i class="ct-thumb"></i>${years}</div>
+              <label class="cx-check"><input type="checkbox" data-fx-guar${ui.guaranteed ? " checked" : ""}><span>Fully guaranteed</span></label></div></div>
+            <div class="o3-row o3-byyear"><span class="o3-label">By year</span><div class="o3-field"><span class="ct-sched"><span class="ct-sched-line">${sched}</span></span><span class="o3-total">${esc(`${money(min * ui.years)} over ${ui.years} ${ui.years === 1 ? "season" : "seasons"}`)}</span></div></div>
+          </div></div>
+          ${ui.signed ? "" : `<div class="cx-bar o3-bar"><span class="cx-gap"></span><button type="button" class="ct-main cx-main" data-fx-sign>Sign for the minimum</button></div>`}
+        </section>
+        <section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">Payroll</h4></div>
+          <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow"><div class="cx-payroll" data-fx-payroll></div></div><div class="o3-ends" data-o3-ends></div></div></section></div>`;
+      const box = el.querySelector("[data-fx-payroll]"), ends = el.querySelector("[data-o3-ends]");
+      if (base && box) {
+        const shown = withDeal(base, {name: player.name, start: Number.parseInt(start, 10), years: ui.years, aav: min});
+        box.innerHTML = payrollMarkup({payroll: shown});
+        if (ends) ends.innerHTML = endsMarkup(shown);
+      }
+    };
+    draw();
+    el.onclick = async (ev) => {
+      const b = ev.target.closest("button");
+      if (!b || !el.contains(b)) return;
+      if (b.dataset.fxYear) { ui.years = Number(b.dataset.fxYear); draw(); el.querySelector(`[data-fx-year="${ui.years}"]`)?.focus(); return; }
+      if (b.dataset.fxSign != null) {
+        Object.assign(draft, {aav: min, years: ui.years, guaranteed: ui.guaranteed, route: "", path: "flat", option: "none"});
+        b.disabled = true;
+        try { await g.submitFreeAgentOffer(id); } finally { if (b.isConnected) b.disabled = false; }
+        const done = appState()?.freeAgentOfferResults?.[`${appState()?.currentSave || ""}:${id}`];
+        if (done?.accepted && el.isConnected) { ui.signed = done; ui.years = Number(done.years) || ui.years; draw(); }
+      }
+    };
+    el.onchange = (ev) => { if (ev.target.matches?.("[data-fx-guar]")) ui.guaranteed = ev.target.checked; };
+    el._ct = null; el._signingPage = false;
+    return true;
+  }
+  const seasonPlus = (s, n) => { const y = Number.parseInt(String(s), 10) + n; return Number.isFinite(y) ? `${y}-${String(y + 1).slice(2)}` : ""; };
   function mountRoom(el, id, res) {
     const quote = async (terms) => (await callAction("contract_talks_quote", {player_id: id, terms: termsPayload(terms)}))?.quote;
     el.innerHTML = "";
-    const live = mount(el, res.talks, realHandlers(id), {id, logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
+    const comparables = (start) => callAction("contract_comparables", {player_id: id, start_season: start || ""});
+    const live = mount(el, res.talks, realHandlers(id), {id, logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, comparables, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
       onSigned: (r) => { roomCache.set(cacheKey(id), stamp({...res, talks: r.talks, status: "ok", signedFinal: true})); return afterSigning(el, r, id); }});
     el._ct = live;
     return live;
@@ -1818,7 +2376,7 @@
       const asked = tickNow();   // anything that changes the save while this is in flight leaves the room stale again
       try {
         const res = await callAction("contract_talks_room", {player_id: id});
-        if (res?.use_signing_page && swapToSigningPage(el, id)) { live = null; return true; }
+        if (res?.use_signing_page && (fixedPage(el, id, res) || swapToSigningPage(el, id))) { live = null; return true; }
         if (res?.talks) { roomCache.set(cacheKey(id), stamp(res, asked)); live.update(res.talks, res.panels, res.payment); }
         return true;
       } catch { return false; } finally { fetching = false; }
@@ -1834,7 +2392,7 @@
       } else {
         const asked = tickNow();
         const res = await callAction("contract_talks_room", {player_id: id});
-        if (res?.use_signing_page && swapToSigningPage(el, id)) return;
+        if (res?.use_signing_page && (fixedPage(el, id, res) || swapToSigningPage(el, id))) return;
         if (!res?.talks) { el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(res?.eligibility_reason || "Talks are not open for him.")}</span></div>`; return; }
         roomCache.set(cacheKey(id), stamp(res, asked));
         live = mountRoom(el, id, res);

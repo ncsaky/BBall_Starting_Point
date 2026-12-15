@@ -1144,10 +1144,9 @@ function freeAgentOfferPanel(player, exclusive = false) {
   const initial = clampNumber(Number(player.ask_millions || minimum), minimum, maximum);
   return `
     <div class="section-head"><div><h3>${escapeHtml(player.name)}</h3><p class="muted">${escapeHtml(player.position)} age ${escapeHtml(player.age)} ${escapeHtml(player.height)}</p></div><span class="pill">${money(player.ask_millions)} ask</span></div>
-    <div class="grid-3">
+    <div class="grid-2">
       <div class="item"><strong>Role</strong><span>${player.mpg} MPG | ${player.ppg} PPG</span></div>
       <div class="item"><strong>Ratings</strong>${playerSummaryRatings(player)}</div>
-      <div class="item"><strong>Fit</strong><span>${player.team_fit_score ?? "n/a"}</span></div>
     </div>
     <div class="form-grid">
       <label>AAV<input id="faAav" type="number" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${initial.toFixed(1)}" aria-describedby="faOfferLimit" /></label>

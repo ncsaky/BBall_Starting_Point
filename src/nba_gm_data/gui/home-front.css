@@ -298,3 +298,11 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 /* COACH-CALLS: a dot on the minutes when the coach moved them for a reason; the tip says which. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-row > span.front-box-min { position: relative; justify-self: center; cursor: help; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-min > i { position: absolute; top: 1px; right: -7px; width: 5px; height: 5px; border-radius: 50%; background: var(--gm-accent); }
+/* OFFER-PROTO-1215: where extension talks would stand today, beside the years left (home-front.js extensionBoard). */
+/* Two lines: his name over the years left; the stance on the right (no empty logo column). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move { grid-template-columns: 34px minmax(0, 1fr) auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > b { display: grid; align-content: center; line-height: 1.15 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > b > span { overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > b > small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); font-size: var(--gm-size-small, 11px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > i > .front-ext { font-style: normal; font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > i > .front-ext.is-quiet { font-weight: var(--gm-weight-semibold); }
