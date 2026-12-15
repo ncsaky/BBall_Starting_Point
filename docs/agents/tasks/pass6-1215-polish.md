@@ -1,6 +1,6 @@
 # PASS6-POLISH · Salary marker, comparables, scouting links, two fixes (Pass 6 worker, Sonnet)
 
-Progress: 0/6 - not started
+Progress: 2/6 - checkbox and scroll done; contract plot next
 
 ## Objective (the user's words, condensed; secondary to the trade work, only if it can be done well)
 1. Prototype dragging the player's salary marker up and down on the contract comparables plot, with an uncertainty
