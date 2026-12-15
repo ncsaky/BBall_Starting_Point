@@ -1520,6 +1520,8 @@ def make_trade_offer_action(canonical: dict[str, Any], save_path: Path, payload:
     if result["status"] == "illegal":
         return {"status": "illegal", "answer": result["answer"]}
     offer = result["offer"]
+    if result["status"] == "over":
+        offer.setdefault("offer_context", {}).update(status="rejected_by_user", responded_date=today)
     write_talk_save(canonical, save_path, save, active)
     view = trade_talk_view(active, save, offer, user_id, trade_presentation_context(active, save))
     return {"status": result["status"], "proposal_id": (offer.get("proposal") or {}).get("id"), "talk": view,
@@ -9419,7 +9421,8 @@ def _accept_offer_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
         talk["table"] = None
         talk["stage"] = "build"
         write_save(save_path, save)
-        return {"status": "changed", "talk": talk,
+        return {"status": "changed", "talk": trade_talk_view(active, save, offer, user_id,
+                                                             trade_presentation_context(active, save)),
                 "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
     fresh.setdefault("offer_context", {}).update(status="user_override_pending_apply", created_by_user=True,
                                                  override_team_id=user_id, source="trade_offer")

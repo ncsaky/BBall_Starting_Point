@@ -58,6 +58,8 @@
   }
 
   function lineMarkup(line, team) {
+    // PASS6-NEGO: what the GM remembers of your earlier offers, said once at the top of a new offer talk.
+    if (line.who === "memo") return `<p class="tt-memo">${esc(line.text)}</p>`;
     const you = line.who === "you";
     // PASS3-1214: what the move did to your standing with that GM, under the answer that came with it.
     const note = line.note ? `<p class="tt-note${you ? " is-you" : ""}">${esc(line.note)}</p>` : "";
@@ -114,6 +116,14 @@
     const buy = talk.kind === "buy";
     const multi = talk.kind === "multi";
     const out = [];
+    if (talk.kind === "offer") {
+      // PASS6-NEGO: an offer you made from the Trade Builder: take his yes or his counter, change it, or withdraw.
+      const agreed = talk.table === "agreed";
+      if (moves.has("walk_away")) out.push(button(talk.stage === "offer" && agreed ? "Withdraw" : "End talks", "walk_away", {text: true, title: "He remembers an offer you withdraw."}));
+      if (moves.has("make_offer")) out.push(builderButton(talk.stage === "offer" ? (agreed ? "Change offer" : "Edit") : "Change offer", talk.stage !== "offer"));
+      if (moves.has("accept")) out.push(button(agreed ? "Accept trade" : "Accept counter", "accept", {primary: true, disabled: (talk.current?.legality?.status || "legal") !== "legal"}));
+      return out.length ? `<div class="tt-moves tt-main">${out.join("")}</div>` : "";
+    }
     if (talk.stage === "opener") {
       const tiles = talk.options || [];
       if (buy && talk.origin !== "premium") tiles.forEach((tile) => out.push(button(tiles.length > 1 ? `Ask about ${lastName(tile)}` : "Hear their offer", "ask_about", {primary: tiles.length === 1, player: tile.id})));
@@ -169,6 +179,7 @@
     }
     if (talk.origin === "premium") return `<span class="tt-chip is-premium">Premium offer</span>`;
     if (talk.origin === "call") return `<span class="tt-chip is-call">Your call</span>`;
+    if (talk.kind === "offer") return `<span class="tt-chip is-call">Your offer</span>`;
     if (talk.origin === "shopping") {
       const when = talk.decide_by && g("shortDate") ? ` · decides ${g("shortDate")(talk.decide_by)}` : "";
       return `<span class="tt-chip">Taking offers${esc(when)}</span>`;
@@ -382,6 +393,7 @@
   // the table here as your offer in these talks, so their answer, patience and standing work as before.
   function talkSides(offer) {
     const talk = offer.talk || {};
+    if (talk.kind === "offer") return offerSides(offer);
     const first = offer.proposal || {};
     const userId = first.from_team_id === talk.partner_id ? first.to_team_id : first.from_team_id;
     const subject = String(talk.chosen || talk.subject_id || "");
@@ -399,11 +411,40 @@
     return {mine, theirs, subject, subjectSide: talk.kind === "buy" ? "from" : "to"};
   }
 
+  // PASS6-NEGO: your offer talk: the deal on the table (his counter), else the offer you made.
+  function offerSides(offer) {
+    const talk = offer.talk || {};
+    const deal = talk.current?.proposal || talk.offered || offer.proposal || {};
+    const mine = [], theirs = [];
+    for (const [team, assets] of [[deal.from_team_id, deal.from_assets], [deal.to_team_id, deal.to_assets]]) {
+      for (const asset of assets || []) {
+        const id = String(asset.id || asset.value || "");
+        if (id) (team === talk.partner_id ? theirs : mine).push({kind: asset.kind || "player", id});
+      }
+    }
+    return {mine, theirs, subject: "", subjectSide: ""};
+  }
+
   async function openInBuilder(offer) {
     if (!offer || !g("openTradeRoomModal")) return;
     const talk = offer.talk || {};
     const partner = talk.partner_abbrev || "";
     const sides = talkSides(offer);
+    if (talk.kind === "offer") {
+      // Your offer goes back to the Builder as it is; Make offer sends the changed one into the same talks.
+      state.tradeAdditionalTeams = [];
+      state.tradeExtraSelections = {};
+      state.tradeAssetRoutes = {};
+      state.tradePickRules = [];
+      await g("openTradeRoomModal")("builder", {targetTeam: partner});
+      if (state.modal?.kind !== "tradeRoom" || state.tradePartner !== partner) return;
+      state.selectedFrom = g("hydrateTradeSelection")(sides.mine, state.data.tradeUser);
+      state.selectedTo = g("hydrateTradeSelection")(sides.theirs, state.data.tradePartner);
+      state.tradeCandidate = null;
+      state.tradeView = "deal";
+      g("renderTradeRoom")?.();
+      return;
+    }
     state.tradeAdditionalTeams = [];
     state.tradeExtraSelections = {};
     state.tradeAssetRoutes = {};
