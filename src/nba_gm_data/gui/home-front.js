@@ -718,6 +718,7 @@
     const month = monthOf(st);
     const next = step === 0 ? 0 : Math.max(0, calendar.offset + step);
     if (next > 0 && addMonths(month, next) > lastMonth(st)) return;
+    calendar.viewSave = st.currentSave || "";
     calendar.offset = next;
     repaint();
     refreshCalendar();
@@ -829,7 +830,7 @@
       Promise.resolve(call("action", "calendar", {...call("savePayload"), from_date: `${shown}-01`, through_date: end})).then((result) => {
         calendar.months.set(key, result?.games || []);
         if (!app()?.simulationRunning) repaint();
-      }).catch(() => { calendar.months.set(key, []); }).finally(() => { if (calendar.monthAsking === key) calendar.monthAsking = ""; });
+      }).catch(() => {}).finally(() => { if (calendar.monthAsking === key) calendar.monthAsking = ""; });   // a failed ask is asked again next time
       return;
     }
     const month = monthOf(st);

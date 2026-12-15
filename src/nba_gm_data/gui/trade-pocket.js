@@ -203,7 +203,7 @@
     const s = st();
     const others = [s.tradePartner, ...(s.tradeAdditionalTeams || [])].filter(Boolean);
     return `<div class="tr-terms-pop tp-pop" role="dialog" aria-label="Pocket this deal"><div class="tr-terms-card tp-card">
-      <header><strong>Pocket this deal</strong><span>Only you see it. No team is told.</span></header>
+      <header><strong>Pocket this deal</strong><span>Only you see it. No team is told, and no answer is kept.</span></header>
       <label class="tp-field"><span>Name</span><input type="text" maxlength="60" data-tp-name placeholder="${attr(`Deal with ${others.join(" and ")}`)}" /></label>
       <label class="tp-check"><input type="checkbox" data-tp-ask-remind ${anyHold() ? "checked" : ""} /><span>Remind me when it is legal</span></label>
       <footer><button type="button" class="tr-text-button" data-tp-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-tp-confirm>Pocket</button></footer>
@@ -292,8 +292,9 @@
     const labels = new Map([...(view.gives || []), ...(view.gets || [])].map((item) => [`${item.kind}:${item.id}`, item.label]));
     for (const item of gone) item.label = labels.get(`${item.kind}:${item.id}`) || item.label;
     s.tradeView = "deal";
-    s.tradePocketRestored = {id: view.id, title: view.title, save, key: dealKey(), gone, rule_flags: view.rule_flags || [],
-      status: {...(view.status || {}), ...legalityStatus(view.legality)}, legality: view.legality};
+    const status = {...(view.status || {}), ...legalityStatus(view.legality)};
+    if (gone.length && status.words) status.words = `${status.words} for what is left`;
+    s.tradePocketRestored = {id: view.id, title: view.title, save, key: dealKey(), gone, rule_flags: view.rule_flags || [], status, legality: view.legality};
     g("renderTradeRoom")?.();
   }
 
@@ -336,7 +337,9 @@
   function afterBuilder(body, {view, empty} = {}) {
     if (!body) return;
     const s = st();
-    if (empty && s.tradePocketRestored && !(s.tradePocketRestored.gone || []).length) s.tradePocketRestored = null;
+    // The line goes once the deal on the table is no longer the one restored (nothing gone or flagged to keep showing).
+    const was = s.tradePocketRestored;
+    if (was && !(was.gone || []).length && !(was.rule_flags || []).length && (empty || was.key !== dealKey())) s.tradePocketRestored = null;
     const onward = body.querySelector(".tr-steps .tr-steps-onward");
     if (onward && !empty && !s.tradeTalkCounter) {
       onward.insertAdjacentHTML("afterbegin", `<button type="button" class="tr-text-button tp-pocket" data-tp-pocket title="Keep this deal to come back to. No team is told.">Pocket</button>`);

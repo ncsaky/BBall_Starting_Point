@@ -321,5 +321,5 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-key.is-pocket { background: color-mix(in srgb, var(--gm-good) 30%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-pocket { position: absolute; top: 5px; left: 20px; width: 6px; height: 6px; border-radius: 50%; background: var(--gm-good); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day.is-beyond { opacity: .5; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ask-card > b { max-width: 34ch; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ask-card > b { max-width: 44ch; text-align: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ask-why { max-width: 40ch; text-align: center; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
