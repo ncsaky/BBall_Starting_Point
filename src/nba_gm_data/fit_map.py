@@ -149,6 +149,7 @@ class Player:
     raw: dict[str, float] = field(default_factory=dict)
     pct: dict[str, float] = field(default_factory=dict)       # league-wide
     gpct: dict[str, float] = field(default_factory=dict)      # among players of his size
+    face: str = ""                                            # his headshot (a page may show any team's player)
 
 
 def players(root: Path, active: Mapping[str, Any], ids: Iterable[str], minutes: Mapping[str, float] | None = None) -> dict[str, Player]:
@@ -170,7 +171,8 @@ def players(root: Path, active: Mapping[str, Any], ids: Iterable[str], minutes: 
         out[pid] = Player(pid, str(p.get("name") or ""), PF._first(str(p.get("name") or "")), group,
                           str(p.get("position") or ""), card, mins, raw,
                           {k: _pct(lad["all"][k], v) for k, v in raw.items() if k in lad["all"]},
-                          {k: _pct(lad.get(group, lad["all"])[k], v) for k, v in raw.items() if k in lad.get(group, lad["all"])})
+                          {k: _pct(lad.get(group, lad["all"])[k], v) for k, v in raw.items() if k in lad.get(group, lad["all"])},
+                          str(p.get("headshot_url") or ""))
     return out
 
 
@@ -286,14 +288,21 @@ WHY = {
 }
 
 
-def link_text(root: Path, link: Mapping[str, Any], cast: Mapping[str, Player]) -> dict[str, str]:
-    """One sentence for a link (numbers from these five) and, when there is one, a detail from the provider's inputs.
-    The rule behind each kind is KIND_INFO's `why`."""
+
+
+def link_text(root: Path, link: Mapping[str, Any], cast: Mapping[str, Player], explicit: bool = True) -> dict[str, str]:
+    """One sentence for a link and, when there is one, a detail from the provider's inputs. The rule behind each kind
+    is KIND_INFO's `why`. `explicit`: the link was read in a five the page names (the five on the map, the starting
+    five), so a share of that five's screens or shots is quoted as a number; otherwise (each pair's own likely five,
+    which differs between pairs) the share is said in words (PASS 6, user Dec 15)."""
     a, b, k, n = cast[link["a"]], cast[link["b"]], link["kind"], link.get("n")
     A, B = a.short, b.short
     detail = ""
     if k == "screens":
-        text = f"{A} sets {tenths(n or 0)} of {B}'s ball screens."
+        # In words, a share never adds up across pairs read in different fives: two bigs can each be "one of his main
+        # screeners" in their own five, never both "most".
+        text = (f"{A} sets {tenths(n or 0)} of {B}'s ball screens." if explicit else
+                f"{A} would be one of {B}'s main ball screeners." if (n or 0) >= .4 else f"{A} would set some of {B}'s ball screens.")
         if a.pct.get("screen_q", 0) >= .75:
             detail = f"{A}'s screens are hard to get around: when their big drops back, {B} has more room."
         if a.group == "big":
@@ -308,7 +317,8 @@ def link_text(root: Path, link: Mapping[str, Any], cast: Mapping[str, Player]) -
     elif k == "rim_overlap":
         text = f"{A} and {B} both protect the rim. The second adds less than he would beside a weaker rim protector."
     else:
-        text = f"{A} and {B} both want the ball: together they take {tenths(n or 0)} of this five's shots."
+        text = (f"{A} and {B} both want the ball: together they take {tenths(n or 0)} of this five's shots." if explicit else
+                f"{A} and {B} both want the ball: each takes a large share of the shots in any five.")
     return {"text": text, **({"detail": detail} if detail else {})}
 
 
@@ -512,18 +522,21 @@ def likely_five(x: Player, y: Player, pool: list[Player]) -> list[Player]:
 
 
 def pair_links(root: Path, cast: Mapping[str, Player], ids: list[str], five_ids: list[str],
-               focus: Iterable[str] | None = None) -> list[dict[str, Any]]:
+               focus: Iterable[str] | None = None, shown: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     """Links between every two of `ids` (the icons when one player is picked), or only the pairs with a `focus` player
-    (a free agent, a trade's incoming players). Two players of the shown five are read in that five; any other pair in
-    the five they most likely share under the shown minutes (`with` names the other three). A pair who cannot share a
-    full five (a short roster) has no links."""
+    (a free agent, a trade's incoming players). Two players of the shown five are read in that five (`read_in` "five":
+    a share of its screens or shots is a number); any other pair in the five they most likely share under the shown
+    minutes (`read_in` "likely", `with` names the other three: that five differs from pair to pair, so a share is said
+    in words). A pair who cannot share a full five (a short roster) has no links. `shown`: the shown five's payload,
+    when the caller has it."""
     pool = [cast[i] for i in ids if i in cast]
     five = set(five_ids)
     keep = set(map(str, focus)) if focus else None
     wanted = lambda a, b: keep is None or a in keep or b in keep   # noqa: E731
-    shown = five_payload(root, cast, five_ids) if len(five) == 5 else {"links": []}
+    if shown is None:
+        shown = five_payload(root, cast, five_ids) if len(five) == 5 else {"links": []}
     out = [dict(row, read_in="five", **{"with": [i for i in five_ids if i not in (row["a"], row["b"])]})
-           for row in shown["links"] if wanted(row["a"], row["b"])]
+           for row in shown.get("links", []) if wanted(row["a"], row["b"])]
     for i, x in enumerate(pool):
         for y in pool[i + 1:]:
             if (x.pid in five and y.pid in five) or not wanted(x.pid, y.pid):
@@ -534,30 +547,57 @@ def pair_links(root: Path, cast: Mapping[str, Player], ids: list[str], five_ids:
             sub = {p.pid: p for p in group}
             for row in links(root, group):
                 if {row["a"], row["b"]} == {x.pid, y.pid}:
-                    row.update(link_text(root, row, sub))
+                    row.update(link_text(root, row, sub, explicit=False))
                     row["with"] = [p.pid for p in group[2:]]
                     row["read_in"] = "likely"
                     out.append(row)
     return out
 
 
-def player_rows(root: Path, cast: Mapping[str, Player]) -> dict[str, Any]:
-    return {p.pid: {"name": p.name, "short": p.short, "group": p.group, "position": p.position,
-                    "minutes": round(p.minutes, 1), "roles": roles(root, p)} for p in cast.values()}
+def plan_text(starts: bool, minutes: float) -> str:
+    """A player's role in a plan or a projection, in words (PASS 6): "Starts, about 31 min", "Bench, about 18 min",
+    "Out of the rotation"."""
+    if minutes < .5:
+        return "Out of the rotation"
+    return f"{'Starts' if starts else 'Bench'}, about {round(minutes)} min"
+
+
+def player_rows(root: Path, cast: Mapping[str, Player], five_ids: Iterable[str] = ()) -> dict[str, Any]:
+    """Each player: name, size group, position, minutes as shown, his scouting roles and his role in the shown plan
+    (`plan`: starts in the shown five or not, and the minutes)."""
+    five = set(five_ids)
+    return {p.pid: {"name": p.name, "short": p.short, "group": p.group, "position": p.position, "headshot_url": p.face,
+                    "minutes": round(p.minutes, 1), "roles": roles(root, p),
+                    "plan": {"starts": p.pid in five, "minutes": round(p.minutes, 1), "text": plan_text(p.pid in five, p.minutes)}}
+            for p in cast.values()}
 
 
 def read(root: Path, active: Mapping[str, Any], ids: list[str], five_ids: list[str], minutes: Mapping[str, float],
-         swaps: bool = True, focus: Iterable[str] | None = None, base: list[str] | None = None) -> dict[str, Any]:
+         swaps: bool = True, focus: Iterable[str] | None = None, base: list[str] | None = None,
+         leaving: Iterable[str] = ()) -> dict[str, Any]:
     """Everything a page needs for one roster as shown: each player's roles, the shown five, every one-player
     substitution from the rest of `ids` (so a bench preview is instant), and every pair's links for the icons. Each
-    five other than `base` (the GM's own five; the shown five when not given) says what it changes against it."""
-    cast = players(root, active, ids, minutes)
+    five other than `base` (the GM's own five; the shown five when not given) says what it changes against it.
+
+    PASS 6: a move (a trade, a signing) compares two fives, each read on its own: `base` (the GM's five now, which may
+    hold players the move sends away: `leaving`, read for that five only, never on the bench or in a pair with the
+    roster after the move) and the shown five. `base_five` is the base's own payload when the two differ."""
+    leaving = [str(i) for i in leaving if str(i) not in ids]
+    cast = players(root, active, [*ids, *leaving], minutes)
     known = [i for i in ids if i in cast]
-    five_ids = [i for i in five_ids if i in cast]
+    five_ids = [i for i in five_ids if i in known]
     base = [i for i in (base or five_ids) if i in cast]
     spread = league_spread(root, active)
-    out: dict[str, Any] = {"players": player_rows(root, cast), "five": five_payload(root, cast, five_ids, base, spread),
-                           "pairs": pair_links(root, cast, known, five_ids, focus), "kinds": KIND_INFO, "swaps": {}}
+    shown = five_payload(root, cast, five_ids, base, spread)
+    rows = player_rows(root, cast, five_ids)
+    for pid in leaving:
+        if pid in rows:
+            rows[pid]["leaving"] = True
+            rows[pid]["plan"] = {"starts": False, "minutes": 0.0, "text": "Leaves in the deal"}
+    out: dict[str, Any] = {"players": rows, "five": shown, "pairs": pair_links(root, cast, known, five_ids, focus, shown),
+                           "kinds": KIND_INFO, "swaps": {}}
+    if len(base) == 5 and set(base) != set(five_ids):
+        out["base_five"] = five_payload(root, cast, base, None, spread)
     if swaps and len(five_ids) == 5:
         bench = [i for i in known if i not in five_ids]
         out["swaps"] = {f"{s}>{b}": five_payload(root, cast, [b if x == s else x for x in five_ids], base, spread)

@@ -19,7 +19,7 @@ from contextlib import nullcontext
 from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .contract_ai import (
     apply_contract_to_save,
@@ -4622,14 +4622,67 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
             "starting_five": five}
 
 
-def _fit_minutes(active: dict[str, Any], save: dict[str, Any], team_id: str, adding: list[str]) -> dict[str, float]:
+def _fit_projection(active: dict[str, Any], save: dict[str, Any], team_id: str, without: Iterable[str] = (),
+                    adding: Iterable[str] = ()) -> dict[str, Any]:
+    """PASS 6: the GM's roster as the game will play it, now or after a move (a trade, a signing): each player's
+    minutes with everyone available and the five at full strength, from the game's own rules, on a copy of the league.
+
+    The minutes are the GM's plan (rotation_plans), and after a move the plan the game itself will set on the next
+    game day (arrivals_view: an arriving player gets the coach's own minutes for him on the new roster, from the
+    minutes freed by whoever left and then a minute at a time from the biggest plans; a player who left is dropped).
+    Without a plan of the GM's, the coach's projection for the new roster. The five is the GM's own five less anyone
+    who left, an open place filled the way the game fills it (tonight_starting_five over the plan, players out for
+    good excluded), or the automatic five. Nothing is saved: the GM's plan and five are unchanged. Returns
+    {"minutes": {id: minutes}, "five": [ids in slot order], "source": "plan" | "coach" | "rule"}."""
+    from .contract_only import is_contract_only
+    from .ratings_model import MODEL_KEY
+    from .save import arrivals_view, rotation_plans, tonight_starting_five, SLOT_KEYS
+    from .minutes_rule import rule_for, rule_starting_five
+    gone, new = {str(i) for i in without}, [str(i) for i in adding]
+    view_active = active
+    if gone or new:
+        moves = {**{pid: None for pid in gone}, **{pid: team_id for pid in new}}
+        # A fresh league view (as trade_team_impact_payload builds one): the internal caches index the real rosters.
+        view_active = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
+        view_active["players"] = [{**p, "team_id": moves[str(p.get("id"))]} if str(p.get("id")) in moves else p
+                                  for p in active.get("players", [])]
+    view = arrivals_view(view_active, save, team_id)
+    plan = rotation_plans(view_active, view, team_id)[1]
+    roster = [p for p in view_active.get("players", []) if p.get("team_id") == team_id]
+    roster_ids = {str(p.get("id")) for p in roster}
+    own = (save.get("rotation_overrides") or {}).get(team_id)
+    source = "rule" if rule_for(save, team_id) else "plan" if isinstance(own, dict) and own else "coach"
+    if rule_for(save, team_id):
+        slots = dict(rule_starting_five(view_active, {**view, "starting_lineups": dict(view.get("starting_lineups") or {})}, team_id) or {})
+    else:
+        stored = (save.get("starting_lineups") or {}).get(team_id) or {}
+        raw = stored.get("slots") if isinstance(stored, dict) and stored.get("source") != "coach" else {}
+        raw = raw if isinstance(raw, dict) else {}
+        slots: dict[str, str] = {}
+        for slot in SLOT_KEYS:
+            pid = raw.get(slot) or raw.get(int(slot))
+            if pid in roster_ids and pid not in slots.values():
+                slots[slot] = pid
+        if len(slots) < 5:
+            lasting = {str(p.get("id")) for p in roster if is_contract_only(p)}
+            slots = (tonight_starting_five(view_active, team_id, slots, lasting, plan) if slots
+                     else auto_starting_five(view_active, view, team_id, projection=plan, unavailable_ids=lasting))
+    five = [slots[key] for key in sorted(slots, key=int) if slots[key] in roster_ids]
+    minutes = {pid: float(plan.get(pid, 0.0) or 0.0) for pid in roster_ids}
+    return {"minutes": minutes, "five": list(dict.fromkeys(five))[:5], "source": source}
+
+
+def _fit_minutes(active: dict[str, Any], save: dict[str, Any], team_id: str, adding: list[str],
+                 without: Iterable[str] = ()) -> dict[str, float]:
     """Minutes for the fit's likely fives: the team's plan (everyone available). An incoming player (a trade or a
-    signing) gets none of his own: his role is the coach's call, never his old team's (PASS 5); the reads count him in
-    the rotation all the same (roster_fit.Member.arriving)."""
+    signing) gets the minutes the game will give him on the roster after the move (PASS 6, _fit_projection): never
+    none, and never his old team's minutes."""
     from .save import rotation_plans
     minutes = dict(rotation_plans(active, save, team_id)[1])
-    for pid in adding:
-        minutes[str(pid)] = 0.0
+    if adding:
+        after = _fit_projection(active, save, team_id, without, adding)["minutes"]
+        for pid in adding:
+            minutes[str(pid)] = float(after.get(str(pid), 0.0))
     return minutes
 
 
@@ -4648,7 +4701,7 @@ def team_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payl
     player_id = str(payload.get("player_id") or "")
     if not player_id:
         raise AppActionError("Choose a player.")
-    out = team_fit(root, active, save, team_id, player_id, minutes=_fit_minutes(active, save, team_id, adding),
+    out = team_fit(root, active, save, team_id, player_id, minutes=_fit_minutes(active, save, team_id, adding, without),
                    without=without, adding=adding)
     out["editable"] = team_id == user_team and not without and not adding
     if out["editable"]:
@@ -4668,7 +4721,7 @@ def move_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payl
     mine = {str(p.get("id")) for p in active.get("players", []) if p.get("team_id") == team_id}
     without = [str(i) for i in payload.get("without") or [] if str(i) in mine]
     adding = [str(i) for i in payload.get("adding") or [] if str(i) not in mine]
-    minutes = _fit_minutes(active, save, team_id, adding)
+    minutes = _fit_minutes(active, save, team_id, adding, without)
     return move_fit(root, active, save, team_id, without=without, adding=adding, minutes=minutes)
 
 
@@ -4692,9 +4745,14 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     from the game's own rules, the five's few standout notes, each player's role from his own inputs, and every
     one-player substitution from the bench so a preview is instant. Read-only, from the shared read of the save.
     payload: `five` (the five the page shows), `ids` (every player it shows, the five included), `minutes` (each one's
-    minutes as shown), and for a trade or a signing `without` (the GM's players leaving) and `adding` (players joining;
-    they get no minutes of their own: the page never assumes a newcomer keeps his old team's role), `focus` (only the
-    pairs with these players) and `swaps` (false: no bench previews)."""
+    minutes as shown), and for a trade or a signing `without` (the GM's players leaving) and `adding` (players joining),
+    `focus` (only the pairs with these players) and `swaps` (false: no bench previews).
+
+    PASS 6: a move is read as the game will play it (_fit_projection): every player's minutes and the five after the
+    move are the plan the game will set (an arriving player gets the coach's minutes for him: never none, never his old
+    team's), and `base` defaults to the GM's five now, so the page compares the five now with the five after the move,
+    each read on its own (`base_five`; a player the move sends away is read in the five now only). `before`: each of
+    the GM's players' role now; `projection`: what the minutes are (the GM's plan, the coach's projection, a rule)."""
     from . import fit_map as FM
     context = dashboard_read_context(canonical, save_path)
     save, active = context["save"], context["active"]
@@ -4706,44 +4764,69 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     roster = [pid for pid in mine if pid not in without] + adding
     ids = [str(i) for i in payload.get("ids") or [] if str(i) in roster] or roster
     ids = list(dict.fromkeys(ids))
-    minutes: dict[str, float] = {}
+    asked_minutes: dict[str, float] = {}
     for pid, value in (payload.get("minutes") or {}).items():
         try:
             if str(pid) in ids:
-                minutes[str(pid)] = max(0.0, min(48.0, float(value)))
+                asked_minutes[str(pid)] = max(0.0, min(48.0, float(value)))
         except (TypeError, ValueError):
             continue
-    if not payload.get("minutes"):
-        from .save import rotation_plans
-        plan = rotation_plans(active, save, team_id)[1]
-        minutes = {pid: float(plan.get(pid, 0.0)) for pid in ids if pid not in adding}
-    for pid in ids:
-        minutes.setdefault(pid, 0.0)
-    five = [str(i) for i in payload.get("five") or [] if str(i) in ids]
-    if len(set(five)) != 5:
-        # The GM's five at full strength (a stand-in for a hurt starter counts as the starter, as the plan's minutes
-        # do), less anyone a deal sends away, filled by minutes.
-        from .save import starting_five_rows
-        try:
-            saved = [str(row.get("in_for") or row.get("player_id")) for row in starting_five_rows(active, save, team_id, persist=False)]
-        except Exception:  # noqa: BLE001 - a read never fails on the five: minutes order it instead
-            saved = []
-        five = [pid for pid in dict.fromkeys(saved) if pid in ids][:5]
-        five += [pid for pid in sorted(ids, key=lambda pid: (-minutes.get(pid, 0.0), pid)) if pid not in five][:5 - len(five)]
+    asked_five = [str(i) for i in payload.get("five") or [] if str(i) in ids]
     focus = [str(i) for i in payload.get("focus") or [] if str(i) in ids] or None
-    # `base`: the GM's own five, when the page previews another (the fit map's second swap): every five is compared
-    # with it, never with the five in between.
-    base = [str(i) for i in payload.get("base") or [] if str(i) in ids]
-    base = base if len(set(base)) == 5 else None
-    key = json.dumps([context.get("revision"), ids, five, minutes, sorted(without), adding, bool(payload.get("swaps", True)), focus, base],
+    # `base`: the five every other five is compared with (the GM's own five; for a move, his five now, which may hold
+    # players the move sends away).
+    asked_base = [str(i) for i in payload.get("base") or [] if str(i) in ids or str(i) in without]
+    swaps = bool(payload.get("swaps", True))
+    key = json.dumps([context.get("revision"), ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus, asked_base],
                      sort_keys=True, default=str)
     hit = _LINEUP_FIT_CACHE.get(key)
     if hit is not None:
         return hit
-    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=bool(payload.get("swaps", True)), focus=focus, base=base)
+    move = bool(without or adding)
+    now = _fit_projection(active, save, team_id)
+    after = _fit_projection(active, save, team_id, without, adding) if move else now
+    minutes = dict(asked_minutes) if asked_minutes else {pid: float(after["minutes"].get(pid, 0.0)) for pid in ids}
+    for pid in ids:
+        minutes.setdefault(pid, 0.0)
+    five = asked_five
+    if len(set(five)) != 5:
+        # The five as the game will set it (the GM's five at full strength, less anyone a move sends away, an open
+        # place filled the game's way), then by minutes when the page shows fewer players.
+        five = [pid for pid in after["five"] if pid in ids][:5]
+        five += [pid for pid in sorted(ids, key=lambda pid: (-minutes.get(pid, 0.0), pid)) if pid not in five][:5 - len(five)]
+    base = asked_base if len(set(asked_base)) == 5 else ([pid for pid in now["five"]] if move and len(now["five"]) == 5 else None)
+    leaving = [pid for pid in (base or []) if pid not in ids]
+    for pid in leaving:
+        minutes[pid] = float(now["minutes"].get(pid, 0.0))
+    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=swaps, focus=focus, base=base, leaving=leaving)
     out.update({"team_id": team_id, "adding": adding, "without": sorted(without)})
+    out["before"] = {pid: {"name": players[pid].get("name"), "plan": {"starts": pid in now["five"], "minutes": round(now["minutes"].get(pid, 0.0), 1),
+                                                                   "text": FM.plan_text(pid in now["five"], now["minutes"].get(pid, 0.0))}}
+                     for pid in mine} if move else {}
+    source = after["source"] if move and not asked_minutes else "shown" if asked_minutes else after["source"]
+    out["projection"] = {"source": source, "move": move, **PROJECTION_WORDS.get((source, move), PROJECTION_WORDS[("plan", False)])}
     _cache_put(_LINEUP_FIT_CACHE, key, out, 24)
     return out
+
+
+# What the map's minutes and five are, in the page's words (PASS 6): a label and the hover text behind it.
+PROJECTION_WORDS = {
+    ("plan", False): {"label": "Your minutes plan", "why": "Each player's minutes in your plan, with everyone available."},
+    ("shown", False): {"label": "Your minutes as set", "why": "Each player's minutes as the chart shows them, with everyone available."},
+    ("coach", False): {"label": "The coach's projection", "why": "You have not set minutes: the coach's own minutes, with everyone available."},
+    ("rule", False): {"label": "Your minutes rule", "why": "The minutes your win-now or youth rule gives, with everyone available."},
+    ("plan", True): {"label": "Projected after the move",
+                     "why": "What the game will play on the next game day: your plan for the players who stay, and for each newcomer "
+                            "the coach's own minutes for him on the new roster, taken first from the minutes of the players who "
+                            "leave, then a minute at a time from the biggest plans. Your five stays, with an open place filled "
+                            "by the coach. Nothing changes until you decide."},
+    ("coach", True): {"label": "The coach's projection after the move",
+                      "why": "You have not set minutes: the coach's own minutes and five for the roster after the move, with "
+                             "everyone available. Nothing changes until you decide."},
+    ("rule", True): {"label": "Your minutes rule after the move",
+                     "why": "The minutes and five your win-now or youth rule gives the roster after the move. Nothing changes until you decide."},
+    ("shown", True): {"label": "Minutes as shown", "why": "Each player's minutes as the page shows them."},
+}
 
 
 def roster_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -4760,7 +4843,7 @@ def roster_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     mine = {pid for pid, p in players.items() if p.get("team_id") == team_id}
     without = [str(i) for i in payload.get("without") or [] if str(i) in mine]
     adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine]
-    plan = _fit_minutes(active, save, team_id, adding)
+    plan = _fit_minutes(active, save, team_id, adding, without)
     for pid, value in (payload.get("minutes") or {}).items():
         try:
             if str(pid) in mine:

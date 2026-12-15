@@ -138,3 +138,74 @@ html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-ma
 /* PASS 5 (Codex's input audit): a preview's changes against your five, set apart from the five's own notes. */
 .fx-change { margin: 0 0 10px; padding: 0 0 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
 .fx-change .fx-caps { margin-bottom: 4px; }
+
+/* ---- PASS 6 (user, Dec 15): two fives on one map. A place the two fives fill differently holds both players inside a
+   faint oval; the player who is not in the five being read is dimmed with a dashed ring. Links a five gains carry a
+   small "+" flag, links it loses stay as a faint dotted line with a "−" flag. Which five is read: the long pill. */
+.fx-views-slot:empty { display: none; }
+.fx-viewbar { justify-content: flex-start; }
+.fx-viewbar .fx-key { margin-left: auto; }
+#modalRoot .fx-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--gm-radius-pill); }
+#modalRoot .fx-views button { min-width: 96px; height: 26px; padding: 0 var(--gm-space-3); border: 0; border-radius: var(--gm-radius-pill); background: transparent; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); cursor: pointer; white-space: nowrap; }
+.fx-place { fill: rgba(165, 182, 250, .055); stroke: rgba(165, 182, 250, .22); stroke-width: 1; stroke-dasharray: 3 5; }
+.fx-node.is-ghost { opacity: .38; }
+.fx-node.is-ghost .fx-face { stroke-dasharray: 3 3; }
+.fx-node.is-ghost:hover, .fx-node.is-ghost:focus-visible { opacity: .7; }
+.fx-node.is-alt:not(.is-ghost) .fx-ring { stroke: rgba(212, 228, 255, .55); }
+.fx-wire .fx-stroke.is-lost { opacity: .55; stroke-width: 2; }
+.fx-wire .fx-stroke.is-only { opacity: .45; }
+.fx-badge-wrap.is-lost { opacity: .5; }
+.fx-badge-wrap.is-only { opacity: .55; }
+.fx-flag circle { fill: #f5f8fb; stroke: #191c30; stroke-width: 1.5; }
+.fx-flag path { stroke: #191c30; stroke-width: 2; stroke-linecap: round; fill: none; }
+.fx-flag.is-lost circle { fill: #9aa3bd; }
+.fx-insight .fx-five { margin: -4px 0 10px; color: var(--gm-ink); font-size: var(--gm-size-row); }
+.fx-insight .fx-plan { margin: -4px 0 8px; color: var(--gm-ink); }
+.fx-insight .fx-group, .fx-insight .fx-side { margin: 0 0 var(--gm-space-3); padding-bottom: var(--gm-space-2); border-bottom: 1px solid rgba(255, 255, 255, .10); }
+.fx-insight .fx-group:last-child, .fx-insight .fx-side:last-child { border-bottom: 0; }
+.fx-insight .fx-side .fx-caps { margin-top: var(--gm-space-2); }
+.fx-alt-name { display: flex; align-items: baseline; gap: var(--gm-space-2); margin-top: 6px; }
+.fx-alt-name b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+.fx-alt-name small { color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+.fx-insight .fx-item.is-lost > p:not(.fx-sub) { color: var(--gm-ink-3); }
+.fx-tag { margin-left: auto; padding: 1px 7px; border-radius: var(--gm-radius-pill); background: rgba(245, 248, 251, .9); color: #121d27; font: var(--gm-weight-bold) var(--gm-size-small)/1.4 var(--gm-font); font-style: normal; }
+.fx-tag.is-lost { background: rgba(154, 163, 189, .85); }
+.fx-insight .fx-was { margin-top: 2px; }
+.fx-minutes { color: var(--gm-ink-2); font-size: var(--gm-size-small); cursor: help; border-bottom: 1px dotted rgba(255, 255, 255, .35); }
+#modalRoot button.fx-in > small { align-self: center; margin-left: 2px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+.fx-new { margin-left: 5px; padding: 1px 5px; border-radius: var(--gm-radius-pill); background: rgba(85, 223, 195, .2); color: #8ff0db; font: var(--gm-weight-bold) 11px/1.3 var(--gm-font); font-style: normal; }
+.fx-insight .fx-item.is-brief { margin-top: var(--gm-space-2); }
+.fx-insight .fx-item.is-brief > p:first-child { display: flex; gap: var(--gm-space-2); align-items: flex-start; margin: 0; color: var(--gm-ink); }
+.fx-insight .fx-item.is-brief > p:first-child > span { flex: none; padding-top: 1px; }
+.fx-insight .fx-item.is-brief .fx-sub { margin: 2px 0 0 23px; }
+
+/* PASS 6: the five now and after a move (trade-fit.js), in the Trade Room's "Fit with your team". */
+.fx-trade { display: flex; flex-direction: column; gap: var(--gm-space-2); margin-top: var(--gm-space-3); min-width: 0; }
+.fx-trade-head { display: flex; align-items: baseline; gap: var(--gm-space-3); min-width: 0; }
+.fx-trade-head h5 { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); text-transform: uppercase; letter-spacing: .04em; }
+.fx-trade-src { color: var(--gm-ink-3); font-size: var(--gm-size-small); cursor: help; }
+.fx-trade-head .fx-trade-open { margin-left: auto; }
+.fx-trade-open > i { margin-left: 4px; font-style: normal; }
+.fx-trade .fx-trade-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gm-space-2); margin: 0; padding: 0; }
+.fx-trade .fx-trade-place { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; padding: var(--gm-space-2) 4px; border: 1px solid var(--gm-line); border-radius: 10px; text-align: center; }
+.fx-trade .fx-trade-place.is-changed { border-color: color-mix(in srgb, var(--gm-accent) 70%, transparent); background: color-mix(in srgb, var(--gm-accent) 12%, transparent); }
+.fx-trade .fx-trade-swap { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
+.fx-trade .fx-trade-swap > i { color: var(--gm-ink-2); font-style: normal; }
+.fx-trade .fx-trade-place > small { color: var(--gm-ink-2); font-size: var(--gm-size-small); line-height: 1.25; }
+.fx-trade .fx-trade-place > small > em { display: block; color: var(--gm-ink-2); font-style: normal; }
+.fx-trade .fx-trade-who { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.fx-trade .fx-trade-who > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+.fx-trade .fx-trade-who.is-out { opacity: .55; }
+.fx-trade .fx-trade-who.is-out > b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.fx-trade .fx-trade-who .fx-trade-face { display: block; width: 44px !important; height: 44px !important; max-width: none !important; border-radius: 50% !important; object-fit: cover !important; object-position: center 12% !important; background: rgba(255, 255, 255, .08); }
+.fx-trade .fx-trade-roles { margin: 0; }
+.fx-trade-change { margin: 0; color: var(--gm-ink); font-size: var(--gm-size-row); line-height: 1.35; cursor: help; }
+.fx-trade-links { display: flex; flex-wrap: wrap; gap: var(--gm-space-2) var(--gm-space-4); margin: 0; }
+.fx-trade-links > span { display: inline-flex; align-items: center; gap: var(--gm-space-2); }
+.fx-trade-links em { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); font-style: normal; }
+.tr-fit-map-slot { display: inline-flex; align-items: center; margin-right: var(--gm-space-3); }
+.fx-offer-fit { display: flex; justify-content: flex-end; margin-top: var(--gm-space-2); }
+.rf-map { margin: var(--gm-space-2) 0 0; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open { display: inline-flex; align-items: center; gap: 4px; min-height: 28px !important; padding: 0 var(--gm-space-3) !important; border: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent) !important; border-radius: var(--gm-radius-pill, 999px) !important; background: color-mix(in srgb, var(--gm-accent) 14%, transparent) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-decoration: none !important; cursor: pointer; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open:hover { background: color-mix(in srgb, var(--gm-accent) 28%, transparent) !important; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open > i { font-style: normal; color: var(--gm-accent); }

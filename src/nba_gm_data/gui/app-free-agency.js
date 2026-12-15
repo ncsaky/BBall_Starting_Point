@@ -1287,14 +1287,16 @@ function freeAgencyAskChange(value) {
 
 // ---- Fit with your team (user, 2026-12-13; PASS 5, 2026-12-15): how this free agent would work beside named teammates,
 // from the same read as Your Team's Fit (fit-map.js, lineup_fit): his role and, teammate by teammate, the four-colour
-// icons in the five the two would most likely share. He gets no minutes of his own in it. One muted line when nothing
-// is named. Filled in place when the answer arrives, so the offer controls are never redrawn.
+// icons in the five the two would most likely share, with the coach's projected minutes for him (PASS 6), and the full
+// fit map with him added (trade-fit.js). One muted line when nothing is named. Filled in place when the answer
+// arrives, so the offer controls are never redrawn.
 function freeAgencyFitKey(playerId) { return JSON.stringify([state.currentSave, state.home?.save?.current_date, String(playerId)]); }
 function freeAgencyFitHtml(playerId) {
   const fit = state.faFit?.[freeAgencyFitKey(playerId)];
   if (!fit || fit.status === "error" || !globalThis.FitMap) return "";
   if (fit.status === "loading") return `<p class="fa-fit-quiet" role="status">Working out the fit…</p>`;
-  return `<h5 class="fa-fit-head">Fit with your team</h5>${globalThis.FitMap.moveList(fit.data, [String(playerId)], {none: "Nothing the game's rules name with your players.", limit: 5})}`;
+  const map = globalThis.TradeFit ? `<p class="rf-map">${globalThis.TradeFit.button({adding: [String(playerId)]})}</p>` : "";
+  return `<h5 class="fa-fit-head">Fit with your team</h5>${globalThis.FitMap.moveList(fit.data, [String(playerId)], {none: "Nothing the game's rules name with your players.", limit: 5})}${map}`;
 }
 function freeAgencyFitSlot(player) {
   if (!player?.id) return "";
