@@ -300,9 +300,9 @@ function tradeReadMarkup(candidate, read, dial) {
   const details = [
     tradeLegalityBadge(candidate),
     tradeLegalityIssues(candidate),
-    `<div class="tr-read-basis"><strong>Your assistant's read</strong><span>${escapeHtml(known.join(" · "))}</span></div>`,
+    teams.length > 1 || !candidate.partner_read ? `<div class="tr-read-basis"><strong>Your assistant's read</strong><span>${escapeHtml(known.join(" · "))}</span></div>` : "",
     remembered.length ? `<div class="tr-read-memory"><strong>What they remember</strong><ul>${remembered.map(text => `<li>${escapeHtml(textValue(text))}</li>`).join("")}</ul></div>` : "",
-    candidate.partner_read ? frontOfficeReadMarkup(candidate.partner_read, "Front office") : "",
+    candidate.partner_read ? frontOfficeReadMarkup(candidate.partner_read, "Your assistant GM's read") : "",
   ].join("");
   return `
     <div class="trade-evaluation-board tr-answer tr-read is-${tone}" aria-live="polite">

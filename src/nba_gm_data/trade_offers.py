@@ -41,8 +41,8 @@ BAND_WORDS = {"yes": "Would likely accept", "close": "Close", "more": "They'd wa
               "no": "Not interested"}
 BAND_LINES = {"yes": "{abbrev} should take this.", "close": "Could go either way.",
               "more": "Not enough for {abbrev} yet.", "short": "Far from what {abbrev} would take."}
-PRECISION_WORDS = {"reputation": "From his reputation only", "rough": "From a few dealings",
-                   "sharp": "From many dealings"}
+PRECISION_WORDS = {"reputation": "From its reputation", "rough": "From your first dealings",  # front_office words
+                   "sharp": "From several dealings"}
 
 # ------------------------------------------------------------------------------------------------ memory
 MEMORY_KEEP = 12
@@ -305,13 +305,25 @@ def hide_willingness(item: dict[str, Any], human: set[str], *, keep_answer: bool
 
 
 # ------------------------------------------------------------------------------------------------ packages
-def _spec(asset: Any) -> dict[str, Any] | None:
+def _spec(asset: Any, active: dict[str, Any] | None = None, team_id: str | None = None) -> dict[str, Any] | None:
+    """A plain asset spec. The Builder names players by name (its 'value'); they are resolved to ids on the sending
+    team the way the trade check resolves them, so the offer, its memory and its words all use the same ids."""
     if not isinstance(asset, dict):
         return None
     kind, ident = str(asset.get("kind") or ""), str(asset.get("id") or asset.get("value") or "")
     if kind not in {"player", "pick", "pick_swap"} or not ident:
         return None
-    return {"kind": kind, "id": ident, "label": asset.get("label") or asset.get("name")}
+    if kind == "player" and active is not None:
+        try:
+            ident = str(_tx().resolve_player(active, ident, team_id)["id"])
+        except ValueError as exc:
+            raise OfferError(str(exc)) from exc
+    spec = {"kind": kind, "id": ident, "label": asset.get("label") or asset.get("name")}
+    if not spec["label"]:
+        # The offers inbox and the trade summary read the label: always a name, never empty.
+        from .trade_counters import asset_label
+        spec["label"] = asset_label(active, spec) if active is not None else ident
+    return spec
 
 
 def package_from_payload(active: dict[str, Any], payload: dict[str, Any], user_id: str) -> dict[str, Any]:
@@ -322,8 +334,9 @@ def package_from_payload(active: dict[str, Any], payload: dict[str, Any], user_i
     if payload.get("transfers"):
         legs = []
         for leg in payload["transfers"]:
-            assets = [s for s in map(_spec, leg.get("assets") or []) if s]
-            legs.append({"from_team_id": tx.resolve_team(active, str(leg.get("from_team_id")))["id"],
+            sender = tx.resolve_team(active, str(leg.get("from_team_id")))["id"]
+            assets = [s for s in (_spec(a, active, sender) for a in leg.get("assets") or []) if s]
+            legs.append({"from_team_id": sender,
                          "to_team_id": tx.resolve_team(active, str(leg.get("to_team_id")))["id"], "assets": assets})
         if user_id not in {t for leg in legs for t in (leg["from_team_id"], leg["to_team_id"])}:
             raise OfferError("Your team must be part of the deal.")
@@ -334,8 +347,8 @@ def package_from_payload(active: dict[str, Any], payload: dict[str, Any], user_i
         if user_id not in {from_id, to_id}:
             raise OfferError("Your team must be part of the deal.")
         package = {"from_team_id": from_id, "to_team_id": to_id,
-                   "from_assets": [s for s in map(_spec, payload.get("from_assets") or []) if s],
-                   "to_assets": [s for s in map(_spec, payload.get("to_assets") or []) if s]}
+                   "from_assets": [s for s in (_spec(a, active, from_id) for a in payload.get("from_assets") or []) if s],
+                   "to_assets": [s for s in (_spec(a, active, to_id) for a in payload.get("to_assets") or []) if s]}
         if not package["from_assets"] and not package["to_assets"]:
             raise OfferError("Put something in the deal first.")
     if rules:
@@ -738,8 +751,8 @@ def reoffer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any],
     if previous.get("transfers"):
         raise _talks().TalkError("Change a three-team offer in the Trade Builder.")
     package = {"from_team_id": user_id, "to_team_id": partner,
-               "from_assets": [s for s in map(_spec, payload.get("send") or []) if s],
-               "to_assets": [s for s in map(_spec, payload.get("receive") or []) if s]}
+               "from_assets": [s for s in (_spec(a, active, user_id) for a in payload.get("send") or []) if s],
+               "to_assets": [s for s in (_spec(a, active, partner) for a in payload.get("receive") or []) if s]}
     if not package["from_assets"] and not package["to_assets"]:
         raise _talks().TalkError("Put something in the deal first.")
     candidate = offer_candidate(active, package, today, _talks()._seed(offer))
@@ -815,6 +828,7 @@ def answer_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
         if worse:
             standing.change(save, partner, today, gm=round(MEMORY_GM * memory["strength"], 2),
                             why="went back on a better offer")
+            talk["thread"] = [line for line in talk.get("thread") or [] if line.get("who") != "memo"]
             talk["thread"].append(_line("them", f"{_memory_lead(memory, today)} Fine. You have a deal.", today))
         else:
             talk["thread"].append(_line("them", "You have a deal.", today))
@@ -822,7 +836,9 @@ def answer_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
     gap = float(evaluation.get("net_value") or 0.0) - float(evaluation.get("acceptance_threshold") or 0.0)
     lowball = not multi and rule is None and gap < -talks.LOWBALL_GAP * scale
     if worse:
-        # He points to the better offer, asks for at least that level, and it costs you a little with him.
+        # He points to the better offer, asks for at least that level, and it costs you a little with him. His line
+        # says what he remembers, so the talk's opening note about it is dropped (it would say the same thing twice).
+        talk["thread"] = [line for line in talk.get("thread") or [] if line.get("who") != "memo"]
         _record(active, save, partner, user_id, package, candidate, "no", today, offer_id=offer.get("id"))
         standing.change(save, partner, today, gm=round(MEMORY_GM * memory["strength"], 2),
                         why="went back on a better offer")

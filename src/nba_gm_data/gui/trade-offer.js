@@ -103,6 +103,9 @@
     let result;
     try {
       result = await action("make_trade_offer", {...savePayload(), ...ask, final_offer: Boolean(state.tradeFinalOffer) || undefined, seed: 7});
+    } catch (error) {
+      document.querySelectorAll("[data-make-offer]").forEach((b) => { b.disabled = false; });
+      throw error;
     } finally {
       busy = false;
     }
@@ -132,6 +135,9 @@
     let result;
     try {
       result = await action("trade_talk", {...savePayload(), proposal_id: offer.proposalId, move: name});
+    } catch (error) {
+      document.querySelectorAll("[data-offer-move]").forEach((b) => { b.disabled = false; });
+      throw error;
     } finally {
       busy = false;
     }

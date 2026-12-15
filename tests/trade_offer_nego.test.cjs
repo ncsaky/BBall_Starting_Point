@@ -51,8 +51,8 @@ function privateCheck(read, extra = {}) {
     private_read: read, ...extra};
 }
 
-const READ = {band: 'close', word: 'Close', line: 'Could go either way.', legal: true, precision: 'rough', precision_words: 'From a few dealings',
-  teams: [{team_id: 'team_por', abbrev: 'POR', band: 'close', word: 'Close', line: 'Could go either way.', precision: 'rough', precision_words: 'From a few dealings'}]};
+const READ = {band: 'close', word: 'Close', line: 'Could go either way.', legal: true, precision: 'rough', precision_words: 'From your first dealings',
+  teams: [{team_id: 'team_por', abbrev: 'POR', band: 'close', word: 'Close', line: 'Could go either way.', precision: 'rough', precision_words: 'From your first dealings'}]};
 
 test('a private check reads in words: the band, one line, the needle at the band, no numbers and no Accept', () => {
   const ctx = readoutContext();
@@ -63,7 +63,7 @@ test('a private check reads in words: the band, one line, the needle at the band
   assert.match(html, /--tr-needle:0\.0deg/);            // on the price mark: it could go either way
   assert.doesNotMatch(visible(html), /\d/);             // no margin, price or score anywhere in the words
   assert.doesNotMatch(html, /applyBuiltTrade|Accept Trade|above their price|short of their price/);
-  assert.match(html, /Your assistant's read<\/strong><span>POR: from a few dealings/);
+  assert.match(html, /Your assistant's read<\/strong><span>POR: from your first dealings/);
   for (const [band, word, deg] of [['yes', 'Would likely accept', '50.4'], ['more', "They'd want more", '-25.2'], ['short', 'Well short', '-59.4'], ['no', 'Not interested', '-79.2']]) {
     const out = ctx.tradeReadout(privateCheck({...READ, band, word, teams: [{...READ.teams[0], band, word}]}));
     assert.match(out, new RegExp(`>${word.replace("'", "&#39;|'")}<|>${esc(word)}<`));
@@ -84,8 +84,8 @@ test('three teams: each team read in words; remembered offers and rival bids are
   const ctx = readoutContext();
   const read = {...READ, band: 'more', word: "They'd want more", line: 'Not enough for POR yet.',
     remembered: ['Last week you offered Kessler and a 2037 first for Clingan; he said yes, and you withdrew it.'],
-    teams: [{team_id: 'team_por', abbrev: 'POR', band: 'more', word: "They'd want more", precision_words: 'From a few dealings', memory: 'He remembers a better offer you made.'},
-      {team_id: 'team_bos', abbrev: 'BOS', band: 'yes', word: 'Would likely accept', precision_words: 'From his reputation only', market: 'Other teams are bidding for Jayson Tatum.'}]};
+    teams: [{team_id: 'team_por', abbrev: 'POR', band: 'more', word: "They'd want more", precision_words: 'From your first dealings', memory: 'He remembers a better offer you made.'},
+      {team_id: 'team_bos', abbrev: 'BOS', band: 'yes', word: 'Would likely accept', precision_words: 'From its reputation', market: 'Other teams are bidding for Jayson Tatum.'}]};
   const html = ctx.tradeReadout(privateCheck(read));
   assert.match(html, /<li class="is-more"><b>POR<\/b><span>They'd want more<\/span><\/li>/);
   assert.match(html, /<li class="is-yes"><b>BOS<\/b><span>Would likely accept<\/span><\/li>/);

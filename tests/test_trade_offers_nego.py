@@ -30,6 +30,13 @@ def league():
             "draft_picks": []}
 
 
+def named(active):
+    from nba_gm_data.transactions import normalize_name
+    for player in active["players"]:
+        player["normalized_name"] = normalize_name(player["name"])
+    return active
+
+
 def game():
     return {"meta": {"user_team_id": USER}, "state": {"current_date": DAY}, "user_trade_offers": []}
 
@@ -188,6 +195,20 @@ class OfferTests(Patched):
         self.assertEqual(offers.entries(self.save, AI)[-1]["answer"], "yes")
         self.assertEqual(talks.talk_kind(self.save["user_trade_offers"][0], USER), "offer")
 
+    def test_the_builder_names_players_and_the_offer_keeps_their_ids(self):
+        named(self.active)
+        builder = {"from_team": "USR", "to_team": "AIT", "from_assets": [{"kind": "player", "value": "Ann One"}],
+                   "to_assets": [{"kind": "player", "value": "Sam Star"}], "pick_rules": []}
+        result = offers.make_offer(self.active, self.save, builder, USER, DAY)
+        self.assertEqual(self.last_words(result), "You have a deal.")
+        self.assertEqual(offers.entries(self.save, AI)[-1]["players"], ["star", "u1"])
+        # The inbox's trade summary reads each asset's label: a name, never empty.
+        proposal = self.save["user_trade_offers"][0]["proposal"]
+        self.assertEqual([a["label"] for a in proposal["from_assets"] + proposal["to_assets"]], ["Ann One", "Sam Star"])
+        with self.assertRaises(offers.OfferError):
+            offers.package_from_payload(self.active, {**builder, "to_assets": [{"kind": "player", "value": "Nobody"}]},
+                                        USER)
+
     def test_one_open_offer_a_team_and_a_new_offer_replaces_the_table(self):
         self.offer(["u1"])
         again = self.offer(["u1", "u2"])
@@ -236,6 +257,7 @@ class MemoryTests(Patched):
         self.assertIn("Earlier today you offered u1 for star, and we said yes. We're not going backwards.",
                       self.last_words(result))
         self.assertIn("We'd still do that one.", self.last_words(result))
+        self.assertNotIn("memo", [line["who"] for line in result["talk"]["thread"]])   # said once, by him
         self.assertTrue(result["talk"]["table"]["counter"])   # the earlier deal is back on the table
         self.assertEqual(standing(self.save, AI, DAY), offers.MEMORY_GM)
         read = offers.private_read(self.active, self.save, candidate(deal(["u2"])), USER, DAY)
