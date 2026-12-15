@@ -5841,13 +5841,13 @@ class DataFoundationTests(unittest.TestCase):
             initialized = initialize_free_agency_market(self.plain, save_path, "GSW", seed=17)
             state = initialized["free_agency_state"]
             self.assertEqual(state["day"], 1)
-            self.assertEqual(state["re_signing_status"], "active")
-            self.assertEqual(state["ai_days_processed"], [])
-            state["re_signing_status"] = "completed"
-            initialized["free_agency_state"] = state
-            write_save(save_path, initialized)
+            # PASS4-1214 (market fix): a save already in free agency (July 1 here) closes "decide who to keep" as the
+            # market starts, once, and the first market day runs. Before, it stayed open here: the 2033 summer sat in
+            # free agency in that state and a general advance skipped every market day.
+            self.assertEqual(state["re_signing_status"], "completed")
             initialized = initialize_free_agency_market(self.plain, save_path, "GSW", seed=17)
             state = initialized["free_agency_state"]
+            self.assertEqual(state["re_signing_status"], "completed")
             self.assertIn(f"{state['season']}:1", state["ai_days_processed"])
             self.assertGreater(len(initialized.get("free_agent_offers", [])), 0)
             self.assertTrue(all(offer["source"] == "ai" for offer in initialized["free_agent_offers"]))
