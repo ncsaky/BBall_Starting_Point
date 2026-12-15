@@ -7568,8 +7568,12 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
         total_ai_trades += len(result.get("ai_trade_news") or [])
         trade_news.extend(result.get("ai_trade_news") or [])
         if stop_for_calls and result.get("talk_calls"):
+            # The market's last day ends with the roster repair, as below; the next "end" goes on to late summer.
+            last_day = (load_save(save_path).get("free_agency_state") or {}).get("status") == "completed"
+            filled = final_free_agency_roster_repair(canonical, save_path, seed) if last_day else {}
             return {"status": "talk_call", "talk_calls": result["talk_calls"], "accepted_count": total_accepted,
-                    "auto_fill_count": 0, "ai_trade_count": total_ai_trades, "ai_trade_news": trade_news}
+                    "auto_fill_count": filled.get("signed_count", 0), "ai_trade_count": total_ai_trades,
+                    "ai_trade_news": trade_news}
     auto_fill = final_free_agency_roster_repair(canonical, save_path, seed)
     return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades, "ai_trade_news": trade_news}
 

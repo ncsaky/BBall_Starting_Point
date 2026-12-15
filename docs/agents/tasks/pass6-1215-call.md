@@ -1,6 +1,6 @@
 # PASS6-CALL · A player's offer never lapses unseen (Pass 6 worker, Opus)
 
-Progress: 2/7 - building "an offer is waiting for you" in the talks engine (news line, alert, full validity after a jump)
+Progress: 7/7 - Washington reproduction on a copy, then the report
 
 ## Objective
 The user must always get a genuine chance to answer an offer from his own player or a free agent: a call, a callback, an
