@@ -66,7 +66,7 @@ body.unified-terminal-ui .assets-wants .assets-panel-body { overflow:auto; }
 .tr-want-dot.is-ours { background:transparent; border:2px solid #2f8a55; }
 body.unified-terminal-ui #modalRoot table.tr-table tbody tr.is-wanted-by-them:not(.is-selected) > :is(td, th) { background-color:#fbf0d3 !important; }
 body.unified-terminal-ui #modalRoot table.tr-table tbody tr.meets-our-wants:not(.is-selected) > :is(td, th) { background-color:#dff0e5 !important; }
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.is-wanted-by-them:not(.is-selected) > :is(td, th) { background-color:rgba(240,176,60,.16) !important; }
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.meets-our-wants:not(.is-selected) > :is(td, th) { background-color:rgba(90,210,150,.15) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.is-wanted-by-them:not(.is-selected) > :is(td, th) { background-color:rgba(240,176,60,.11) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.meets-our-wants:not(.is-selected) > :is(td, th) { background-color:rgba(90,210,150,.11) !important; }
 html[data-glass="clear"] .tr-want-dot.is-theirs { background:#f0b43c; border-color:#fff3d2; }
 html[data-glass="clear"] .tr-want-dot.is-ours { border-color:#7fe3ae; }

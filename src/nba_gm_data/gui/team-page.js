@@ -101,24 +101,38 @@
     return `<section class="front-block tp-rivals"><h2><span>Rivals</span></h2><table><thead><tr><th>Team</th><th>History</th>${years.map(([, label]) => `<th class="tp-rival-record">${esc(label)} games</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></section>`;
   }
 
-  function wantsBlock(payload) {
-    const block = payload.block || {};
-    const listed = [...(block.players || []).map((row) => `<li>${chip(row)}${row.reasons?.length ? `<small>${esc(row.reasons[0])}</small>` : ""}</li>`),
-      ...(block.picks || []).map((pick) => `<li><span class="tp-pick">${esc(pick.label)}</span></li>`)];
+  // The right column is three tabs, one thing at a time (a 1280x720 screen has room for one list, not all three):
+  // what the team wants and what of yours fits, what it would sell, and its core and roles.
+  const RIGHT_TABS = [["wants", "Wants"], ["block", "For sale"], ["core", "Core and roles"]];
+  let rightTab = "wants";
+
+  function wantsPanel(payload) {
     const wants = payload.wants || {};
     const entries = wants.entries || [];
     const fit = (want) => {
       const rows = (wants.fits || {})[want.id] || [];
       if (!rows.length) return `<small class="tp-fit-none">Nothing of yours fits.</small>`;
-      return `<span class="tp-fit">${rows.slice(0, 4).map((row) => (row.kind === "player"
+      return `<span class="tp-fit">${rows.slice(0, 5).map((row) => (row.kind === "player"
         ? `<button type="button" class="tp-fit-asset" data-dashboard-player-card="${esc(row.id)}" title="${esc(STATUS_WORDS[row.status] || "")}">${esc(row.label)}</button>`
-        : `<span class="tp-fit-asset" title="${esc(STATUS_WORDS[row.status] || "")}">${esc(row.label)}</span>`)).join("")}${rows.length > 4 ? `<em>+${rows.length - 4}</em>` : ""}</span>`;
+        : `<span class="tp-fit-asset" title="${esc(STATUS_WORDS[row.status] || "")}">${esc(row.label)}</span>`)).join("")}${rows.length > 5 ? `<em>+${rows.length - 5}</em>` : ""}</span>`;
     };
-    const wantRows = entries.map((want) => `<li><span class="tp-want">${esc(wantDescription(want, wants.roster || []))}</span>${payload.is_user_team ? "" : fit(want)}</li>`).join("");
-    return `<section class="front-block tp-market"><h2><span>Trading block</span></h2>
-      <ul class="tp-block">${listed.join("") || `<li class="front-none">Nobody is listed.</li>`}</ul>
-      <h2><span>Wants</span>${payload.is_user_team ? "" : `<small>and what of yours fits</small>`}</h2>
-      <ul class="tp-wants">${wantRows || `<li class="front-none">No wants on file.</li>`}</ul></section>`;
+    const rows = entries.map((want, index) => `<li><i class="tp-want-n">${index + 1}</i><div><span class="tp-want">${esc(wantDescription(want, wants.roster || []).replace(/>=/g, "≥").replace(/<=/g, "≤"))}</span>${payload.is_user_team ? "" : fit(want)}</div></li>`).join("");
+    return `<section class="front-block tp-market tp-wants-panel">
+      <ul class="tp-wants">${rows || `<li class="front-none">No wants on file.</li>`}</ul></section>`;
+  }
+
+  function blockPanel(payload) {
+    const block = payload.block || {};
+    const listed = [...(block.players || []).map((row) => `<li>${chip(row)}${row.reasons?.length ? `<small>${esc(row.reasons[0])}</small>` : ""}</li>`),
+      ...(block.picks || []).map((pick) => `<li><span class="tp-pick">${esc(pick.label)}</span></li>`)];
+    return `<section class="front-block tp-market tp-block-panel">
+      <ul class="tp-block">${listed.join("") || `<li class="front-none">Nobody is listed.</li>`}</ul></section>`;
+  }
+
+  function rightColumn(payload) {
+    const tabs = RIGHT_TABS.map(([key, label]) => `<button type="button" data-tp-tab="${key}" aria-pressed="${key === rightTab}">${label}</button>`).join("");
+    const body = rightTab === "block" ? blockPanel(payload) : rightTab === "core" ? tiers(payload) : wantsPanel(payload);
+    return `<div class="tp-tabs" role="group" aria-label="Team details">${tabs}</div><div class="tp-right-body">${body}</div>`;
   }
 
   function standingsBlock(abbrev) {
@@ -159,7 +173,7 @@
       <section class="season-command-panel tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
       ${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}
       ${staffBlock(dash)}
-      <div class="tp-right">${tiers(payload)}${wantsBlock(payload)}</div>
+      <div class="tp-right">${rightColumn(payload)}</div>
       ${rivalsBlock(payload)}`;
     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);
     if (typeof wireDashboardStaffCards === "function") wireDashboardStaffCards(el);
@@ -237,6 +251,13 @@
     if (!target?.closest) return;
     if (target.closest(`#${ROOT_ID} [data-dashboard-player-card], #${ROOT_ID} [data-dashboard-staff-card]`)) setTimeout(stepAside, 0);
     if (target.closest("[data-tp-close]")) { close(); return; }
+    const tab = target.closest(`#${ROOT_ID} [data-tp-tab]`);
+    if (tab && shown) {
+      rightTab = tab.dataset.tpTab;
+      rootEl().querySelector(".tp-right").innerHTML = rightColumn(shown.payload);
+      if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(rootEl().querySelector(".tp-right"));
+      return;
+    }
     if (target === rootEl()) { close(); return; }
     if (target.closest("[data-tp-picks]") && shown) { openDraftPicksModal(shown.team); return; }
     // A team in the page's own standings card opens that team.
