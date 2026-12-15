@@ -2669,5 +2669,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
+  globalThis.ContractTalks = Object.freeze({compsMarkup, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
 })();

@@ -77,7 +77,7 @@ test('things to watch: the storylines about him, then plain facts; text is escap
   assert.match(html, /In the last season of his contract/);
   assert.match(html, /Can sign an extension now/);
   assert.match(html, /Ratings expected to slip about 0\.4 a year/);
-  assert.match(html, /class="is-bad"><time>Health<\/time><span>About 30 games a season lost to injury \(a typical player: 22\)/);
+  assert.match(html, /class="is-bad"><time>Health<\/time><button[^>]*>About 30 games a season lost to injury \(a typical player: 22\)/);
   assert.match(page.watch({player_id: 'p9', salary_seasons: [{season: 'a', salary_millions: 1}, {season: 'b', salary_millions: 1}]}), /Nothing out of the ordinary\./);
 });
 

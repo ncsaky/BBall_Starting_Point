@@ -131,6 +131,44 @@
       <div class="pp-career-scroll">${careerTable(career, sort, versus)}</div></section>`;
   }
 
+  // Where a "Things to watch" line comes from, and what the link says on hover.
+  const EVIDENCE_WORDS = {outlook: "Show the projection this comes from", payroll: "Show his contract and the payroll", health: "Show his injury body map"};
+  const EVIDENCE_TARGETS = {outlook: ".pp-outlook", payroll: ".pp-payroll", health: ".player-card-page--health > *"};
+  // Shows the chart or page a line comes from (switching to its tab when it is on another) and marks it for a moment.
+  function showEvidence(button) {
+    const card = button.closest(".clipboard-player-card, .approved-player-pages") || button.ownerDocument;
+    const scope = card.querySelector ? card : button.ownerDocument;
+    const target = scope.querySelector(EVIDENCE_TARGETS[button.dataset.ppEvidence] || "");
+    if (!target) return false;
+    const page = target.closest(".player-card-page");
+    const root = button.closest("[data-player-pages]") || scope;
+    const holder = [button.closest(".clipboard-player-card") || root, ...(button.closest(".clipboard-player-card") || root).querySelectorAll("*")].find((el) => typeof el._showPlayerCardPage === "function");
+    // On another page of the card: slide to it first (the pages sit side by side), then mark the spot.
+    const index = page ? [...root.querySelectorAll("[data-player-page]")].indexOf(page) : -1;
+    const away = Boolean(page) && index >= 0 && root.dataset.page !== String(index);
+    if (away) holder?._showPlayerCardPage(index, {smooth: true});
+    const quiet = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const mark = target;
+    const run = () => {
+      if (!away) mark.scrollIntoView?.({block: "nearest", inline: "nearest", behavior: quiet ? "auto" : "smooth"});
+      mark.classList.remove("pp-evidence-flash");
+      void mark.offsetWidth;
+      mark.classList.add("pp-evidence-flash");
+      setTimeout(() => mark.classList.remove("pp-evidence-flash"), 1800);
+    };
+    // After a slide, wait until the strip has stopped (a long way takes a while), so the mark is seen where it lands.
+    if (!away) { run(); return true; }
+    const strip = page.parentElement;
+    let tries = 0;
+    const settle = () => {
+      tries += 1;
+      if (tries > 30 || quiet || !strip || Math.abs(strip.scrollLeft - page.offsetLeft) < 3) return run();
+      setTimeout(settle, 60);
+    };
+    setTimeout(settle, 60);
+    return true;
+  }
+
   // ---------- Things to watch: the storylines about him, then the plain facts that shape his next year.
   function watch(detail) {
     const st = app();
@@ -156,7 +194,7 @@
       items.push({tone: "is-warn", when: "Contract", text: `${options[row.option] || "Option"} for ${call("shortSeasonLabel", row.season) || row.season} (${money(row.salary_millions)}): ${who}, not guaranteed yet`});
     }
     const row = (st?.data?.statusDashboard?.rotation || []).find((item) => item.id === id);
-    if (row?.extension_eligible) items.push({tone: "is-warn", when: "Contract", text: "Can sign an extension now"});
+    if (row?.extension_eligible) items.push({tone: "is-warn", when: "Contract", text: "Can sign an extension now", plain: true});
     const decline = Number(detail.decline_watch?.per_year);
     if (call("declineWatchApplies", detail)) items.push({tone: "is-bad", when: "Aging", text: `Ratings expected to slip about ${Math.abs(decline).toFixed(1)} a year`});
     else if (Number(detail.upside_remaining) > 0) items.push({tone: "is-good", when: "Growth", text: `Room to grow: ${Number(detail.upside_remaining).toFixed(1)} of 5`});
@@ -166,8 +204,13 @@
       const gap = Number(body.expected_games_total) - Number(body.typical_games_total);
       items.push({tone: gap > 3 ? "is-bad" : gap < -3 ? "is-good" : "", when: "Health", text: `About ${Number(body.expected_games_total).toFixed(0)} games a season lost to injury (a typical player: ${Number(body.typical_games_total).toFixed(0)})`});
     }
+    // A line that comes from a chart or page on this card links to it (data-pp-evidence): a click shows it, with a short highlight.
+    const evidence = {Aging: "outlook", Growth: "outlook", Contract: "payroll", Health: "health"};
     return `<section class="pp-watch"><h4>Things to watch</h4>${items.length
-      ? `<ul>${items.map((item) => `<li class="${item.tone}"><time>${esc(item.when)}</time><span>${esc(item.text)}</span></li>`).join("")}</ul>`
+      ? `<ul>${items.map((item) => {
+        const to = item.plain ? "" : evidence[item.when];
+        return `<li class="${item.tone}"><time>${esc(item.when)}</time>${to ? `<button type="button" class="pp-evidence" data-pp-evidence="${to}" title="${esc(EVIDENCE_WORDS[to])}">${esc(item.text)}</button>` : `<span>${esc(item.text)}</span>`}</li>`;
+      }).join("")}</ul>`
       : `<p class="pp-none">Nothing out of the ordinary.</p>`}</section>`;
   }
 
@@ -311,6 +354,10 @@
 
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
+      const link = event.target.closest?.("[data-pp-evidence]");
+      if (link) { event.preventDefault(); showEvidence(link); return; }
+    });
+    document.addEventListener("click", (event) => {
       const control = event.target.closest?.("[data-pp-scope], [data-pp-mode], [data-pp-sort]");
       const block = control?.closest("[data-pp-career]");
       if (!block) return;
@@ -346,7 +393,7 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, outlookTable, setVersus, view,
+  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({showEvidence, page, careerRows, careerTable, careerBlock, watch, outlookChart, outlookTable, setVersus, view,
     // Asked with his card when his page opens (app-player-card.js), so it is part of the press (pass 2, 2026-12-13).
     prefetch: (id) => fetchOutlook(id).catch(() => {})});
 })();
