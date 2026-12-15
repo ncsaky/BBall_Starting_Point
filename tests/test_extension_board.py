@@ -81,6 +81,13 @@ class ExtensionBoardTests(unittest.TestCase):
         self.assertEqual(stance({"status": "on-hold", "hold": {}})["status"], "willing", "a hold with no date")
         self.assertEqual(stance({"status": "on-hold", "hold": {"reason": "stepped_away"}})["word"], "You stepped away")
         self.assertEqual(stance({"status": "waiting"})["status"], "talking")
+        # PASS 6: his offer waiting for an answer says so, with its last day; once it has run out, plain talks.
+        offer = stance({"status": "open", "counter_years": 3, "counters": {"3": {"until": later, "aav": 20.0}}})
+        self.assertEqual((offer["status"], offer["word"]), ("offer", "Offer waits"))
+        self.assertIn(contract_talks.day_label(later), offer["title"])
+        self.assertNotIn("20", offer["title"], "no money on the list")
+        gone = stance({"status": "open", "counter_years": 3, "counters": {"3": {"until": earlier, "aav": 20.0}}})
+        self.assertEqual(gone["status"], "talking")
 
 
 if __name__ == "__main__":

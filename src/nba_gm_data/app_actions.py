@@ -5577,7 +5577,8 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
     from the facts a new record would open with (asked out, the candidate's wait flag, his window), never stored, so
     looking is not a refusal; stored talks are read as they
     are (a calendar jump's catch-up happens when his talks are opened). No salary, ask or range is sent.
-    status: willing | waits (waits for free agency) | asked_out | on_hold | talking | over | signed | not_yet | unknown."""
+    status: offer (his offer waits for your answer) | willing | waits (waits for free agency) | asked_out | on_hold |
+    talking | over | signed | not_yet | unknown."""
     from . import contract_talks
 
     ctx: dict[str, Any] = {}
@@ -5618,7 +5619,16 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
                                else "He will talk about an extension.")
             else:
                 status, hold = record.get("status"), record.get("hold") or {}
-                if status in {"open", "waiting"}:
+                # PASS 6: an offer of his that waits for you stays on Home after the sim's notice has gone.
+                standing = (contract_talks.standing_counter(record, int(record["counter_years"]), today)
+                            if status == "open" and record.get("counter_years") else None)
+                if standing:
+                    until = str(standing.get("until") or today)[:10]
+                    row.update(status="offer", word="Offer waits",
+                               title=("He made you an offer, good today only. Open his talks to answer." if until <= today
+                                      else f"He made you an offer, open through {contract_talks.day_label(until)}. "
+                                           "Open his talks to answer."))
+                elif status in {"open", "waiting"}:
                     row.update(status="talking", word="Talking", title="Waiting for his answer" if status == "waiting" else "Talks are under way")
                 elif status == "on-hold" and hold.get("reason") == "stepped_away":
                     row.update(status="on_hold", word="You stepped away", title="You can reopen talks any day.")

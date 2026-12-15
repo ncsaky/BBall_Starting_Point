@@ -114,10 +114,10 @@
   // read-only: a preview is not a refusal and nothing is stored). Read once per save and day, after Today is drawn;
   // no request while a sim runs. The word is short; the reason and the dates are in its hover.
   const extBoard = {key: "", data: null, asking: false, failed: false};
-  const EXT_RANK = {willing: 0, talking: 1, on_hold: 2, waits: 3, asked_out: 4, over: 5, signed: 6, unknown: 7, not_yet: 8};
-  const EXT_WORD = {willing: "Will talk", talking: "Talking", waits: "Waits for market", asked_out: "Asked out", over: "Talks over",
+  const EXT_RANK = {offer: -1, willing: 0, talking: 1, on_hold: 2, waits: 3, asked_out: 4, over: 5, signed: 6, unknown: 7, not_yet: 8};
+  const EXT_WORD = {offer: "Offer waits", willing: "Will talk", talking: "Talking", waits: "Waits for market", asked_out: "Asked out", over: "Talks over",
     signed: "Signed", unknown: "Unknown", not_yet: "Not yet"};
-  const EXT_TONE = {willing: "good", talking: "accent", on_hold: "warn", waits: "warn", asked_out: "bad", over: "bad", signed: "good", unknown: "quiet", not_yet: "quiet"};
+  const EXT_TONE = {offer: "warn", willing: "good", talking: "accent", on_hold: "warn", waits: "warn", asked_out: "bad", over: "bad", signed: "good", unknown: "quiet", not_yet: "quiet"};
   // An inline colour: the clear-glass look whitens every other text colour (glass-clear.css keeps [style*="color"]).
   const EXT_INK = {good: "var(--gm-good)", accent: "var(--gm-accent)", warn: "var(--gm-warn)", bad: "var(--gm-bad)", quiet: "var(--gm-ink-2)"};
   function extensionBoard(st) {
