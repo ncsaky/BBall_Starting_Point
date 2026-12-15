@@ -504,6 +504,7 @@ def wants_payload(canonical, saved, team_id):
                 reminder.append({'asset': asset, 'name': label, 'matches': matches})
     token = hashlib.sha256(json.dumps([record.get('revision', 0), reminder], sort_keys=True).encode()).hexdigest()[:20]
     return {'version': VERSION, 'team_id': team_id, 'revision': record.get('revision', 0),
-            'entries': entries, 'suggestions': recommended_wants(canonical, team_id, [w for w in entries if w.get('active', True)]),
+            'entries': entries, 'suggestions': recommended_wants(canonical, team_id, ()),
+            'recommended': recommended_wants(canonical, team_id, [w for w in entries if w.get('active', True)]),
             'reminder': reminder, 'reminder_token': token, 'fields': list(FIELDS),
             'roster': [{'id': p['id'], 'name': p.get('name'), 'position': p.get('position')} for p in players.values() if p.get('team_id') == team_id]}

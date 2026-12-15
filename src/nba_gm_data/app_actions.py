@@ -1962,7 +1962,7 @@ def wants_for_display(active: dict[str, Any], payload: dict[str, Any]) -> dict[s
         return {**want, "conditions": conditions} if "conditions" in want else dict(want)
 
     out = dict(payload)
-    for group in ("entries", "suggestions"):
+    for group in ("entries", "suggestions", "recommended"):
         if isinstance(payload.get(group), list):
             out[group] = [shown(want) for want in payload[group]]
     return out
