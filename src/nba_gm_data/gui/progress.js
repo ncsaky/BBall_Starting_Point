@@ -209,7 +209,11 @@
     if (c.legal.has("extensions") && c.dash.extension_window_open) {
       const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible);
       // The row lands on Home's depth chart with its Contracts line ticked, then finds the eligible players (PASS1-1213).
-      add("open", "Extensions", eligible.length ? `${eligible.length} eligible` : "none", {page: "contracts", find: eligible.map((row) => row.id).filter(Boolean)});
+      // OFFER-PROTO-1215: the ones you can negotiate now counted apart from those known not to talk (waiting for free
+      // agency, on hold, talks over: stored talks only, so a refusal counts once his talks page has been opened).
+      const open = eligible.filter((row) => row.talks?.state !== "closed");
+      const label = !eligible.length ? "none" : open.length === eligible.length ? `${eligible.length} eligible` : `${open.length} open · ${eligible.length} eligible`;
+      add("open", "Extensions", label, {page: "contracts", find: (open.length ? open : eligible).map((row) => row.id).filter(Boolean)});
     }
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});

@@ -6035,6 +6035,49 @@ def ai_free_agency_suitors(
     return [team for _, team in scored]
 
 
+# PASS 5 (user, Dec 15): a free agent's own stated priorities (player_contract_preferences, the money and winning the
+# talks page says he cares about) tilt how he weighs a team. The tilt is his, not a team's: it applies the same way to
+# every team that bids on him, the user's included, and it only decides close calls. A money-first player weighs
+# everything but the salary up to TILT_CONTEXT less (a money-light one that much more); a winning-first player moves up
+# to TILT_WINNING of the weight from his role to the team's winning. On by default (NBA_GM_FA_PRIORITY_TILT=0 turns it
+# off). The checks (docs/agents/tasks/offer-proto-1215.md, PASS 5 step 10): in close two-team choices it tips a few the
+# way his priority says; over a whole market's last three days it moved offer interest by 0.07 points on average (at
+# most 1.8) and changed no signing.
+FA_PRIORITY_TILT = os.environ.get("NBA_GM_FA_PRIORITY_TILT", "1") != "0"
+TILT_CONTEXT = 0.15
+TILT_WINNING = 0.06
+_FA_PRIORITIES: dict[int, tuple[list[Any], dict[str, dict[str, Any]]]] = {}
+_FA_PRIORITY_LEAGUES: dict[int, tuple[dict[str, Any], list[Any]]] = {}
+
+
+def fa_priority_tilt(canonical: dict[str, Any], player_id: Any) -> tuple[float, float]:
+    """(context scale, winning weight shift) for this free agent; (1, 0) with the tilt off."""
+    if not FA_PRIORITY_TILT:
+        return 1.0, 0.0
+    rows = canonical.get("player_contract_preferences") or []
+    if not rows:
+        # A save's league drops the records (canonical_with_save); build them as the talks page does
+        # (contract_ai.with_extension_context), once per league object.
+        # A partial league (a test's few players, teams with no front-office details) has no priorities: no tilt.
+        built = _FA_PRIORITY_LEAGUES.get(id(canonical))
+        if built is None or built[0] is not canonical:
+            from .contract_ai import with_extension_context
+            whole = all(team.get("abbrev") for team in canonical.get("teams") or []) and canonical.get("teams")
+            built = (canonical, (with_extension_context(canonical).get("player_contract_preferences") or []) if whole else [])
+            _FA_PRIORITY_LEAGUES.clear()
+            _FA_PRIORITY_LEAGUES[id(canonical)] = built
+        rows = built[1]
+    known = _FA_PRIORITIES.get(id(rows))
+    if known is None or known[0] is not rows:
+        known = (rows, {str(r.get("player_id")): dict(r.get("priorities") or {}) for r in rows})
+        _FA_PRIORITIES.clear()
+        _FA_PRIORITIES[id(rows)] = known
+    mine = known[1].get(str(player_id)) or {}
+    money = clamp((float(mine.get("money", 62.0)) - 62.0) / 25.0, -1.0, 1.0)
+    winning = clamp((float(mine.get("winning", 55.0)) - 55.0) / 25.0, -1.0, 1.0)
+    return 1.0 - TILT_CONTEXT * money, TILT_WINNING * winning
+
+
 def free_agency_offer_context_score(
     canonical: dict[str, Any],
     save: dict[str, Any],
@@ -6103,10 +6146,11 @@ def free_agency_offer_context_score(
     from .player_friends import ensure as ensure_friends, fa_points as friend_fa_points
     ensure_friends(canonical, save)
     friends, friend_ids = friend_fa_points(save, player.get("id"), {str(row.get("id")) for row in roster})
+    scale, shift = fa_priority_tilt(canonical, player.get("id"))
     context = (
-        role_score * 0.28
+        role_score * (0.28 - shift)
         + fit_score * 0.22
-        + winning_score * 0.2
+        + winning_score * (0.2 + shift)
         + market_score * 0.12
         + security_score * 0.1
         + position_need * 0.08
@@ -6116,9 +6160,12 @@ def free_agency_offer_context_score(
         + place_points
         + friends
     )
+    if scale != 1.0:
+        context = 50.0 + (context - 50.0) * scale
     return {
         "context_score": round(clamp(context, 0.0, 100.0), 1),
         "context_raw": context,   # before the 0-100 clamp (user_offer_contexts derives other lengths from it)
+        "tilt_scale": scale,      # the priority tilt's scale, so a part swapped in later is scaled the same way
         "projected_minutes": round(projected_minutes, 1),
         "role": round(role_score, 1),
         "fit": round(fit_score, 1),
@@ -6147,7 +6194,8 @@ def refresh_friend_pull(active: dict[str, Any], save: dict[str, Any], offer: dic
     delta = points - float(context.get("friends") or 0.0)
     if abs(delta) < 0.01:
         return False
-    raw = float(context.get("context_raw", context.get("context_score") or 55.0)) + delta
+    # The friends part was scaled by the priority tilt with the rest of the context: the change is scaled the same way.
+    raw = float(context.get("context_raw", context.get("context_score") or 55.0)) + delta * float(context.get("tilt_scale") or 1.0)
     context.update(friends=points, friend_ids=friend_ids, context_raw=raw, context_score=round(clamp(raw, 0.0, 100.0), 1))
     player = player_by_id(active, offer.get("player_id")) or {}
     ask = float(offer.get("ask_millions") or offer.get("aav_millions") or 0.0)
@@ -8124,8 +8172,11 @@ def user_offer_contexts(canonical: dict[str, Any], save: dict[str, Any], player:
     part depends on the length, so it is computed once and the security part swapped)."""
     base = free_agency_offer_context_score(canonical, save, player, team, 1, "user")
     security = lambda years: clamp(34.0 + max(1, years) * 15.0, 30.0, 92.0) * 0.1
-    raw = float(base["context_raw"]) - security(1)
-    return {years: round(clamp(raw + security(years), 0.0, 100.0), 1) for years in range(1, 6)}
+    # The priority tilt scales the whole context around 50 (free_agency_offer_context_score): the swapped security
+    # part is scaled the same way, so each length scores exactly as a direct n-year call (and an AI bid) would.
+    scale = float(base.get("tilt_scale") or 1.0)
+    raw = float(base["context_raw"]) - security(1) * scale
+    return {years: round(clamp(raw + security(years) * scale, 0.0, 100.0), 1) for years in range(1, 6)}
 
 
 def user_offer_context(canonical: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team: dict[str, Any],

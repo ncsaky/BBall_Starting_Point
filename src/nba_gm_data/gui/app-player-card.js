@@ -700,7 +700,8 @@ function pc4Entry(row, coach) {
 // (the one tables and the AI use), shown only where the game has one under the same name; other categories show
 // the name alone, never an average made up for the page.
 const PC4_GROUP_RATING = { "Shooting": "shooting", "Creation & handle": "creation", "Passing": "passing", "Defense": "defense", "Rebounding": "rebounding" };
-const pc4IsClosed = name => (globalThis.state?.pc4Closed || []).includes(name);
+// app.js's `state` is a top-level const (a shared global name, not a property of globalThis); bare-vm tests lack it.
+const pc4IsClosed = name => ((typeof state !== "undefined" ? state : globalThis.state)?.pc4Closed || []).includes(name);
 function pc4GroupHead(group, ratings = {}) {
   const key = PC4_GROUP_RATING[group.name], raw = key ? Number(ratings?.[key]) : NaN;
   const value = key && Number.isFinite(raw) ? `<strong class="pc4-gv"${typeof ratingInkColor === "function" ? ` style="color:${ratingInkColor(Math.max(0, Math.min(100, raw)))}"` : ""} title="${escapeAttr(`${group.name} rating ${raw.toFixed(1)}`)}">${Math.round(raw)}</strong>` : "";
@@ -747,7 +748,7 @@ function pc4CoachLayer(profile) {
 // Offense, Defense, Physical (with the coach's usage) and Tendencies. All four are in the page and the chosen one
 // shows; the choice is remembered (state.pc4Page) across players.
 const PC4_PAGES = [["offense", "Offense"], ["defense", "Defense"], ["physical", "Physical"], ["tendencies", "Tendencies"]];
-function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page, ratings = {}) {
+function inputsProfilePage(profile, chosen = (typeof state !== "undefined" ? state : globalThis.state)?.pc4Page, ratings = {}) {
   const coach = profile.coach || {};
   const [technique, physical, tendencies] = profile.layers;
   const page = PC4_PAGES.some(([key]) => key === chosen) ? chosen : "offense";
@@ -812,7 +813,7 @@ function approvedPlayerCardBody(detail, options = {}) {
   const careerShift = careerFirst || prospectCourt ? 1 : 0;
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
-    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal || optionItem ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
+    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal || optionItem ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift + (careerFirst && globalThis.RosterFit ? 1 : 0)}</span></div></div>
     <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge"${globalThis.teamPageAttr?.(detail.team.abbrev) ?? ""} src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3>${globalThis.PlayerBanner?.headline?.(detail) || ""}<p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.playerTiesMarkup?.(detail.ties) || ""}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>` : ""}${globalThis.PlayerFriends?.headLines?.(detail) || ""}${globalThis.PlayerBanner?.injury?.(detail) || ""}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
     ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
@@ -821,6 +822,8 @@ function approvedPlayerCardBody(detail, options = {}) {
     ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
       ${globalThis.PlayerCareer.page(detail)}
     </section>
+    ${/* OFFER-PROTO-1215: what he lets our team do and what we would lose (roster-fit.js), beside his career. */ ""}
+    ${globalThis.RosterFit?.pageSection?.(detail) || ""}
     <section class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="${pageOffset + 1}" data-page-title="Hotspots" aria-label="Shooting and defense by zone" hidden>
       <section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>
     </section>` : `<section class="player-card-page player-card-page--overview" data-player-page="${pageOffset}" data-page-title="${detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}" aria-label="Season statistics, recent games, game score and contract">
@@ -917,6 +920,7 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   card._showPlayerCardPage = showPage;
   globalThis.ContractTalks?.attach?.(root);
   globalThis.OptionPage?.attach?.(root);
+  globalThis.RosterFit?.attach?.(root);
   card._playerCardPageRoot = root;
   // Round 13: the view pills, keys and captions above and below each heat map are exactly as wide as the court drawn
   // (the court keeps its shape inside a wider box), so nothing overhangs the maps.

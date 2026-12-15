@@ -1,6 +1,8 @@
 """Read-only decision support for the extension page; never changes a save."""
 from __future__ import annotations
 
+import math
+
 from copy import deepcopy
 from statistics import mean, median
 from typing import Any
@@ -10,7 +12,7 @@ from .health import (
     development_trait_focus, monthly_trait_delta, should_generate_development_event,
 )
 from .minutes_rule import FORECAST_MINUTES
-from .save import RATING_SCALE, cap_lines_for_season, display_minutes_projection, display_ratings_for_traits, player_display_attribute_summary, trait_values_by_player
+from .save import RATING_SCALE, cap_lines_for_season, contract_deal_starts, display_minutes_projection, display_ratings_for_traits, player_display_attribute_summary, trait_values_by_player
 
 
 # Every outlook the game shows (a player's page, the depth chart, the trade and free-agent lists) projects this season
@@ -203,3 +205,157 @@ def extension_analysis_payload(active: dict[str, Any], player: dict[str, Any], c
                               f"Mean of known remaining salaries, adjusted to the {start_season} cap using the game's cap growth.",
                               "Signing-date ratings and full original contract ledgers are unavailable; these comparisons use current ratings and remaining salaries."],
             "projection_note": "Seven development-model scenarios with varied minutes and development support; current role and staff held broadly stable. Range is illustrative, not a guarantee."}
+
+
+COMPARABLE_OVR_WINDOW = 8.0     # the plot's span either side of his OVR; the closest matches (within 4) are marked
+COMPARABLE_AGE_WINDOW = 3.0
+COMPARABLE_LIMIT = 60
+COMPARABLE_PER_POINT = 4
+
+
+def comparable_contracts(active: dict[str, Any], player: dict[str, Any], current_season: str, start_season: str) -> dict[str, Any]:
+    """Read-only (OFFER-PROTO-1215): signed contracts of players like him, for the negotiation's comparables plot.
+
+    The same rules as the extension page's peers (extension_analysis_payload): his position group, current age within
+    three years, veterans at least five seasons past their draft, contracts signed within three seasons, the mean of each
+    deal's remaining salaries adjusted to the cap of the season his new deal starts. Wider in rating (8 points either
+    side, the closest 4 marked) so the plot shows how pay rises with OVR. Signed salaries only: no private demand, no
+    free agent's ask. Works for a free agent too (he has no team; his own row is never in the list)."""
+    current_year = int(str(current_season)[:4])
+    indexed = dict(active, _trait_values_by_player=trait_values_by_player(active),
+                   _players_by_id={p["id"]: p for p in active.get("players", [])})
+    contracts = {c["player_id"]: c for c in active.get("contracts", [])}
+    abbrevs = {t.get("id"): t.get("abbrev") for t in active.get("teams", [])}
+    ratings: dict[str, float] = {}
+
+    def overall(p: dict[str, Any]) -> float:
+        if p["id"] not in ratings:
+            ratings[p["id"]] = player_display_attribute_summary(indexed, p["id"])["overall"]
+        return ratings[p["id"]]
+
+    def age(p: dict[str, Any]) -> float:
+        return float(p.get("display_age", p.get("age")) or 27)
+
+    group = position_group(player.get("position", ""))
+    target_growth = cap_lines_for_season(start_season)["growth_factor"]
+    his_ovr, his_age = overall(player), age(player)
+    rows = []
+    for peer in active.get("players", []):
+        if peer["id"] == player["id"] or peer.get("_inactive_player") or not peer.get("team_id"):
+            continue
+        if position_group(peer.get("position", "")) != group or abs(age(peer) - his_age) > COMPARABLE_AGE_WINDOW:
+            continue
+        # Rookie-scale deals are left out (five seasons past the draft); a player with no draft year (undrafted, or
+        # signed from abroad) never had one, so he counts.
+        if peer.get("draft_year") and current_year - int(peer["draft_year"]) < 5:
+            continue
+        contract = contracts.get(peer["id"], {})
+        signed = str(contract.get("signed_season") or "")
+        if not signed[:4].isdigit() or not 0 <= current_year - int(signed[:4]) <= 3:
+            continue
+        # Only the newest deal's seasons: an extension signed while the old deal runs is its own contract (Adan Diggs:
+        # the old deal's last two seasons are not part of the extension's average).
+        starts = contract_deal_starts(contract)
+        first = max([current_season, *starts])
+        seasons = [s for s in contract.get("seasons", []) if str(s.get("season", "")) >= first and float(s.get("salary") or 0) > 0]
+        if not seasons:
+            continue
+        ovr = overall(peer)
+        if abs(ovr - his_ovr) > COMPARABLE_OVR_WINDOW:
+            continue
+        adjusted = mean(float(s["salary"]) / 1e6 * target_growth / cap_lines_for_season(s["season"])["growth_factor"] for s in seasons)
+        if adjusted <= 3 * target_growth:
+            continue
+        rows.append({"player_id": peer["id"], "name": peer["name"], "position": peer.get("position"), "age": round(age(peer)),
+                     "overall": round(ovr, 1), "minutes": round(display_minutes_projection(peer), 1),
+                     "team": abbrevs.get(peer.get("team_id")), "signed_season": signed, "years_left": len(seasons),
+                     "annual_salary": round(adjusted, 2), "close": abs(ovr - his_ovr) <= 4.0})
+    rows.sort(key=lambda r: (abs(r["overall"] - his_ovr), abs(r["age"] - his_age), r["name"]))
+    # Spread across the rating span (up to four deals per rating point, nearest in age first) so the plot shows how pay
+    # rises with OVR, not only a crowd at his own rating.
+    per_point: dict[int, int] = {}
+    kept = []
+    for row in sorted(rows, key=lambda r: (abs(r["age"] - his_age), abs(r["overall"] - his_ovr), r["name"])):
+        bucket = round(row["overall"] - his_ovr)
+        if per_point.get(bucket, 0) < COMPARABLE_PER_POINT:
+            per_point[bucket] = per_point.get(bucket, 0) + 1
+            kept.append(row)
+    rows = sorted(kept, key=lambda r: (abs(r["overall"] - his_ovr), abs(r["age"] - his_age), r["name"]))[:COMPARABLE_LIMIT]
+    close = [r["annual_salary"] for r in rows if r["close"]]
+    return {"position_group": group, "overall": round(his_ovr, 1), "age": round(his_age), "start_season": start_season,
+            "comparables": rows, "close_count": len(close), "close_median": round(median(close), 2) if close else None,
+            "basis": [f"{group}, age {round(his_age) - 3} to {round(his_age) + 3}, no rookie-scale deals.",
+                      "Contracts signed in the last three seasons; current OVR (signing-day ratings are not kept).",
+                      f"Each point is the mean of the newest deal's remaining salaries, adjusted to the {start_season} cap.",
+                      "Signed deals only: no player's private demand or asking price."]}
+
+
+# ---------------------------------------------------------------------------------------------------- market estimates
+# PASS 5 (user, Dec 15): a market estimate for every free agent in the market table, from real signed deals only (no
+# player's private floor, no ask). One pass indexes the league's veteran deals; each free agent then reads the deals of
+# players like him. Fewer than MARKET_MIN_DEALS close matches widens the match once (rating, any position); fewer than
+# that still says there are too few deals and gives no figure. An estimate under his minimum salary shows the minimum.
+MARKET_MIN_DEALS = 5
+MARKET_CLOSE = {"ovr": 2.5, "age": 3.0}       # same position group
+MARKET_WIDE = {"ovr": 4.0, "age": 4.0}        # any position
+
+
+def market_deal_index(active: dict[str, Any], current_season: str, start_season: str) -> list[dict[str, Any]]:
+    """Every veteran deal signed in the last three seasons (rookie-scale deals left out), each the mean of the newest
+    deal's remaining salaries adjusted to the cap of `start_season`, with the player's current OVR, age and position
+    group. Minimum deals count: they are what players like him really signed for."""
+    current_year = int(str(current_season)[:4])
+    indexed = dict(active, _trait_values_by_player=trait_values_by_player(active),
+                   _players_by_id={p["id"]: p for p in active.get("players", [])})
+    contracts = {c["player_id"]: c for c in active.get("contracts", [])}
+    target_growth = cap_lines_for_season(start_season)["growth_factor"]
+    rows = []
+    for peer in active.get("players", []):
+        if peer.get("_inactive_player") or not peer.get("team_id"):
+            continue
+        if peer.get("draft_year") and current_year - int(peer["draft_year"]) < 5:
+            continue
+        contract = contracts.get(peer["id"], {})
+        signed = str(contract.get("signed_season") or "")
+        if not signed[:4].isdigit() or not 0 <= current_year - int(signed[:4]) <= 3:
+            continue
+        first = max([current_season, *contract_deal_starts(contract)])
+        seasons = [s for s in contract.get("seasons", []) if str(s.get("season", "")) >= first and float(s.get("salary") or 0) > 0]
+        if not seasons:
+            continue
+        adjusted = mean(float(s["salary"]) / 1e6 * target_growth / cap_lines_for_season(s["season"])["growth_factor"] for s in seasons)
+        rows.append({"player_id": peer["id"], "group": position_group(peer.get("position", "")),
+                     "age": float(peer.get("display_age", peer.get("age")) or 27),
+                     "overall": float(player_display_attribute_summary(indexed, peer["id"])["overall"]),
+                     "signed_season": signed, "annual_salary": adjusted})
+    return rows
+
+
+def market_estimate(deals: list[dict[str, Any]], position: str, overall: float, age: float, minimum_millions: float) -> dict[str, Any]:
+    """{millions, basis, deals, low, high, words}: the median of the closest real deals for a player of this position,
+    OVR and age. basis is "close", "wider", "minimum" (the deals say less than his minimum) or "few" (too few deals:
+    no figure). low/high are the middle half of the deals used. Every figure is at least his minimum."""
+    group = position_group(position)
+    close = [d["annual_salary"] for d in deals if d["group"] == group and abs(d["overall"] - overall) <= MARKET_CLOSE["ovr"]
+             and abs(d["age"] - age) <= MARKET_CLOSE["age"]]
+    basis, used = "close", close
+    if len(close) < MARKET_MIN_DEALS:
+        wide = [d["annual_salary"] for d in deals if abs(d["overall"] - overall) <= MARKET_WIDE["ovr"] and abs(d["age"] - age) <= MARKET_WIDE["age"]]
+        basis, used = "wider", wide
+    if len(used) < MARKET_MIN_DEALS:
+        return {"millions": None, "basis": "few", "deals": len(used), "low": None, "high": None,
+                "words": f"Too few signed deals like his to estimate ({len(used)}): his minimum is ${math.ceil(float(minimum_millions or 0.0) * 10 - 1e-6) / 10:.1f}M."}
+    used = sorted(used)
+    mid = median(used)
+    low, high = used[len(used) // 4], used[(3 * len(used)) // 4 if len(used) > 3 else -1]
+    # His minimum rounded up to the tenth, as the offer slider and the free-agent table show it (a salary under the
+    # real minimum can't be paid, so it never rounds down).
+    floor = math.ceil(float(minimum_millions or 0.0) * 10 - 1e-6) / 10
+    if mid <= floor:
+        return {"millions": round(floor, 2), "basis": "minimum", "deals": len(used), "low": round(max(low, floor), 2), "high": round(max(high, floor), 2),
+                "words": f"Players like him signed for about his minimum ({len(used)} deals): ${floor:.1f}M."}
+    match = (f"{group} within {MARKET_CLOSE['ovr']:g} OVR and {MARKET_CLOSE['age']:g} years of his age" if basis == "close"
+             else f"any position within {MARKET_WIDE['ovr']:g} OVR and {MARKET_WIDE['age']:g} years (too few {group} alone)")
+    return {"millions": round(mid, 2), "basis": basis, "deals": len(used), "low": round(max(low, floor), 2), "high": round(max(high, floor), 2),
+            "words": f"Median of {len(used)} deals signed in the last three seasons by {match}, adjusted to this cap. "
+                     f"Middle half ${max(low, floor):.1f}M to ${max(high, floor):.1f}M."}

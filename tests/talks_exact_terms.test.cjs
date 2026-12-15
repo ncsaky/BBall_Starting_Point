@@ -60,10 +60,12 @@ test("the window says what his ask is on the terms being drafted, and nothing wh
 test("each side shows its exact terms: his counter with its salaries and date, your last offer and how it landed", () => {
   const {el} = mountPenda(clone(PENDA));
   const html = el.innerHTML;
-  assert.match(html, /<span class="ct-who">His counter<\/span><b class="ct-fig">\$17\.0M × 2<\/b><span class="ct-terms">Flat: \$17\.0M a season<\/span>/);
+  // OFFER-PROTO-1215 layout (o3-*). "Landed below his range" is gone with the range (no verdict on an offer); his
+  // answer is in his words and the gap.
+  assert.match(html, /<span class="o3-who">His counter<\/span><b class="o3-fig">\$17\.0M × 2<\/b><span class="o3-terms">Flat: \$17\.0M a season<\/span>/);
   assert.match(html, /Good until Jun 29/);
-  assert.match(html, /<span class="ct-who">Your last offer<\/span><b class="ct-fig">\$15\.0M × 3<\/b><span class="ct-terms">Flat: \$15\.0M a season<\/span>/);
-  assert.match(html, /Landed below his range/);
+  assert.match(html, /<span class="o3-who">Your last offer<\/span><b class="o3-fig">\$15\.0M × 3<\/b><span class="o3-terms">Flat: \$15\.0M a season<\/span>/);
+  assert.ok(!/his range|Landed/.test(html));
   assert.ok(!/undefined|NaN/.test(html));
 });
 
@@ -72,19 +74,25 @@ test("with no counter, his side is his ask with its rising salaries; the gap is 
   t.counter = null; t.moves = ["offer", "final_offer", "step_away"];
   t.lastOffer = Object.assign(clone(PENDA.lastOffer), {aav: 15.5, salaries: [15.5, 15.5, 15.5], lands: "low"});
   const {el, sb} = mountPenda(t);
-  assert.match(el.innerHTML, /<span class="ct-who">His ask<\/span><b class="ct-fig">\$15\.5M × 3<\/b><span class="ct-terms">Rising: \$15\.5M, \$16\.7M, \$18\.0M<\/span>/);
+  assert.match(el.innerHTML, /<span class="o3-who">His ask<\/span><b class="o3-fig">\$15\.5M × 3<\/b><span class="o3-terms">Rising: \$15\.5M, \$16\.7M, \$18\.0M<\/span>/);
   assert.equal(sb.ContractTalks.tableOf(t).gap, "$1.1M apart", "a flat $15.5M is not his rising $15.5M");
   assert.ok(!/>Agreed</.test(el.innerHTML));
 });
 
-test("on a flat draft the track's ask mark and range move to flat salaries", () => {
+test("on a flat draft the track's ask mark moves to the flat salary worth the same to him", () => {
   const t = clone(PENDA);
   t.counter = null;
   const {el} = mountPenda(t);   // the draft starts from the last offer: $15.0M x 3 flat
-  const ends = [...el.innerHTML.matchAll(/data-ct-end="(low|high)"[^>]*>([^<]+)</g)].map((m) => m[2]);
-  assert.deepEqual(ends, ["$15.3M", "$16.7M"], "his $14.2M-$15.5M rising range is $15.3M-$16.7M flat");
-  // Phase 2: the verdict is one word in the pinned bar (no caption beside it); the full sentence is its tooltip.
-  assert.match(el.innerHTML, /<span class="ct-land cx-verdict is-bad" data-ct-lands role="status" title="Flat: his ask is \$16\.7M a season \(\$15\.5M on a rising deal\)\."><i aria-hidden="true"><\/i><b>Below his range/);
+  // His rising $15.5M ask is a flat $16.7M: the mark sits there and its hover gives both (OFFER-PROTO-1215 restores the
+  // old layout's conversion; there is no range band or verdict word any more).
+  const tick = el.innerHTML.match(/<span class="o3-tick is-ask" style="left:([^;]+);[^"]*" title="([^"]+)"/);
+  assert.ok(tick, "his ask is on the track");
+  assert.equal(tick[2], "His ask: $15.5M rising. On your draft&#39;s terms that is $16.7M a season.");
+  const last = el.innerHTML.match(/<span class="o3-tick is-last" style="left:([^;]+);[^"]*" title="([^"]+)"/);
+  assert.equal(last[2], "Your last: $15.0M", "your own flat offer needs no conversion on a flat draft");
+  const share = (left) => Number(/\* ([\d.]+)\)/.exec(left)[1]);
+  assert.ok(share(tick[1]) > share(last[1]) + 0.02, "the ask sits clearly right of your $15.0M, at $16.7M");
+  assert.ok(!/data-ct-lands|data-ct-end/.test(el.innerHTML), "no verdict word and no range ends");
 });
 
 test("taking his counter and sending a new offer are two named moves", () => {

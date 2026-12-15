@@ -1,0 +1,140 @@
+/* fit-map.css: the Fit line in Your Team and the Fit map window (fit-map.js; PASS 5, user 2026-12-15). The four
+   category colours are the approved study's; type, buttons and panels are the game's own (tokens.css). */
+
+:root { --fx-under: #191c30; }
+
+/* ---- Your Team: the Fit line is one more ticked view (home-depth.css shows a line only while its view is ticked). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="fit"] .depth-line[data-depth-show="fit"] { display: flex; align-items: center; animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="fit"] { justify-content: center; }
+.fx-slot { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px var(--gm-space-2); min-width: 0; min-height: 22px; }
+.depth-starter-tile .fx-slot { justify-content: center; }
+.fx-wait { color: var(--gm-ink-3); letter-spacing: 2px; }
+.fx-none { color: var(--gm-ink-3); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+.fx-ico { display: block; flex: none; }
+
+/* A player's own icons, as one button: pick him. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-pick { display: inline-flex !important; align-items: center; gap: 2px; height: 22px !important; padding: 0 6px !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-pick:hover { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-pick:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-pick.is-self { padding: 0 10px !important; background: var(--gm-pick) !important; border-color: #fff !important; color: #fff !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
+.fx-dot { display: inline-flex; color: var(--fx); font-style: normal; }
+.fx-pick .fx-none { padding: 0 2px; }
+
+/* Icons between the picked player and a teammate: each its own small button, ringed in its colour. */
+.fx-marks { display: inline-flex; gap: 4px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-mark,
+button.fx-mark { display: inline-flex !important; align-items: center; justify-content: center; width: 24px; height: 24px !important; padding: 0 !important; border: 1.5px solid var(--fx) !important; border-radius: 50% !important; background: color-mix(in srgb, var(--fx) 14%, #161a2c) !important; color: var(--fx) !important; cursor: help; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-mark:hover,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button.fx-mark[aria-expanded="true"] { background: color-mix(in srgb, var(--fx) 30%, #161a2c) !important; }
+button.fx-mark:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+
+/* Under a teammate of the picked player: rotation control, played games, friendship. An ordinary pair's control
+   waits out of sight until the row is pointed at; on a touch screen it is simply there. */
+.fx-extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px var(--gm-space-2); min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .fx-extra.is-quiet { opacity: 0; pointer-events: none; transition: opacity var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth :is(.depth-row, .depth-starter-tile):is(:hover, :focus-within) .fx-extra.is-quiet { opacity: 1; pointer-events: auto; }
+@media (hover: none) { html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .fx-extra.is-quiet { opacity: 1; pointer-events: auto; } }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-fit] :is(.depth-row, .depth-starter-tile):not(.is-fit-self):not(:has(.fx-marks)) .depth-line[data-depth-show="fit"] { opacity: .75; }
+
+/* The bar under the heading while Fit is ticked: the colour key, the picked player, Clear, the Fit map. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .fx-bar { gap: var(--gm-space-4); }
+.fx-key { display: inline-flex; flex: none; align-items: center; gap: var(--gm-space-3); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+.fx-key > span { display: inline-flex; align-items: center; gap: 4px; color: var(--fx); }
+.fx-bar-who { display: flex; align-items: baseline; gap: var(--gm-space-2); flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.fx-bar-who small { overflow: hidden; text-overflow: ellipsis; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .fx-bar .fx-open { flex: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .fx-bar .fx-open:disabled { opacity: .5; cursor: default; }
+@media (max-width: 1100px) { .fx-key > span { font-size: 0; gap: 0; } }
+
+/* The tip: one box for every icon (hover, focus, tap). */
+.fx-tip { position: fixed; z-index: 3000; padding: var(--gm-space-2) var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-tile); background: rgba(14, 18, 32, .97); box-shadow: 0 8px 28px rgba(0, 0, 0, .45); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.35 var(--gm-font); pointer-events: none; }
+.fx-tip[hidden] { display: none; }
+.fx-tip b { display: block; margin-bottom: 3px; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+.fx-tip p { margin: 0 0 4px; }
+.fx-tip small { display: block; margin-top: 4px; color: var(--gm-ink-3); font-size: var(--gm-size-small); line-height: 1.3; }
+
+/* ---- The Fit map window. */
+#modalRoot .modal-shell.modal-fit-map { width: min(1140px, 95vw); height: min(780px, 94vh); }
+#modalRoot .modal-fit-map .modal-body { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+.fx-map { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; color: var(--gm-ink); font-family: var(--gm-font); }
+.fx-viewbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-3); flex-wrap: wrap; padding-bottom: var(--gm-space-2); }
+/* Overall / Offense / Defense: the game's own small toggles (as Your Team's view buttons), side by side. */
+.fx-sides { display: inline-flex; gap: var(--gm-space-1); }
+#modalRoot .fx-sides button { height: 24px; padding: 0 12px; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+#modalRoot .fx-sides button.is-on { font-weight: var(--gm-weight-bold); }
+.fx-map .fx-key { gap: var(--gm-space-4); font-size: var(--gm-size-row); }
+.fx-map .fx-key > span { transition: opacity var(--gm-motion-quick); }
+.fx-map[data-side="off"] .fx-key > span:is(:nth-child(2), :nth-child(3)), .fx-map[data-side="def"] .fx-key > span:is(:nth-child(1), :nth-child(4)) { opacity: .32; }
+.fx-main { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(250px, 1fr); flex: 1 1 auto; min-height: 0; border-block: 1px solid var(--gm-line); }
+.fx-sky { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: radial-gradient(ellipse, rgba(35, 40, 65, .47), rgba(24, 27, 46, .4)); }
+.fx-sky.is-waiting { opacity: .55; }
+.fx-sky svg { display: block; width: 100%; height: 100%; max-height: clamp(300px, 56vh, 520px); overflow: visible; }
+.fx-wire, .fx-node { cursor: pointer; outline: none; transition: opacity var(--gm-motion-quick); }
+.fx-wire path { fill: none; stroke-linecap: round; }
+.fx-wire.is-quiet { opacity: .095; }
+.fx-wire.is-faint { opacity: .22; }
+.fx-wire:not(.is-faint):not(.is-quiet) { opacity: .97; }
+.fx-wire:hover, .fx-wire:focus-visible { opacity: 1; }
+.fx-badge { fill: #1a1e33; }
+.fx-wire:focus-visible .fx-badge, .fx-wire.is-lit .fx-badge { stroke: #fff; stroke-width: 2; }
+.fx-node .fx-face { fill: #323953; stroke: #777f9c; stroke-width: 1.2; }
+.fx-node.is-picked .fx-face { fill: #354b71; }
+.fx-node.is-picked .fx-ring { stroke: #b4dbff; stroke-width: 2.6; }
+.fx-node .fx-ring { fill: none; stroke: transparent; stroke-width: 2; }
+.fx-node:hover .fx-ring, .fx-node:focus-visible .fx-ring, .fx-node.is-bright .fx-ring { stroke: #d4e4ff; }
+.fx-node text { text-anchor: middle; user-select: none; }
+.fx-node .fx-surname { fill: #fff; font-size: 17px; font-weight: var(--gm-weight-semibold); paint-order: stroke; stroke: #191d31; stroke-width: 4px; }
+.fx-node .fx-pos { fill: #aeb6d0; font-size: 13px; }
+.fx-node .fx-initial { fill: #fff; font-size: 17px; font-weight: var(--gm-weight-semibold); }
+.fx-node.is-low { opacity: .5; }
+.fx-insight { min-width: 0; padding: var(--gm-space-4) 0 var(--gm-space-3) var(--gm-space-5); overflow: auto; scrollbar-width: thin; }
+.fx-insight h3 { margin: 4px 0 10px; font: var(--gm-weight-bold) var(--gm-size-section)/1.25 var(--gm-font); }
+.fx-insight p { margin: 4px 0 10px; color: var(--gm-ink-2); font-size: var(--gm-size-row); line-height: 1.45; }
+.fx-insight .fx-item { margin-top: var(--gm-space-3); }
+.fx-insight .fx-item b { display: flex; align-items: center; gap: var(--gm-space-2); font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); }
+.fx-insight .fx-item p { margin: 4px 0 0; }
+.fx-insight .fx-sub, .fx-insight .fx-why, .fx-insight .fx-quiet { color: var(--gm-ink-3); font-size: var(--gm-size-small); }
+.fx-insight .fx-why { margin-top: var(--gm-space-3); }
+.fx-caps { color: var(--gm-ink-3); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; text-transform: uppercase; }
+.fx-roles { margin: 6px 0 var(--gm-space-3); padding-left: 16px; color: var(--gm-ink); font-size: var(--gm-size-row); line-height: 1.45; }
+.fx-hint { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-3); min-height: 32px; color: var(--gm-ink-3); font-size: var(--gm-size-small); }
+#modalRoot .fx-hint button, #modalRoot .fx-tools button { height: 24px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+#modalRoot .fx-hint button:hover:not(:disabled), #modalRoot .fx-tools button:hover:not(:disabled) { background: var(--gm-glass-button); }
+#modalRoot .fx-hint button:disabled, #modalRoot .fx-tools button:disabled { opacity: .45; cursor: default; }
+.fx-bench-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-3); flex-wrap: wrap; font-size: var(--gm-size-row); color: var(--gm-ink-2); }
+.fx-bench-tools label { display: inline-flex; align-items: center; gap: var(--gm-space-2); }
+#modalRoot .fx-out { height: 26px; padding: 0 var(--gm-space-2); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-tile); background: #1c2236; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+.fx-tools { display: inline-flex; gap: var(--gm-space-2); }
+.fx-bench { display: flex; gap: var(--gm-space-2); overflow-x: auto; padding: var(--gm-space-2) 0 2px; scrollbar-width: thin; }
+#modalRoot button.fx-in { display: inline-flex; flex: none; align-items: flex-end; gap: var(--gm-space-2); height: 40px; padding: 0 var(--gm-space-3) 0 0; border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); cursor: pointer; overflow: hidden; }
+#modalRoot button.fx-in > span { align-self: center; }
+#modalRoot button.fx-in:hover { background: var(--gm-glass-button); border-color: var(--gm-line-strong); }
+#modalRoot button.fx-in:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+#modalRoot .fx-in .fx-bench-face { width: 38px; height: 38px; flex: none; }
+#modalRoot .fx-in .fx-bench-face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.fx-note { margin: 4px 0 0; color: var(--gm-ink-3); font-size: var(--gm-size-small); }
+@media (max-height: 760px) { .fx-sky svg { max-height: 46vh; } .fx-insight { padding-top: var(--gm-space-2); } }
+@media (max-width: 860px) { .fx-main { grid-template-columns: 1fr; } .fx-insight { padding: var(--gm-space-2) 0; } }
+@media (prefers-reduced-motion: reduce) { .fx-wire, .fx-node { transition: none; } }
+
+/* ---- An icon anywhere (Your Team, a card, free agency, the Trade Room). The Trade Room paints every button light and
+   the clear glass every button white (trade-workspace.css, glass-clear.css): one rule that outranks both, wherever. */
+html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-mark { min-height: 0 !important; width: 24px !important; height: 24px !important; padding: 0 !important; border: 1.5px solid var(--fx) !important; border-radius: 50% !important; background: color-mix(in srgb, var(--fx) 14%, #161a2c) !important; color: var(--fx) !important; backdrop-filter: none !important; }
+html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-mark:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--fx) 30%, #161a2c) !important; }
+
+/* ---- A move: free agency and the Trade Room (pair-fit.css draws their lists as a grid). */
+.tr-fit .fx-move { margin-top: var(--gm-space-3); }
+.fx-move ul.fx-move-list { display: flex; }
+.fx-move { display: flex; flex-direction: column; gap: var(--gm-space-2); min-width: 0; }
+.fx-move-head { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); text-transform: uppercase; letter-spacing: .04em; }
+.fx-move-player { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fx-move-player > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+.fx-move-role { color: var(--gm-ink-2); font-size: var(--gm-size-small); line-height: 1.3; }
+.fx-move-list { display: flex; flex-wrap: wrap; gap: 4px var(--gm-space-3); margin: 2px 0 0; padding: 0; list-style: none; }
+.fx-move-list li { display: inline-flex; align-items: center; gap: 4px; }
+.fx-move-mate { font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; color: var(--gm-ink); }
+.fx-move .fx-quiet { margin: 0; color: var(--gm-ink-3); font-size: var(--gm-size-small); }
+
+/* PASS 5 (Codex's input audit): a preview's changes against your five, set apart from the five's own notes. */
+.fx-change { margin: 0 0 10px; padding: 0 0 8px; border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+.fx-change .fx-caps { margin-bottom: 4px; }

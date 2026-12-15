@@ -794,7 +794,7 @@
     // scrolled, clicked or tabbed into until it is closed; clicking outside it closes it. Cards that are part of a page,
     // a player's page included, are not pop-ups. The tutorial points at windows itself and gets no backdrop.
     const popupScrim = pagesMode ? document.createElement("div") : null;
-    const popupIds = () => !popupScrim || globalThis.state?.tutorial ? [] : [...nodes.keys()].filter(id =>
+    const popupIds = () => !popupScrim || (typeof state !== "undefined" ? state : globalThis.state)?.tutorial ? [] : [...nodes.keys()].filter(id =>
       !pages?.owns(id) && !isPlayerPage(id) && !nodes.get(id).required && layout[id]?.visible && frames.get(id)?.hidden === false);
     const syncPopup = () => {
       if (!popupScrim) return;

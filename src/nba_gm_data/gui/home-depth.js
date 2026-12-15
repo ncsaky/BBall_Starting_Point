@@ -17,14 +17,14 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["fit", "Fit"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
   // Another team's page (team-page.js) draws the same chart for a team that is not yours: read-only, with its own rows,
   // morale, and none of your roster moves, minutes rule or payroll.
   let foreign = null;   // {rows, morale}
-  const offered = () => VIEWS.filter(([id]) => id !== "moves" || (!foreign && movesOpen()));
+  const offered = () => VIEWS.filter(([id]) => (id !== "moves" || (!foreign && movesOpen())) && (id !== "fit" || (!foreign && Boolean(globalThis.FitMap))));
   // Who to keep (UI notes Dec 11: the Who-to-keep page is gone; its decisions are made here, in the Roster moves line):
   // keep or decline a team option, send a qualifying offer (two-way or standard) or not, re-sign or renounce your own
   // free agents. The items are the game's offseason checklist (June) and Set The Roster (preseason).
@@ -935,6 +935,7 @@
     return (noMinutes ? "" : line("minutes", "Minutes", minutesLine(row, editable)))
       + line("ratings", "Ratings", ratingsLine(row))
       + line("roles", "Roles", rolesLine(row))
+      + (foreign || !globalThis.FitMap ? "" : line("fit", "Fit", `<span class="fx-slot" data-fx-slot="${escapeAttr(row.id)}">${fitLineHtml(row.id)}</span>`))
       + line("contracts", "Contract", contractLine(row, seasons))
       + line("stats", "Stats", statsLine(row))
       + line("morale", "Morale", moraleLine(row))
@@ -970,43 +971,54 @@
     return `<span class="depth-line depth-injury depth-away is-${away.kind}" data-depth-label="${AWAY_LABEL[away.kind]}" style="color:${AWAY_INK[away.kind]} !important" title="${escapeAttr(away.title)}">${esc(away.line)}</span>`;
   }
 
-  // FIT (user, 2026-12-13): pick a player with his Fit button and every teammate shows how they fit with him: reason chips,
-  // what happened in played games, and Auto / Together / Stagger for the coach's rotation. The pieces live in pair-fit.js;
-  // state.pairFit holds {id, name, data, save, date}. Other teams' charts have no Fit buttons.
-  const fitOn = () => !foreign && globalThis.PairFit && state.pairFit && state.pairFit.save === state.currentSave ? state.pairFit : null;
+  // FIT (user, 2026-12-13; PASS 5, 2026-12-15): Fit is one of the chart's checkboxes. Ticked, each player gets a Fit
+  // line: his links with teammates as the four-colour icons (fit-map.js, from the game's own rules for the five as
+  // shown). Tapping a player's icons picks him: each teammate then shows the icons between the two (detail on hover,
+  // focus or tap), what happened in played games, and Auto / Together / Stagger for the coach's rotation (pair-fit.js).
+  // The bar holds the colour key, the picked player's role (a scouting read) and the Fit map (the constellation).
+  // state.fitRead holds the read for the chart as shown {key, data, save}; state.pairFit the pick {id, name, data,
+  // save, date}. Other teams' charts have no Fit line.
+  const fitView = () => !foreign && Boolean(globalThis.FitMap) && current().includes("fit");
+  const fitOn = () => fitView() && globalThis.PairFit && state.pairFit && state.pairFit.save === state.currentSave ? state.pairFit : null;
+  const fitRead = () => !foreign && state.fitRead && state.fitRead.save === state.currentSave ? state.fitRead.data : null;
   const fitEditable = () => Boolean(fitOn()?.data?.editable) && !state.simulationRunning;
-  function fitButton(row) {
-    if (foreign || !globalThis.PairFit || !row.id) return "";
-    const on = String(fitOn()?.id) === String(row.id);
-    const who = row.name || "this player";
-    const title = state.simulationRunning ? "Wait for the simulation to finish" : on ? `Stop showing fit with ${who}` : `Show how teammates fit with ${who}`;
-    return `<button type="button" class="pf-toggle" data-pf-select="${escapeAttr(row.id)}" data-pf-name="${escapeAttr(who)}" aria-pressed="${on}" aria-label="${escapeAttr(`Fit with ${who}`)}" title="${escapeAttr(title)}"${state.simulationRunning ? " disabled" : ""}>Fit</button>`;
-  }
-  function fitSlotHtml(id) {
+  // Under a picked player's teammate: the played-games line, the friend heart and the rotation control. An ordinary
+  // pair (Auto, no friend) keeps the control out of sight until the row is pointed at (pair-fit.css).
+  function fitExtras(id) {
     const fit = fitOn(), mate = fit?.data?.teammates?.find((m) => String(m.player_id) === String(id));
-    return mate && String(fit.id) !== String(id) ? globalThis.PairFit.lineMarkup(mate, fit.id, fitEditable()) : "";
+    if (!mate || String(fit.id) === String(id)) return "";
+    const quiet = !(mate.friend || (mate.mode && mate.mode !== "auto"));
+    const P = globalThis.PairFit;
+    return `<span class="fx-extra${quiet ? " is-quiet" : ""}">${P.modeControl(mate, fit.id, fitEditable(), quiet ? [P.observedText(mate.observed), P.observedTitle(mate.observed)].filter(Boolean).join(". ") : "")}${quiet ? "" : P.observedLine(mate.observed)}${P.friendMark(mate.friend)}${P.holdNote(mate)}</span>`;
   }
-  const fitSlot = (row) => foreign || !globalThis.PairFit || !row.id ? "" : `<span class="pf-slot" data-pf-slot="${escapeAttr(row.id)}">${fitSlotHtml(row.id)}</span>`;
+  function fitLineHtml(id) {
+    if (!fitView()) return "";
+    return globalThis.FitMap.slot(fitRead(), id, fitOn()?.id) + fitExtras(id);
+  }
   const fitClass = (row) => String(fitOn()?.id) === String(row.id) ? " is-fit-self" : "";
-  const fitBar = () => globalThis.PairFit && !foreign ? `<div class="pf-bar" data-pf-bar${fitOn() ? "" : " hidden"}>${fitOn() ? globalThis.PairFit.barMarkup(fitOn().name, !fitOn().data) : ""}</div>` : "";
+  function fitBarHtml() {
+    const fit = fitOn(), roles = fit ? globalThis.FitMap.roleText(fitRead(), fit.id) : "";
+    return `${globalThis.FitMap.key()}${fit ? `<span class="fx-bar-who"><b>${esc(fit.name)}</b>${roles ? `<small title="A scouting read of his ratings and habits">${esc(roles)}</small>` : ""}</span><button type="button" class="pf-clear" data-pf-clear>Clear</button>` : `<span class="fx-bar-who"><small>Tap a player's icons to see who he connects with.</small></span>`}<button type="button" class="depth-ahead-open fx-open" data-fx-open${fitRead() ? "" : " disabled"} title="All of this five's links at once, with bench previews">Fit map<i aria-hidden="true">↗</i></button>`;
+  }
+  const fitBar = () => globalThis.FitMap && !foreign ? `<div class="pf-bar fx-bar" data-pf-bar${fitView() ? "" : " hidden"}>${fitView() ? fitBarHtml() : ""}</div>` : "";
   // Update the chart in place (no redraw, so sliders and scroll stay put).
   function paintFit() {
     const panel = document.querySelector(".season-depth-panel .depth");
     if (!panel) return;
-    const fit = fitOn(), focus = document.activeElement?.closest?.("[data-pf-mode]");
-    const keep = focus ? [focus.dataset.pfOwner, focus.dataset.pfPartner, focus.dataset.pfMode] : null;
+    const fit = fitOn(), focus = document.activeElement?.closest?.("[data-pf-mode], [data-fx-pick]");
+    const keep = focus?.dataset.pfMode ? `[data-pf-owner="${CSS.escape(focus.dataset.pfOwner)}"][data-pf-partner="${CSS.escape(focus.dataset.pfPartner)}"][data-pf-mode="${focus.dataset.pfMode}"]`
+      : focus?.dataset.fxPick ? `[data-fx-pick="${CSS.escape(focus.dataset.fxPick)}"]` : "";
     panel.toggleAttribute("data-fit", Boolean(fit));
     const bar = panel.querySelector("[data-pf-bar]");
-    if (bar) { bar.hidden = !fit; bar.innerHTML = fit ? globalThis.PairFit.barMarkup(fit.name, !fit.data) : ""; }
+    if (bar) { bar.hidden = !fitView(); bar.innerHTML = fitView() ? fitBarHtml() : ""; }
     panel.querySelectorAll("[data-depth-id]").forEach((node) => {
-      const id = node.dataset.depthId, self = Boolean(fit) && String(fit.id) === id;
-      node.classList.toggle("is-fit-self", self);
-      const button = node.querySelector("[data-pf-select]");
-      if (button) { button.setAttribute("aria-pressed", String(self)); button.disabled = Boolean(state.simulationRunning); }
-      const slot = node.querySelector("[data-pf-slot]");
-      if (slot) slot.innerHTML = fitSlotHtml(id);
+      const id = node.dataset.depthId;
+      node.classList.toggle("is-fit-self", Boolean(fit) && String(fit.id) === id);
+      const slot = node.querySelector("[data-fx-slot]");
+      if (slot) slot.innerHTML = fitLineHtml(id);
     });
-    if (keep) panel.querySelector(`[data-pf-owner="${CSS.escape(keep[0])}"][data-pf-partner="${CSS.escape(keep[1])}"][data-pf-mode="${keep[2]}"]`)?.focus({preventScroll: true});
+    globalThis.FitMap?.hideTip();
+    if (keep) panel.querySelector(keep)?.focus({preventScroll: true});
   }
   function clearFit() {
     if (!state.pairFit) return;
@@ -1029,9 +1041,55 @@
   function selectFit(id, who) {
     if (foreign || state.simulationRunning) return;
     if (String(fitOn()?.id) === String(id)) { clearFit(); return; }
+    if (!current().includes("fit")) choose("fit");
     state.pairFit = {id, name: who, data: null, save: state.currentSave, date: today()};
     paintFit();
     loadFit(id);
+  }
+
+  // The chart as shown: its five (in slot order), everyone else who can play on it (on Next game and on a plan, not
+  // those who miss it), and each one's minutes from his slider. A changed slider is read too, before it is set.
+  function chartShown(panel) {
+    const ids = [], minutes = {};
+    const five = [...panel.querySelectorAll(".depth .depth-starters [data-depth-id]")].map((node) => node.dataset.depthId);
+    panel.querySelectorAll(".depth .depth-starters [data-depth-id], .depth .depth-groups > .depth-group:not(.depth-missing):not(.depth-two):not(.depth-decisions) [data-depth-id]").forEach((node) => {
+      const id = node.dataset.depthId;
+      if (ids.includes(id)) return;
+      const input = node.querySelector("input[type=range]");
+      if (!input && !five.includes(id)) return;   // two-way players and decision rows have no minutes here
+      ids.push(id);
+      minutes[id] = input ? Number(input.value) || 0 : 0;
+    });
+    return {five, ids, minutes};
+  }
+  let fitTimer = 0;
+  function fitSoon() { clearTimeout(fitTimer); fitTimer = setTimeout(loadFitRead, 400); }
+  async function loadFitRead() {
+    if (!fitView() || state.simulationRunning || typeof document === "undefined") return;
+    const panel = document.querySelector(".season-depth-panel");
+    if (!panel) return;
+    const shown = chartShown(panel);
+    if (shown.five.length !== 5) return;
+    const key = JSON.stringify([state.currentSave, today(), shown]);
+    if (state.fitRead?.key === key) { paintFit(); return; }
+    const save = state.currentSave;
+    state.fitRead = {key, data: state.fitRead?.save === save ? state.fitRead.data : null, save, shown};
+    paintFit();
+    try {
+      const data = await globalThis.FitMap.load(shown);
+      if (data && state.fitRead?.key === key) { state.fitRead.data = data; paintFit(); }
+    } catch (error) {
+      if (state.fitRead?.key === key) state.fitRead.key = "";
+      showToast(error.message || "Could not read how this five fits.", true);
+    }
+  }
+  function openFitMap() {
+    const read = fitRead(), shown = state.fitRead?.shown;
+    if (!read || !shown) return;
+    const rows = Object.fromEntries(rosterNow().map((row) => [String(row.id), row]));
+    globalThis.FitMap.open({read, rows, five: shown.five, ids: shown.ids, flyFrom: ".fx-open",
+      fetch: (five) => globalThis.FitMap.load({five, ids: shown.ids, minutes: shown.minutes, base: shown.five})});
+    if (typeof standingsFlight === "function") standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, ".fx-open");
   }
   async function setPair(owner, partner, mode) {
     const fit = fitOn();
@@ -1066,12 +1124,12 @@
     return `<li class="depth-starter-tile${fitClass(row)}" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
       <span class="depth-slot">${SLOTS[index] || esc(row.position)}${standIn(row) || (facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : "")}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
-      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}${fitButton(row)}${fitSlot(row)}</li>`;
+      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
   }
   // A bench row: face, name and "SF · 27 · 6'8"" at the left, the view's line at the right, both centred on the row.
   // With two or more boxes ticked every box is a labelled row under the name, Ratings included.
   const benchRow = (row, seasons, editable) => `<li class="depth-row${fitClass(row)}" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
-      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span>${fitButton(row)}${injuryLine(row)}${fitSlot(row)}</li>`;
+      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
 
   // The two-way players are rows like the bench's (user, 2026-12-08), in a closed drop-down under the bench (user,
   // 2026-12-09): face, name, his overall in the
@@ -1352,6 +1410,7 @@
     if (adding && view === "outlook") fillOutlook();
     if (adding && view === "injury") fillInjuryRisk();
     if (adding && view === "moves") loadRoom();
+    if (view === "fit") { if (adding) setTimeout(loadFitRead, 0); else clearFit(); paintFit(); }
     const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
       const panel = chart.parentElement;
       const before = places(panel);
@@ -1800,8 +1859,9 @@
   if (typeof document !== "undefined") {
     document.addEventListener("scroll", () => { if (exchange) endExchange(true); }, true);
     document.addEventListener("click", (event) => {
-      const pick = event.target.closest?.("[data-pf-select]");
-      if (pick) { selectFit(pick.dataset.pfSelect, pick.dataset.pfName); return; }
+      const pick = event.target.closest?.("[data-fx-pick]");
+      if (pick) { selectFit(pick.dataset.fxPick, fitRead()?.players?.[pick.dataset.fxPick]?.name || ""); return; }
+      if (event.target.closest?.("[data-fx-open]")) { openFitMap(); return; }
       if (event.target.closest?.("[data-pf-clear]")) { clearFit(); return; }
       const modeButton = event.target.closest?.("[data-pf-mode]");
       if (modeButton) { setPair(modeButton.dataset.pfOwner, modeButton.dataset.pfPartner, modeButton.dataset.pfMode); return; }
@@ -1871,6 +1931,7 @@
     // The rule's checkbox and slider; the slider asks once it is let go.
     document.addEventListener("input", (event) => { if (event.target.matches?.("[data-share-player]")) shareInput(event.target); });
     document.addEventListener("change", (event) => {
+      if (event.target.matches?.(".season-depth-panel input[type=range]") && fitView()) fitSoon();
       if (event.target.matches?.("[data-share-player]")) { shareInput(event.target); syncPending(); return; }
       if (event.target.matches?.("[data-depth-plan-pick]")) { pickPlan(event.target.value); return; }
       if (event.target.matches?.("[data-depth-rule-on]")) switchRule(event.target.checked);
@@ -1982,6 +2043,7 @@
 
   // The roster-move buttons, wired after every draw of the chart.
   function wire(root = document) {
+    if (fitView() && typeof setTimeout === "function") setTimeout(loadFitRead, 0);
     const panel = root.querySelector?.(".season-depth-panel");
     if (!panel || typeof wireCutdownControls !== "function") return;
     wireCutdownControls(panel, (focus, slide) => {

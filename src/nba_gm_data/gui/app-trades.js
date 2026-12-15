@@ -2016,18 +2016,22 @@ async function loadTradeFit(force = false) {
   const {request, fit: known} = tradeFitCurrent();
   if (!request.without.length && !request.adding.length) return;
   if (known && !force && known.status !== "error") return;
-  const fit = {key: tradeFitKey(request), status: "loading", data: null};
+  // OFFER-PROTO-1215: a deal asked about before (an undo, a player put back) answers at once from what is known.
+  const ready = globalThis.RosterFit?.cached(request);
+  const fit = {key: tradeFitKey(request), status: ready ? "ready" : "loading", data: ready || null};
   state.tradeFit = fit;
   tradeFitRefresh();
+  if (ready) return;
   const save = state.currentSave;
   try {
-    const data = await PairFit.moveFit(request);
+    const data = await globalThis.RosterFit.load(request);
     if (data === null) { if (state.tradeFit === fit) state.tradeFit = null; return; }
     fit.data = data;
     fit.status = "ready";
   } catch (error) {
     fit.status = "error";
   }
+  // An answer that comes back after the deal changed is kept for later but not shown.
   if (state.tradeFit === fit && save === state.currentSave) tradeFitRefresh();
 }
 
@@ -2045,11 +2049,13 @@ async function loadCounterFit() {
   if (!request || (!request.without.length && !request.adding.length)) return;
   const key = tradeFitKey(request);
   if (state.tradeCounterFit?.key === key && state.tradeCounterFit.status !== "error") return;
-  const fit = {key, status: "loading", data: null};
+  const ready = globalThis.RosterFit?.cached(request);
+  const fit = {key, status: ready ? "ready" : "loading", data: ready || null};
   state.tradeCounterFit = fit;
+  if (ready) { tradeFitRefresh(); return; }
   const save = state.currentSave;
   try {
-    const data = await PairFit.moveFit(request);
+    const data = await globalThis.RosterFit.load(request);
     if (data === null) { if (state.tradeCounterFit === fit) state.tradeCounterFit = null; return; }
     fit.data = data;
     fit.status = "ready";
@@ -2059,82 +2065,57 @@ async function loadCounterFit() {
   if (state.tradeCounterFit === fit && save === state.currentSave) tradeFitRefresh();
 }
 
-// Pluses, clashes and trade-offs in a read: a joining player's pluses are pluses; a leaving player's pluses are lost.
-function tradeFitCounts(data) {
-  const count = {plus: 0, minus: 0, mixed: 0};
-  const add = (list, flip) => { for (const mate of list || []) for (const reason of [...(mate.offense || []), ...(mate.defense || [])]) {
-    const tone = reason.tone === "plus" ? (flip ? "minus" : "plus") : reason.tone === "minus" ? (flip ? "plus" : "minus") : "mixed";
-    count[tone] += 1;
-  } };
-  for (const player of data?.incoming || []) add(player.teammates, false);
-  for (const player of data?.leaving || []) add(player.teammates, true);
-  return count;
-}
+// OFFER-PROTO-1215: the deal's one line beside its answer is its biggest change for a teammate who stays (no tally of
+// pluses and clashes: a count said nothing about which mattered). Nothing changes, nothing is shown.
 function tradeFitHintHtml() {
   const {fit} = tradeFitCurrent();
   if (!fit || fit.status !== "ready") return "";
-  const {plus, minus, mixed} = tradeFitCounts(fit.data);
-  const parts = [];
-  if (plus) parts.push(`${plus} ${plus === 1 ? "plus" : "pluses"}`);
-  if (minus) parts.push(`${minus} ${minus === 1 ? "clash" : "clashes"}`);
-  if (mixed) parts.push(`${mixed} ${mixed === 1 ? "trade-off" : "trade-offs"}`);
-  if (!parts.length) return "";
-  return `<button type="button" class="tr-fit-link" data-trade-fit-open title="How the players joining and leaving fit with your team">Fit: ${parts.join(", ")} <i aria-hidden="true">›</i></button>`;
+  const line = globalThis.RosterFit?.headline(fit.data);
+  if (!line) return "";
+  return `<button type="button" class="tr-fit-link" data-trade-fit-open title="What the deal changes for the players who stay"><span class="rf-hint is-${escapeAttr(line.tone)}"><span class="rf-mark" aria-hidden="true"></span><span>${escapeHtml(line.text)}</span></span> <i aria-hidden="true">›</i></button>`;
 }
 
-function tradeFitPlayerBlock(player, verb) {
-  const mates = (player.teammates || []).filter(mate => (mate.offense || []).length || (mate.defense || []).length);
-  const rows = mates.map(mate => `<li><span class="tr-fit-mate">${escapeHtml(mate.name)}</span>${PairFit.mateLine(mate)}</li>`).join("");
-  return `<div class="tr-fit-player"><p class="tr-fit-who"><b>${escapeHtml(player.name)}</b> ${verb}</p>${rows ? `<ul>${rows}</ul>` : `<p class="tr-fit-quiet">Nothing stands out.</p>`}</div>`;
-}
+// "What it does" › The team: what changes for each player who stays, once per name, the clear changes first; what a
+// backup still covers is one quiet line.
 function tradeFitSectionHtml() {
   const {request, fit} = tradeFitCurrent();
   if (!request.without.length && !request.adding.length) return "";
   if (!fit || fit.status === "loading") return `<section class="tr-fit"><h4>Fit with your team</h4><p class="tr-effect-wait" role="status">Working out the fit…</p></section>`;
   if (fit.status === "error") return `<section class="tr-fit"><h4>Fit with your team</h4><p class="tr-effect-wait">The fit could not be worked out. <button type="button" class="tr-text-button" data-trade-fit-retry>Try again</button></p></section>`;
-  const joining = fit.data?.incoming || [], leaving = fit.data?.leaving || [];
-  const column = (title, list, verb) => list.length ? `<div class="tr-fit-col"><h5>${title}</h5>${list.map(player => tradeFitPlayerBlock(player, verb)).join("")}</div>` : "";
-  return `<section class="tr-fit" aria-label="Fit with your team"><h4>Fit with your team</h4><div class="tr-fit-cols">${column("Joining", joining, "joins")}${column("What leaves", leaving, "leaves")}</div></section>`;
+  const {rows} = globalThis.RosterFit.changeRows(fit.data, {limit: 5});
+  return `<section class="tr-fit" aria-label="Fit with your team"><h4>Fit with your team</h4>${rows.length ? globalThis.RosterFit.list(rows) : `<p class="tr-fit-quiet">Nothing the game counts changes for the players who stay.</p>`}${tradeFitMapHtml(request)}</section>`;
 }
 
-// What the counter changes in the fit versus your own offer: a few short lines at most.
-function tradeFitSignatures(data) {
-  const out = new Map();
-  const add = (kind, players) => { for (const player of players || []) for (const mate of player.teammates || []) for (const side of ["offense", "defense"]) for (const reason of mate[side] || [])
-    out.set([kind, player.player_id, mate.player_id, side, reason.key].join("|"), {kind, playerId: player.player_id, player: player.name, mate: mate.name, text: reason.text}); };
-  add("in", data?.incoming); add("out", data?.leaving);
-  return out;
+// PASS 5: the incoming players on the roster after the deal, in Your Team's Fit read (fit-map.js): each one's role and
+// the icons with named teammates, read in the five they would most likely share. The outgoing players are gone from it
+// and the newcomers get no minutes of their own.
+function tradeFitMapHtml(request) {
+  if (!globalThis.FitMap || !request.adding.length) return "";
+  const key = tradeFitKey(request), map = state.tradeFitMap;
+  if (!map || map.key !== key) { loadTradeFitMap(request).catch(() => {}); return ""; }
+  if (map.status !== "ready") return "";
+  return globalThis.FitMap.moveList(map.data, request.adding, {title: "On the floor after the deal", names: true, none: "Nothing the game's rules name with the players who stay.", limit: 5});
 }
+async function loadTradeFitMap(request) {
+  if (state.simulationRunning || state.tradeTalkCounter) return;
+  const map = {key: tradeFitKey(request), status: "loading", data: null};
+  state.tradeFitMap = map;
+  try {
+    const data = await globalThis.FitMap.load({without: request.without, adding: request.adding, focus: request.adding, swaps: false});
+    if (data === null) { if (state.tradeFitMap === map) state.tradeFitMap = null; return; }
+    map.data = data;
+    map.status = "ready";
+  } catch (error) {
+    map.status = "error";
+  }
+  if (state.tradeFitMap === map) tradeFitRefresh();
+}
+
+// What the counter changes in the fit versus your own offer: the clear lines one has and the other doesn't.
 function tradeFitDifferences(own, counter) {
-  // Only a player who joins or leaves in one package and not the other is reported; a teammate's lost reasons follow from that.
-  const players = (data, kind) => new Set(((kind === "in" ? data?.incoming : data?.leaving) || []).map(row => row.player_id));
-  const changed = (kind) => { const before = players(own, kind), after = players(counter, kind); return new Set([...before, ...after].filter(id => before.has(id) !== after.has(id))); };
-  const moved = {in: changed("in"), out: changed("out")};
-  const before = tradeFitSignatures(own), after = tradeFitSignatures(counter);
-  const groups = new Map();
-  const note = (change, item) => {
-    if (!moved[item.kind].has(item.playerId)) return;
-    const key = `${change}|${item.kind}|${item.playerId}`;
-    if (!groups.has(key)) groups.set(key, {change, kind: item.kind, player: item.player, items: []});
-    groups.get(key).items.push(item);
-  };
-  for (const [key, item] of after) if (!before.has(key)) note("add", item);
-  for (const [key, item] of before) if (!after.has(key)) note("drop", item);
-  const rank = (group) => (group.kind === "out" ? 0 : 2) + (group.change === "add" ? 0 : 1);
-  const names = (list) => list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
-  return [...groups.values()].sort((a, b) => rank(a) - rank(b)).map(group => {
-    const who = tradeFitShort(group.player);
-    const byText = new Map();
-    for (const item of group.items) { if (!byText.has(item.text)) byText.set(item.text, []); byText.get(item.text).push(tradeFitShort(item.mate)); }
-    const items = [...byText].slice(0, 2).map(([text, mates]) => {
-      const plural = mates.length > 1;
-      return group.kind === "out" ? `${names(mates)} ${group.change === "add" ? (plural ? "lose" : "loses") : (plural ? "keep" : "keeps")} “${text}”`
-        : group.change === "add" ? `${names(mates)}: “${text}”` : `${names(mates)} no longer ${plural ? "have" : "has"} “${text}”`;
-    }).join("; ");
-    const lead = group.kind === "out" ? (group.change === "add" ? `Their counter also takes ${who}` : `Their counter leaves ${who} with you`)
-      : group.change === "add" ? `Their counter also sends ${who}` : `Their counter drops ${who}`;
-    return `${lead}: ${items}.`;
-  });
+  const mine = new Set(globalThis.RosterFit?.loudTexts(own) || []), theirs = new Set(globalThis.RosterFit?.loudTexts(counter) || []);
+  return [...[...theirs].filter(text => !mine.has(text)).map(text => `With their counter: ${text}.`),
+    ...[...mine].filter(text => !theirs.has(text)).map(text => `Their counter avoids: ${text}.`)];
 }
 function tradeCounterFitHtml() {
   const own = tradeFitCurrent().fit, counter = state.tradeCounterFit;

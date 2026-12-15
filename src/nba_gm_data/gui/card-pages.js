@@ -372,7 +372,7 @@
     // Coach rest and Stop when hurt show their choice at the right edge; a click opens the choice (openGameTool).
     const toolState = (id) => {
       if (id === "rest") return typeof coachRestsPlayers === "function" && coachRestsPlayers() ? "On" : "Off";
-      if (id === "hurt") return ({starters: "Starters", chosen: "My list"})[globalThis.state?.home?.game_settings?.injury_stop] || "Off";
+      if (id === "hurt") return ({starters: "Starters", chosen: "My list"})[appState()?.home?.game_settings?.injury_stop] || "Off";
       return "";
     };
     tools.innerHTML = `<h3>Tools</h3>${TOOLS.map(([attr, icon, label]) => {

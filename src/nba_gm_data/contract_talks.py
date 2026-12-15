@@ -747,7 +747,8 @@ def terms_problem(facts: dict[str, Any], record: dict[str, Any], terms: dict[str
     if not maximum:
         return f"Your cap does not let you pay him anything at {NUMBER_WORDS.get(years, years)}."
     if terms["aav"] < MINIMUM_AAV or terms["aav"] > maximum + 0.001:
-        return f"The first-year salary must be between $1.8M and ${maximum:.1f}M for {years} year(s) on this salary path."
+        top = math.floor(maximum * 10 + 1e-6) / 10    # the $0.1M step at or below the limit, as the screen shows it
+        return f"The first-year salary must be between $1.8M and ${top:.1f}M for {years} year(s) on this salary path."
     minutes = terms["promises"].get("minutes")
     if minutes is not None and not MINUTES_LIMITS["min"] <= int(minutes) <= MINUTES_LIMITS["max"]:
         return f"A minutes promise must be between {MINUTES_LIMITS['min']} and {MINUTES_LIMITS['max']} minutes a game."
@@ -817,7 +818,10 @@ def decide(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any],
     """His answer to one offer (decided when it is made; shown when it comes due)."""
     years = str(terms["years"])
     number = float(record["hidden"]["numbers"][years])
+    # PASS 5: the bottom of the range as the page shows it (rounded down to the tenth), so an offer the page calls
+    # "Low" is never answered as not serious.
     low, high = record["ranges"][years]
+    shown_low = public_range(record, terms["years"])[0]
     standing = standing_counter(record, terms["years"], today)
     line = min(number, float(standing["worth"])) if standing else number
     if final:
@@ -825,10 +829,10 @@ def decide(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any],
     if worth >= line - 1e-9:
         return {"result": "sign"}
     if final:
-        return {"result": "hold" if worth >= low else "over", "final": True}
+        return {"result": "hold" if worth >= shown_low - 1e-9 else "over", "final": True}
     style = AGENCY_STYLE.get(record.get("agency"), AGENCY_STYLE["marquee"])
     n = int(record.get("offers") or 0)
-    if worth < low - 1e-9:
+    if worth < shown_low - 1e-9:
         return {"result": "lowball", "cost": LOWBALL_COST * style["wear"]}
     ask = max(float(record.get("ask_m") or 0.0), 0.1)
     cost = (MISS_BASE + MISS_SLOPE * (number - worth) / ask) * style["wear"]
@@ -1398,7 +1402,9 @@ def complete_signing(save: dict[str, Any], team_id: str, player_id: str, sign: d
         effects = [("morale", {"contract_satisfaction": GRUDGING_CONTRACT}), ("fuse", GRUDGING_FUSE)]
         morale = {"player": round(GRUDGING_CONTRACT / 15.0, 2), "locker": 0.0}
     record.setdefault("effects", []).extend([{"type": t, "value": v, "date": today} for t, v in effects])
-    line = contract_words(terms["aav"], terms["years"]) + (f" · {minutes} minutes promised" if minutes is not None else "")
+    # OFFER-PROTO-1215: "× 3" is the first season times the length; a deal whose pay rises or falls says so.
+    shape = {"rising": ", rising", "declining": ", declining"}.get(str(terms.get("salary_path") or ""), "") if int(terms["years"]) > 1 else ""
+    line = contract_words(terms["aav"], terms["years"]) + shape + (f" · {minutes} minutes promised" if minutes is not None else "")
     headline_word = {"re_signing": "RE-SIGNED", "free_agent": "SIGNED"}.get(record.get("kind"), "EXTENSION SIGNED")
     record["outcome"] = {"kind": kind, "headline": headline_word, "line": line,
                          "quote": "This is where I want to be." if kind == "happy" else "He signs. He thinks he left money on the table.",
@@ -2089,6 +2095,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "moves": allowed_moves(record, today),
         "termsFactors": facts.get("factors") or {},
         "defaultPath": default_path(facts),
+        "maxRaise": _max_raise(record, facts),      # a rising or declining season's change, a share of year one
         "maxDeal": bool(record.get("max_deal")),
         "maxAavByPath": facts.get("max_aav_by_path") or {},
         "limitNote": limit_note(record, facts),

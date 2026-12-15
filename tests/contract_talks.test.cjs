@@ -24,8 +24,10 @@ test("demo flag is off by default and on with the URL flag", () => {
 });
 
 const hooks = {
-  before: "data-ct-open=\"ask\"", asked: "data-ct-prio=\"role\"", waiting: "Answer by Oct 22", counter: "data-ct-act=\"accept\"",
-  rival: "Miami has asked about him", warning: "That&#39;s not serious", "signed-happy": "EXTENSION SIGNED",
+  // OFFER-PROTO-1215 layout: what he has told you is one "Cares most about" line in words (no bars), and a rival's
+  // interest is a line of the Conversation tab (its count shows on the tab).
+  before: "data-ct-open=\"ask\"", asked: "Cares most about</span><b>Role, Security, Money</b>", waiting: "Answer by Oct 22", counter: "data-ct-act=\"accept\"",
+  rival: "Conversation<em>3</em>", warning: "That&#39;s not serious", "signed-happy": "EXTENSION SIGNED",
   "signed-grudging": "Shorter fuse next time", "on-hold": "On hold until Jan 15", over: "Talks are over",
 };
 for (const [state, hook] of Object.entries(hooks)) {
@@ -39,40 +41,32 @@ for (const [state, hook] of Object.entries(hooks)) {
   });
 }
 
-// Phase 2 (pass 4): the calendar strip became the status line's date ("Oct 31 deadline", "Answer by Oct 22") with a Key
-// dates table before talks start, and the patience meter is one of three labelled meters at the foot of the column.
-// The range chart ("What he'd sign for") is gone: his range is on the salary track and the Years control marks the
-// lengths he won't take and the one he prefers.
-test("every open state shows its date in the status line and the patience meter; before has the dates and lengths; signed has the deal", () => {
-  for (const state of Object.keys(hooks)) {
-    const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
-    if (/^signed/.test(state)) {
-      // A signed deal has nothing left to wait for: no patience meter or dates, the morale bars take their place.
-      assert.ok(!/class="cx-when"/.test(html) && !/His patience/.test(html), `${state} has no dates or patience`);
-      assert.match(html, /Morale/, `${state} morale`);
-      continue;
-    }
-    assert.match(html, /class="cx-when"/, `${state} date`);
-    assert.match(html, /class="cx-meter cx-patience"/, `${state} patience meter`);
-    assert.match(html, /His patience/, `${state} patience heading`);
-  }
-  const before = load("?talksdemo=1&talks=before").pageMarkup(detail);
-  assert.match(before, /Key dates/);
-  assert.match(before, /data-ct-range/, "his range is on the salary track");
-  assert.match(before, /title="(Not interested|Longer than the rules allow)"/);
-  assert.match(before, /title="His preferred length"/);
-  const others = (before.split('class="cx-meter cx-others"')[1] || "").split("</div>")[0];
-  assert.ok(others && !/\$\d/.test(others), "no dollar figure for other teams");
-  assert.match(before, /Strong/);
+// OFFER-PROTO-1215 layout: the status line carries the date ("Oct 31 deadline", "Answer by Oct 22") and the facts row
+// the patience meter. Retired with the old layout on purpose (the overnight brief: no acceptance band, no hint of his
+// private price): his range on the salary track, the Key dates table, and the Years marks for lengths he won't take or
+// prefers. A length the rules forbid is still disabled and named (see the real-mode test below).
+test("every open state shows its date in the status line and the patience meter; signed shows the deal and no date", () => {
   for (const state of Object.keys(hooks)) {
     const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
     assert.ok(!/Starting role|30\+ minutes/.test(html), `${state} has no old promises`);
-    if (/^signed/.test(state)) continue;   // Phase 2: once signed, the morale bars stand where the status was
-    assert.match(html, /His patience/);
+    if (/^signed/.test(state)) {
+      // A signed deal has nothing left to wait for: no patience meter or date, the morale bars take their place.
+      assert.ok(!/class="o3-when"/.test(html) && !/His patience/.test(html), `${state} has no dates or patience`);
+      assert.match(html, /Morale/, `${state} morale`);
+      continue;
+    }
+    assert.match(html, /class="o3-when"/, `${state} date`);
+    if (state !== "over") assert.match(html, /class="o3-fact o3-fact--pat"[\s\S]*?aria-label="His patience: /, `${state} patience meter`);
     assert.match(html, /Relationship/);
   }
-  assert.match(load("?talksdemo=1&talks=signed-happy").pageMarkup(detail), /ct-deal-row/);
-  assert.ok(!/data-ct-tab=/.test(load("?talksdemo=1&talks=signed-happy").pageMarkup(detail)), "no Offer|Cap pill once ended");
+  const before = load("?talksdemo=1&talks=before").pageMarkup(detail);
+  assert.ok(!/data-ct-range|Key dates|His preferred length|Not interested/.test(before), "nothing hints at his private range");
+  const others = (before.split('class="cx-meter cx-others"')[1] || "").split("</div>")[0];
+  assert.ok(others && !/\$\d/.test(others), "no dollar figure for other teams");
+  assert.match(before, /Strong/);
+  const signed = load("?talksdemo=1&talks=signed-happy").pageMarkup(detail);
+  assert.match(signed, /ct-deal-row/);
+  assert.ok(!/data-ct-tab=/.test(signed), "no Offer|Cap pill once ended");
 });
 
 test("an agency is stable for a player", () => {
@@ -107,10 +101,14 @@ const offerOf = (aav, years, extra = {}) => Object.assign({aav, years, promises:
 
 test("real mode: the server's before object renders (chart, reasons, no team dollars, no demo wording)", () => {
   const html = renderReal({});
+  // Before talks: the three ways to begin; no range anywhere (OFFER-PROTO-1215: nothing hints at his private price).
+  assert.match(html, /data-ct-open="wait"/);
   assert.match(html, /data-ct-open="ask"/);
-  assert.match(html, /Longer than the rules allow/);
-  assert.match(html, /data-ct-range/, "his range is drawn on the salary track (the range chart is gone, phase 2)");
-  assert.ok(!/Starting role|30\+ minutes/.test(html));
+  assert.match(html, /data-ct-first>/);
+  assert.ok(!/data-ct-range|Starting role|30\+ minutes/.test(html));
+  // Once the form is open, a length the rules forbid is disabled and says why.
+  const open = renderReal({status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"]});
+  assert.match(open, /data-ct-year="4" aria-checked="false" tabindex="-1" disabled title="The rules allow at most 3 seasons here"/);
 });
 test("real mode: waiting shows the answer date and no wait button", () => {
   const html = renderReal({status: "waiting", headline: {text: "Waiting for his answer", tone: "warn"}, waiting: {until: "Oct 22", untilDate: "2026-10-22"},
@@ -149,9 +147,9 @@ test("real mode: over the limit names the rule and blocks opening", () => {
   const html = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}, limitNote: note});
   assert.match(html, /He wants more than you can pay/);
   assert.match(html, /140% of the league&#39;s average salary/);
-  // Phase 2: no way to open is offered (Ask and Wait are not drawn) and the main button rests.
+  // No way to open is offered (Ask and Wait are not drawn) and "Make the first offer" rests.
   assert.ok(!/data-ct-open=/.test(html));
-  assert.match(html, /data-ct-act="send" data-ct-main disabled/);
+  assert.match(html, /data-ct-first disabled/);
 });
 // UI note Dec 11 (Noah Penda, Oct 3 2027): his first season may pay at most $22.44M and the top of every range was above
 // it, so the page said "You can't afford his number" and would not open, though he signs at $22.4M for two or three
@@ -166,10 +164,12 @@ test("real mode: a range that only reaches past the limit is still affordable (N
   assert.ok(!/He wants more than you can pay|afford his number/.test(html), "he can be signed at the limit for two or three seasons");
   assert.match(html, /data-ct-open="ask">/);
 });
-test("real mode: only the length whose whole range is past the best legal offer is marked", () => {
-  const html = renderReal(Object.assign({}, PENDA, {status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"]}));
-  assert.match(html, /class="is-over" data-ct-year="1"/);
-  assert.ok(!/class="is-over" data-ct-year="[23]"/.test(html));
+// OFFER-PROTO-1215: no length is marked as past his range any more (the mark told you where his private range sat);
+// every legal length takes an offer.
+test("real mode: no length is marked against his range, and an offer can be sent at a legal length", () => {
+  const html = renderReal(Object.assign({}, PENDA, {status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"], lastOffer: offerOf(21, 2)}));
+  assert.ok(!/is-over/.test(html));
+  assert.ok(!/data-ct-year="[123]"[^>]*disabled/.test(html), "one to three seasons are open");
   assert.ok(!/data-ct-act="send"[^>]*disabled/.test(html), "an offer can be sent");
 });
 test("real mode: terms go to the server in its own shape and the demo hooks are not called", () => {
@@ -233,15 +233,15 @@ test("every open length over what the team can pay leaves no way to open and res
   // Phase 2: the four opening buttons became one main button (Send offer, "Make it final" beside it) and Ask / Wait.
   const over = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}});
   assert.ok(!/data-ct-open=/.test(over));
-  assert.match(over, /data-ct-act="send" data-ct-main disabled/);
+  assert.match(over, /data-ct-first disabled/);
   const fine = renderReal({});
   assert.match(fine, /data-ct-open="ask">/);
-  assert.match(fine, /data-ct-act="send" data-ct-main>/);
+  assert.match(fine, /data-ct-first>/);
   assert.ok(!/ct-legend/.test(fine), "no comparable dots, no legend");
 });
 test("a Broken relationship reads in the bad tone", () => {
   const html = renderReal({relationship: "Broken"});
-  assert.match(html, /ct-status is-bad/);
+  assert.match(html, /o3-dot is-bad/);
   assert.match(html, />Broken</);
 });
 
@@ -314,18 +314,16 @@ test("re-signing: other teams wait for his window; Paid as is a row, Cap sheet a
   assert.ok(!/data-ct-tab="(analysis|paid|offer)"/.test(html));
   assert.match(html, /data-ct-route/);
   assert.match(html, /Not enough cap room/);
-  assert.match(html, /data-ct-pathsel[\s\S]*?value="rising" selected/);
+  assert.match(html, /data-ct-path="rising" aria-checked="true"/);
   assert.match(html, /data-ct-guarcheck/);
 });
 test("free agent: not today shows the dim rows and the status headline, and still lets him send an offer", () => {
   const byYears = [1, 2, 3, 4].map((y) => ({years: y, low: null, high: null, state: "not_today", reason: "Too early."})).concat([{years: 5, low: null, high: null, state: "no", reason: "Longer than the rules allow"}]);
   const {html} = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", notToday: "It is too early.", brief: Object.assign({}, FA_BEFORE.brief, {byYears}), market: {day: 1, dayCount: 5, waveEnds: "Jul 4", waveEndsDate: "2027-07-04"}, moves: ["offer", "final_offer", "step_away", "leave_on_table"], lastOffer: {aav: 6.2, years: 1, promises: [], salary_path: "rising", option: "none"}});
-  // Phase 2: the lengths he won't decide on today are dimmed on the Years control (the range chart's dim rows are
-  // gone) and the verdict says so.
-  assert.match(html, /class="is-later"[^>]*title="Not today: Too early\."/);
-  assert.match(html, /<b>Not today<\/b>/);
+  // OFFER-PROTO-1215: the headline says he won't choose today, with the reason under it (the per-length marks are gone).
   assert.match(html, /He won&#39;t choose today/);
-  assert.match(html, /Day 1 of 5/);
+  assert.match(html, /It is too early\./);
+  assert.match(html, /Market day 1 of 5/);
   assert.match(html, /data-ct-act="leave"/);
   assert.ok(!/data-ct-act="send"[^>]*disabled/.test(html), "Send offer stays enabled");
 });
