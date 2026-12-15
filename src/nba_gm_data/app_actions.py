@@ -7102,7 +7102,13 @@ def advance_re_signing_action(canonical: dict[str, Any], save_path: Path, payloa
     headless = headless_run()   # a scripted run never shows the room that these steps would build on the way out
     initialize_free_agency_market(canonical, save_path, team, seed)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
-    if str((save.get("state") or {}).get("phase") or "") != "re_signing":
+    phase = str((save.get("state") or {}).get("phase") or "")
+    if phase == "free_agency" and (save.get("free_agency_state") or {}).get("re_signing_status") == "completed":
+        # MARKET-OPEN (pass 4): already on the market (in a summer whose draft ends June 29, opening the room closed
+        # stop 1): "Open free agency" has nothing left to do.
+        return {"status": "open_market", "defaults": [],
+                "room": {} if headless else free_agency_room_payload(canonical, save_path, team, seed)}
+    if phase != "re_signing":
         return {"status": "blocked", "reason": "Deciding who to keep (stop 1) is not open.", "room": free_agency_room_payload(canonical, save_path, team, seed)}
     # FA-REAL slice 2: stop 1 runs from the day the offseason opens to June 29 with the draft in the middle. Before the
     # draft, "continue" goes to draft night; after it, it closes stop 1 (undecided items take their defaults) and

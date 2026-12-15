@@ -5117,6 +5117,11 @@ def initialize_free_agency_market(canonical: dict[str, Any], save_path: Path, us
         save["free_agency_state"] = state
         save["free_agent_offers"] = []
         changed = True
+    if stop_one_left_open(save):
+        # MARKET-OPEN (pass 4): the save reached the market without closing stop 1 (a summer whose draft ends June 29):
+        # close it now, once, before the first bids, as "Open free agency" does.
+        close_stop_one(save, resolve_team(canonical, user_team)["id"], canonical)
+        changed = True
     active = canonical_with_save(canonical, save)
     missing_asks = [
         player_id for player_id in save.get("free_agent_player_ids", [])
@@ -5276,7 +5281,29 @@ def open_free_agency_from_re_signing(save: dict[str, Any], team_id: str, canonic
     """Close stop 1 and move the save to the market (June 30). The user's undecided options and qualifying offers take
     their defaults (offseason_decisions.finalize_stop_one); returns those plain sentences."""
     from .offseason_calendar import offseason_dates
+    notes = close_stop_one(save, team_id, canonical)
+    end_year = int(str(save.get("meta", {}).get("season") or CANONICAL_SEASON).split("-")[0]) + 1
+    advance_lifecycle_to(canonical, save, offseason_dates(end_year)["market_opens"], int(save.get("meta", {}).get("seed", 1)))
+    return notes
+
+
+def stop_one_left_open(save: dict[str, Any]) -> bool:
+    """MARKET-OPEN (pass 4): the market is open by the calendar but "decide who to keep" (stop 1) was never closed for
+    this summer. A summer whose draft ends June 29 (2033, 2039, 2044...) has no day between the draft and the market,
+    so "Leave the draft" lands on market day 1 without the step that closes stop 1."""
+    state = save.get("free_agency_state") or {}
+    return (str((save.get("state") or {}).get("phase") or "") == "free_agency"
+            and state.get("season") == (save.get("meta") or {}).get("season")
+            and state.get("re_signing_status") != "completed")
+
+
+def close_stop_one(save: dict[str, Any], team_id: str, canonical: dict[str, Any]) -> list[str]:
+    """Close stop 1 once a summer, whichever way the market opens: the user's undecided options and qualifying offers
+    take their defaults, June talks close, the user's exclusive rights pass to the open market and AI teams make their
+    cap-room plans. Returns the default sentences ([] when stop 1 is already closed)."""
     from .offseason_decisions import finalize_stop_one
+    if (save.get("free_agency_state") or {}).get("re_signing_status") == "completed":
+        return []
     notes = finalize_stop_one(canonical, save)
     for note in notes:
         add_news(save, "free_agency", note, date_value=(save.get("state") or {}).get("current_date"))
@@ -5286,7 +5313,6 @@ def open_free_agency_from_re_signing(save: dict[str, Any], team_id: str, canonic
     for right in save.get("re_signing_rights", []):
         if right.get("team_id") == team_id and right.get("status") == "exclusive_review_window":
             right["status"] = "entered_open_market"
-    end_year = int(str(save.get("meta", {}).get("season") or CANONICAL_SEASON).split("-")[0]) + 1
     # CONTRACT-TALKS: June talks that did not end in a deal close as "he tests the market" (before the date moves).
     from .contract_talks import window_closed as contract_talks_window_closed
     contract_talks_window_closed(save, team_id, str((save.get("state") or {}).get("current_date") or ""))
@@ -5294,7 +5320,6 @@ def open_free_agency_from_re_signing(save: dict[str, Any], team_id: str, canonic
     # line up a sign-and-trade).
     from .summer_plans import plan_summer
     plan_summer(canonical, save, seed=int(save.get("meta", {}).get("seed", 1)))
-    advance_lifecycle_to(canonical, save, offseason_dates(end_year)["market_opens"], int(save.get("meta", {}).get("seed", 1)))
     return notes
 
 
@@ -7577,10 +7602,28 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     run_summer_extension_passes(canonical, save, f"{end_year}-09-01", seed, root)
     advance_lifecycle_to(canonical, save, f"{end_year}-09-01", seed, root)
     save.setdefault("free_agency_state", {})["status"] = "completed"
+    close_unanswered_bids(save)
     add_news(save, "free_agency", "Free agency period closed. Training camp is next.", date_value=f"{end_year}-09-01")
     write_save(save_path, save)
     print("Free agency complete. Training camp is next.")
     return {"status": "done"}
+
+
+def close_unanswered_bids(save: dict[str, Any]) -> int:
+    """MARKET-CLOSE (pass 4): when free agency closes, bids nobody answered stop being "active". Until now they stayed
+    "active" for good and kept the bidding team's money held (cap_ledger.reservations) for the whole season: after the
+    2033 market was skipped, the Lakers' $90.9M bid for Luka Doncic still held their money in December. Returns how
+    many were closed."""
+    season = (save.get("free_agency_state") or {}).get("season")
+    closed = 0
+    from .cap_ledger import release
+    for offer in save.get("free_agent_offers", []) or []:
+        if offer.get("status") != "active" or (season and offer.get("season") and offer.get("season") != season):
+            continue
+        offer["status"] = "expired_market_closed"
+        release(offer)
+        closed += 1
+    return closed
 
 
 def run_late_summer_ai_trades(canonical: dict[str, Any], save: dict[str, Any], seed: int, season_start: int) -> int:
