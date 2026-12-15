@@ -103,7 +103,7 @@ async function runWantsSave() {
           state.wantsTeam=userTeam();
           shareWants(payload);
           showWantsNow();
-          globalThis.TradeWantHighlights?.refresh?.();
+          refreshTradeWantHighlights(true);
         }
         waiting.forEach(w=>w.resolve(payload));
       } catch(error) {
@@ -272,6 +272,8 @@ function acknowledgeClosedWantReminder() {
 // The finder's strip: one line per want, its kind in a fixed column and each condition as its own chip, so every want
 // reads the same way and nothing runs together (user, 2026-12-11: the old strip was one long dotted sentence).
 function tradeWantsStrip(payload) {
+  // Each draw of the Trade Room's lists makes sure the marks for this partner are loaded (one read, then in place).
+  if(typeof setTimeout==='function')setTimeout(()=>refreshTradeWantHighlights(),0);
   const wants=payload?.wants;
   if(!wants?.entries?.length)return '';
   const chip=text=>`<span class="want-chip">${escapeHtml(text.replace(/ <= /g,' ≤ ').replace(/ >= /g,' ≥ '))}</span>`;
@@ -292,4 +294,61 @@ function tradeWantsOfferSummary(candidate) {
     const near=new Set(rows.filter(row=>row.status==='near' && !rows.some(m=>m.asset_id===row.asset_id && m.status==='exact')).map(row=>row.asset_id)).size;
     return `<span>${escapeHtml(teamLabel(team))}: ${exact?`${exact} want match${exact===1?'':'es'}`:''}${exact&&near?' · ':''}${near?`${near} near match${near===1?'':'es'}`:''}</span>`;
   }).join('')}</div>`;
+}
+
+// ---- The Trade Room's lists: which of the pieces on screen the other side's wants call for, and which of theirs
+// answer yours (PASS6-WANTS). Two marks on a row's name, no new captions: a filled dot where THEY want what you
+// would give, a ring where it is what YOU want. The server does the matching (team_wants with the assets listed),
+// one read for each direction per partner, and the marks are put on the rows in place so the lists never redraw.
+const tradeWantHighlights={key:'',theirs:{},ours:{},pending:false};
+
+function tradeWantMark(side, asset) {
+  const found=side==='from'?tradeWantHighlights.theirs[`${asset.kind}:${asset.id}`]:side==='to'?tradeWantHighlights.ours[`${asset.kind}:${asset.id}`]:null;
+  if(!found)return null;
+  const who=side==='from'?teamLabel(state.tradePartner):'You';
+  const verb=side==='from'?`${who} want${found.status==='near'?'s something close to':'s'} this`:`${found.status==='near'?'Close to':'Meets'} one of your wants`;
+  const title=`${verb}${found.text?`: ${found.text}`:''}`;
+  return {cls:side==='from'?'is-wanted-by-them':'meets-our-wants',title,html:`<span class="tr-want-dot ${side==='from'?'is-theirs':'is-ours'}" title="${escapeAttr(title)}" role="img" aria-label="${escapeAttr(title)}"></span>`};
+}
+
+function applyTradeWantMarks(root=typeof document!=='undefined'?document:null) {
+  root?.querySelectorAll?.('tr[data-trade-row]').forEach(row=>{
+    const box=row.querySelector('input[data-asset-id]');
+    if(!box)return;
+    const mark=tradeWantMark(box.dataset.assetSide,{kind:box.dataset.assetKind,id:box.dataset.assetId});
+    row.classList.remove('is-wanted-by-them','meets-our-wants');
+    row.querySelector('.tr-want-dot')?.remove();
+    if(!mark)return;
+    row.classList.add(mark.cls);
+    row.querySelector('th.tr-col-name :is(button,strong)')?.insertAdjacentHTML('beforeend',mark.html);
+  });
+}
+
+async function refreshTradeWantHighlights(force=false) {
+  const mine=state.data?.tradeUser, theirs=state.data?.tradePartner, partner=state.tradePartner;
+  if(!state.currentSave||!mine?.assets||!theirs?.assets||!partner||teamLabel(theirs.team)!==teamLabel(partner)||teamLabel(mine.team)!==userTeam())return;
+  const key=[state.currentSave,partner,state.home?.save?.current_date,mine.wants?.revision,theirs.wants?.revision,mine.assets.length,theirs.assets.length].join('|');
+  if(!force&&key===tradeWantHighlights.key)return;
+  tradeWantHighlights.key=key;
+  const listed=rows=>rows.map(a=>({kind:a.kind||'player',id:a.id}));
+  const read=async(team,rows,holder)=>{
+    const result=await action('team_wants',{...savePayload(),team,assets:listed(rows)});
+    const byId=new Map((result.entries||[]).map(w=>[w.id,w]));
+    const found={};
+    for(const row of rows){
+      const id=`${row.kind||'player'}:${row.id}`, hits=result.matches?.[row.id]||[];
+      const best=hits.filter(m=>byId.has(m.want_id)&&byId.get(m.want_id).active!==false).sort((a,b)=>(b.score||0)-(a.score||0))[0];
+      if(best)found[id]={status:best.status,text:wantDescription(byId.get(best.want_id),result.roster||[])};
+    }
+    return found;
+  };
+  try {
+    const [theirWants,ourWants]=await Promise.all([read(partner,mine.assets),read(userTeam(),theirs.assets)]);
+    if(tradeWantHighlights.key!==key||state.tradePartner!==partner)return;
+    tradeWantHighlights.theirs=theirWants;
+    tradeWantHighlights.ours=ourWants;
+    applyTradeWantMarks();
+  } catch(error) {
+    tradeWantHighlights.key='';   // try again at the next draw; the marks are a help, never a block
+  }
 }

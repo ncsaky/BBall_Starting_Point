@@ -50,3 +50,23 @@ body.unified-terminal-ui :is(.want-editor,.team-wants-toolbar) :is(select,input[
   .want-pick-fields { grid-template-columns:1fr; }
   .trade-wants-strip { flex-wrap:wrap; }
 }
+
+/* Recommended wants: one line each under the list, the reason small under the terms, one Add button. */
+.team-wants-recommended { border-top:1px solid #8d99a5; margin-top:4px; padding-top:3px; }
+.team-wants-recommended h4 { margin:0 0 1px; font:var(--gm-weight-bold) 11px Tahoma,Arial,sans-serif; color:#415365; }
+.team-want-suggestion { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px; min-height:30px; border-bottom:1px solid #c4ced7; font:13px Tahoma,Arial,sans-serif; color:#17212a; }
+.team-want-suggestion .team-want-description { display:grid; gap:0; }
+.team-want-suggestion small { color:#53616d; font-size:11px; }
+body.unified-terminal-ui .assets-wants .assets-panel-body { overflow:auto; }
+
+/* The Trade Room's lists: a dot beside a name where the other team wants what you would give (filled, amber), a ring
+   where one of your wants is met by what they would give (open, green). Rows tint softly in the same colour. */
+.tr-want-dot { display:inline-block; box-sizing:border-box; width:8px; height:8px; margin-left:6px; border-radius:50%; vertical-align:middle; flex:none; }
+.tr-want-dot.is-theirs { background:#d99a1c; border:1px solid #a87110; }
+.tr-want-dot.is-ours { background:transparent; border:2px solid #2f8a55; }
+body.unified-terminal-ui #modalRoot table.tr-table tbody tr.is-wanted-by-them:not(.is-selected) > :is(td, th) { background-color:#fbf0d3 !important; }
+body.unified-terminal-ui #modalRoot table.tr-table tbody tr.meets-our-wants:not(.is-selected) > :is(td, th) { background-color:#dff0e5 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.is-wanted-by-them:not(.is-selected) > :is(td, th) { background-color:rgba(240,176,60,.16) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tbody tr.meets-our-wants:not(.is-selected) > :is(td, th) { background-color:rgba(90,210,150,.15) !important; }
+html[data-glass="clear"] .tr-want-dot.is-theirs { background:#f0b43c; border-color:#fff3d2; }
+html[data-glass="clear"] .tr-want-dot.is-ours { border-color:#7fe3ae; }

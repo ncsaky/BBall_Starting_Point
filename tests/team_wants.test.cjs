@@ -131,3 +131,67 @@ test('a first-round swap reads as one and has its own editor without pick terms'
   assert.match(html,/First-round pick swap/);assert.doesNotMatch(html,/Protection/);assert.doesNotMatch(html,/Quality/);
   assert.equal(s.state.wantEditor.draft.swap,true);
 });
+
+// ---- The Trade Room's highlights ----
+function builderFixture(){
+  const s=fixture();
+  s.savePayload=()=>({save_path:'one'});
+  s.state.tradePartner='B';
+  s.state.home={save:{current_date:'2034-12-16'}};
+  s.state.data={tradeUser:{team:'A',wants:{revision:1,entries:[]},assets:[{kind:'player',id:'mine1'},{kind:'pick',id:'mypick'}]},
+    tradePartner:{team:'B',wants:{revision:2,entries:[]},assets:[{kind:'player',id:'theirs1'},{kind:'player',id:'theirs2'}]}};
+  s.calls=[];
+  s.action=async(name,p)=>{
+    s.calls.push([name,p.team,p.assets.map(a=>a.id)]);
+    const entries=[{id:'w1',kind:'player',positions:['SF'],conditions:[],active:true}];
+    return {entries,roster:[],matches:p.team==='B'?{mine1:[{want_id:'w1',status:'exact',score:1}]}:{theirs2:[{want_id:'w1',status:'near',score:.5}],theirs1:[]}};
+  };
+  return s;
+}
+test('their wants mark our pieces (filled dot) and our wants mark theirs (ring), nothing else',async()=>{
+  const s=builderFixture();
+  await s.refreshTradeWantHighlights();
+  assert.deepEqual(s.calls.map(c=>c.slice(1,2)[0]).sort(),['A','B']);
+  assert.deepEqual(s.calls.find(c=>c[1]==='B')[2],['mine1','mypick']);   // their wants read against our assets
+  assert.deepEqual(s.calls.find(c=>c[1]==='A')[2],['theirs1','theirs2']); // ours against theirs
+  const ours=s.tradeWantMark('from',{kind:'player',id:'mine1'});
+  assert.equal(ours.cls,'is-wanted-by-them');assert.match(ours.html,/is-theirs/);assert.match(ours.title,/B wants this/);
+  const theirs=s.tradeWantMark('to',{kind:'player',id:'theirs2'});
+  assert.equal(theirs.cls,'meets-our-wants');assert.match(theirs.html,/is-ours/);assert.match(theirs.title,/Close to one of your wants/);
+  assert.equal(s.tradeWantMark('from',{kind:'pick',id:'mypick'}),null);
+  assert.equal(s.tradeWantMark('to',{kind:'player',id:'theirs1'}),null);
+  assert.notEqual(ours.cls,theirs.cls);
+});
+test('the marks are read once for a partner and again when the partner or the wants change',async()=>{
+  const s=builderFixture();
+  await s.refreshTradeWantHighlights();await s.refreshTradeWantHighlights();
+  assert.equal(s.calls.length,2);
+  s.state.data.tradePartner.wants.revision=3;
+  await s.refreshTradeWantHighlights();
+  assert.equal(s.calls.length,4);
+});
+test('a failed read leaves the lists unmarked and tries again at the next draw',async()=>{
+  const s=builderFixture();let fail=true;const ok=s.action;
+  s.action=(...a)=>fail?Promise.reject(new Error('down')):ok(...a);
+  await s.refreshTradeWantHighlights();
+  assert.equal(s.tradeWantMark('from',{kind:'player',id:'mine1'}),null);
+  fail=false;await s.refreshTradeWantHighlights();
+  assert.ok(s.tradeWantMark('from',{kind:'player',id:'mine1'}));
+});
+test('marks are put on the rows in place and removed again when they no longer apply',async()=>{
+  const s=builderFixture();await s.refreshTradeWantHighlights();
+  const mk=(side,id)=>{const classes=new Set();let dot=null;const name={insertAdjacentHTML:(_,h)=>{dot=h;}};
+    return {classes,get dot(){return dot;},classList:{add:c=>classes.add(c),remove:(...c)=>c.forEach(x=>classes.delete(x))},
+      querySelector:sel=>sel==='input[data-asset-id]'?{dataset:{assetSide:side,assetKind:'player',assetId:id}}:sel==='.tr-want-dot'?{remove:()=>{dot=null;}}:name};};
+  const rows=[mk('from','mine1'),mk('to','theirs2'),mk('to','theirs1')];
+  s.applyTradeWantMarks({querySelectorAll:()=>rows});
+  assert.ok(rows[0].classes.has('is-wanted-by-them'));assert.match(rows[0].dot,/is-theirs/);
+  assert.ok(rows[1].classes.has('meets-our-wants'));
+  assert.equal(rows[2].classes.size,0);assert.equal(rows[2].dot,null);
+});
+test('the row builder asks for the mark and prints it',()=>{
+  const tiles=fs.readFileSync('src/nba_gm_data/gui/app-trade-tiles.js','utf8');
+  assert.match(tiles,/tradeWantMark\(side, asset\)/);
+  assert.match(tiles,/\$\{wantClass\}"\$\{rowAttrs\}/);
+  assert.equal((tiles.match(/\$\{wantDot\}/g)||[]).length,2);
+});
