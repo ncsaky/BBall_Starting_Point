@@ -1167,7 +1167,11 @@ function draftPicksTable(picks) {
 function wireStandingsPopup(root) {
   wireHouseTables(root);
   // A team row leaves the pop-up before it opens that team.
-  root.querySelectorAll("[data-dashboard-team-jump]").forEach((row) => row.addEventListener("click", () => { state.modal.leaving = true; closeModal(); }));
+  // Another team opens its page over the pop-up, which waits underneath; only your own team leaves it.
+  root.querySelectorAll("[data-dashboard-team-jump]").forEach((row) => row.addEventListener("click", () => {
+    if (lookingAtAnotherTeam(row.dataset.dashboardTeamJump)) return;
+    state.modal.leaving = true; closeModal();
+  }));
   wireDashboardTeamJumps(root);
 }
 
@@ -2180,7 +2184,9 @@ function wireDashboardOverview(editable) {
   const teamSelect = document.getElementById("dashboardTeamSelect");
   if (teamSelect) {
     teamSelect.addEventListener("change", async (event) => {
-      await switchDashboardTeam(event.target.value || userTeam());
+      const chosen = event.target.value || userTeam();
+      await switchDashboardTeam(chosen);
+      if (lookingAtAnotherTeam(chosen)) event.target.value = userTeam();   // a look, not a switch: the picker stays on you
     });
   }
   els.content.querySelectorAll("[data-dashboard-team-reset]").forEach((button) => {
@@ -2375,8 +2381,21 @@ function wireFranchiseJourney() {
   }
 }
 
+// Looking at another team is read-only (user, 2026-12-15): Home and the management screens stay on your team, and
+// another team opens as its own page over them (team-page.js). Only your own team switches the dashboard (a reset);
+// a real change of job comes from the job market, which reloads the save.
+function lookingAtAnotherTeam(team) {
+  const target = team ? teamLabel(team) : "";
+  return Boolean(target) && target !== userTeam();
+}
+
 async function switchDashboardTeam(team) {
-  state.dashboardTeam = team || userTeam();
+  if (lookingAtAnotherTeam(team)) {
+    state.dashboardTeam = userTeam();
+    globalThis.TeamPage?.open?.(teamLabel(team));
+    return;
+  }
+  state.dashboardTeam = userTeam();
   state.dashboardStandingsConference = "";
   state.rotationDraft = {};
   state.rotationLockedPlayerIds.clear();
