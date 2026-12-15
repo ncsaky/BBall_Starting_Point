@@ -244,7 +244,7 @@ function renderModal() {
   }
   els.modalRoot.querySelectorAll("[data-dashboard-team-jump]").forEach((button) => {
     button.addEventListener("click", async () => {
-      closeModal();
+      if (!lookingAtAnotherTeam(button.dataset.dashboardTeamJump)) closeModal();
       await switchDashboardTeam(button.dataset.dashboardTeamJump || userTeam());
     });
   });

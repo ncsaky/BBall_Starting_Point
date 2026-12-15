@@ -52,6 +52,8 @@ function loadOpenedAssetsCard(target,id) {
   loadAssetsDesktop().then(refresh).catch(refresh);
 }
 async function openTeamRosterCard(team = userTeam()) {
+  // Another team's roster is its team page, not your Home pointed at them (user, 2026-12-15).
+  if(lookingAtAnotherTeam(team)) { globalThis.TeamPage?.open?.(teamLabel(team)); return; }
   closeAllModals();
   state.view='dashboard';
   const target=teamLabel(team || userTeam());

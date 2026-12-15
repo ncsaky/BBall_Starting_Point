@@ -1962,7 +1962,7 @@ def wants_for_display(active: dict[str, Any], payload: dict[str, Any]) -> dict[s
         return {**want, "conditions": conditions} if "conditions" in want else dict(want)
 
     out = dict(payload)
-    for group in ("entries", "suggestions"):
+    for group in ("entries", "suggestions", "recommended"):
         if isinstance(payload.get(group), list):
             out[group] = [shown(want) for want in payload[group]]
     return out
@@ -2079,6 +2079,8 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
                   if p.get("team_id") == mine and not p.get("_inactive_player")]
         assets += [{"kind": "pick", "id": pick["id"], "label": pick_display_label(active, pick).split(";")[0].split("\n")[0]}
                    for pick in tradeable_picks_for_team(active, mine)]
+        assets += [{"kind": "pick_swap", "id": swap["id"], "label": str(swap.get("label") or "Swap right").split(";")[0].split("\n")[0]}
+                   for swap in tradeable_pick_swaps_for_team(active, mine)]
     fits: dict[str, list[dict[str, Any]]] = {}
     for asset in assets:
         for match in asset_matches(active, tid, {"kind": asset["kind"], "id": asset["id"]}):
@@ -2192,8 +2194,12 @@ def team_wants_action(canonical, save_path, payload, action="team_wants"):
                 entries = normalize_wants(wants_from_display(active, payload.get('entries'), record.get('entries')), allowed)
             except ValueError as error:
                 raise AppActionError(str(error)) from error
-            from .trade_wants import player_facts
+            from .trade_wants import player_facts, swap_want_issue
             from .save import player_position_tokens
+            for want in entries:
+                issue = swap_want_issue(active, tid, want)
+                if issue:
+                    raise AppActionError(issue)
             previous = {w['id']: w for w in record.get('entries', [])}
             for want in entries:
                 if want['kind'] == 'upgrade':
@@ -2216,7 +2222,7 @@ def team_wants_action(canonical, save_path, payload, action="team_wants"):
     result = wants_for_display(active, wants_payload(active, save, tid))
     result['teams'] = [{'id': t['id'], 'abbrev': t['abbrev']} for t in active.get('teams', [])]
     result['editable'] = tid == save.get('meta', {}).get('user_team_id')
-    result['matches'] = {a['id']: deepcopy(asset_matches(active, tid, a)) for a in assets[:30]
+    result['matches'] = {a['id']: deepcopy(asset_matches(active, tid, a)) for a in assets[:80]
                          if isinstance(a, dict) and a.get('kind') in {'player', 'pick', 'pick_swap'} and isinstance(a.get('id'), str)}
     return result
 
