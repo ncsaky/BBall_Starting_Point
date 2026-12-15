@@ -111,7 +111,10 @@ class StandingNoteTests(unittest.TestCase):
 
     def test_walking_away_after_making_him_work_says_so(self):
         prices = {"u2": [package(9.0, 1.0, "first"), package(6.0, 2.0, "second"), package(3.0, 4.0, "third")]}
-        _, talk = run(opener(), [("ask_about", {"player_id": "u2"}), ("ask_more", {}), ("walk_away", {})], prices)
+        # Pass 4: "End talks" (walk away from all of it); turning down only his price goes on about the others, with
+        # the same note (tests/test_trade_talk_targets_pass4.py).
+        _, talk = run(opener(), [("ask_about", {"player_id": "u2"}), ("ask_more", {}), ("walk_away", {"all": True})],
+                      prices)
         self.assertEqual(talk["outcome"], "walked_away")
         self.assertEqual(talk["thread"][-1]["note"], "That cost you with AIT's GM: you walked away after making him "
                                                      "work. From here he'll call you a little less often.")

@@ -379,7 +379,7 @@ def player_takes_sheet(save: dict[str, Any], player: dict[str, Any], first_salar
     want = max(qo, rfa_reservation(save, player, market, stage) if market else qo)
     if float(first_salary) + 1 >= want:
         return True, f"{_m(first_salary)} a year reaches what he wants now ({_m(want)})."
-    return False, f"He wants at least {_m(want)} a year now (his market price is {_m(market)})."
+    return False, f"He wants more to sign a sheet now (his market price is {_m(market)})."   # Pass 4: never the exact figure
 
 
 def summer_stage(save: dict[str, Any]) -> float:

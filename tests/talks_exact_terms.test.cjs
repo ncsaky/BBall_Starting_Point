@@ -83,14 +83,15 @@ test("on a flat draft the track's ask mark and range move to flat salaries", () 
   const {el} = mountPenda(t);   // the draft starts from the last offer: $15.0M x 3 flat
   const ends = [...el.innerHTML.matchAll(/data-ct-end="(low|high)"[^>]*>([^<]+)</g)].map((m) => m[2]);
   assert.deepEqual(ends, ["$15.3M", "$16.7M"], "his $14.2M-$15.5M rising range is $15.3M-$16.7M flat");
-  // Beside the verdict, short; the full sentence is its tooltip.
-  assert.match(el.innerHTML, /How it lands<\/span><span class="ct-termsnote" data-ct-termsnote title="Flat: his ask is \$16\.7M a season \(\$15\.5M on a rising deal\)\.">Flat, his ask is \$16\.7M<\/span><span class="ct-land is-bad"><i aria-hidden="true"><\/i><b>Below his range/);
+  // Phase 2: the verdict is one word in the pinned bar (no caption beside it); the full sentence is its tooltip.
+  assert.match(el.innerHTML, /<span class="ct-land cx-verdict is-bad" data-ct-lands role="status" title="Flat: his ask is \$16\.7M a season \(\$15\.5M on a rising deal\)\."><i aria-hidden="true"><\/i><b>Below his range/);
 });
 
 test("taking his counter and sending a new offer are two named moves", () => {
   const {el} = mountPenda(clone(PENDA));
-  assert.match(el.innerHTML, /data-ct-act="accept" data-dock-label="Take his \$17\.0M × 2 flat"[^>]*data-dock-sub="Signs now on exactly his terms"/);
-  assert.match(el.innerHTML, /data-ct-act="send"[^>]*data-dock-sub="Judged afresh, not his counter"[^>]*>Send new offer</);
+  // Phase 2: taking his counter is under More, by its exact shape; the main button sends a new offer.
+  assert.match(el.innerHTML, /data-ct-act="accept" title="Signs now on exactly his terms">Take his \$17\.0M × 2 flat</);
+  assert.match(el.innerHTML, /data-ct-act="send"[^>]*title="Judged afresh, not his counter"[^>]*>Send new offer</);
   const t = clone(PENDA);
   t.counter = null; t.moves = ["offer", "final_offer", "step_away"];
   assert.match(mountPenda(t).el.innerHTML, /data-ct-act="send"[^>]*>Send offer</);
@@ -129,6 +130,6 @@ test("a stale answer draws the talks as they are now and says why, without signi
 
 test("taking his counter pays it the way the window shows (How you pay), not the automatic route", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/nba_gm_data/gui/contract-talks.js"), "utf8");
-  assert.match(src, /call\(handlers\.acceptCounter, inst\.talks\?\.counter, seen, terms\(\)\.route \|\| null\)/);
+  assert.match(src, /handlers\.acceptCounter, inst\.talks\?\.counter, seen, terms\(\)\.route \|\| null\)/);
   assert.ok(src.includes('acceptCounter: (counter, seen, route) => act("accept_counter", {...(counter ? {expect: counterPayload(counter)} : {}), ...(route ? {terms: {route}} : {})'));
 });

@@ -60,30 +60,32 @@ function loadTalks() {
   return sandbox.ContractTalks;
 }
 
+// Phase 2 (pass 4): the list became the "Other offers" / "Other teams" meter at the foot of the left column: the
+// strongest one, how many more, and each one in its hover. Before the market opens (your own free agent in June) it
+// says when other teams may bid instead of listing the teams he would fit.
 test('contract talks: the other teams\' offers are named as offers, rated without dollars, or "None yet"', () => {
   const talks = loadTalks();
   const logo = () => '';
-  const market = talks.suitorsMarkup({kind: 'free_agent', rivals: [{team: 'NYK', interest: 1}, {team: 'BOS', interest: 3}]}, logo);
-  assert.match(market, /<h4 class="ct-h">Other offers<\/h4>/);
-  assert.match(market, /<b>NYK<\/b>[\s\S]*<em>Low<\/em>/, 'an offer well short of what he would take today');
-  assert.match(market, /<b>BOS<\/b>[\s\S]*<em>Strong<\/em>/);
+  const market = talks.othersMeter({kind: 'free_agent', rivals: [{team: 'NYK', interest: 1}, {team: 'BOS', interest: 3}]}, logo);
+  assert.match(market, /<span class="cx-mlabel">Other offers<\/span>/);
+  assert.match(market, /<b>BOS<\/b><span>Strong<\/span><span>\+1<\/span>/, 'the strongest offer first');
+  assert.match(market, /title="BOS: Strong, NYK: Low"/, 'an offer well short of what he would take today reads Low');
   assert.doesNotMatch(market, /Watching|\$/, 'no "Watching" for a real offer, and no dollars');
-  assert.match(talks.suitorsMarkup({kind: 'free_agent', rivals: [], brief: {suitors: [{team: 'MIA', interest: 2}]}}, logo),
-    /Other offers<\/h4><p class="ct-none">None yet<\/p>/, 'on the market a team that only fits him is not an offer');
-  // Before the market opens (your own free agent in June) the list is still the teams he would fit.
-  assert.match(talks.suitorsMarkup({kind: 're_signing', brief: {suitors: [{team: 'MIA', interest: 1}]}}, logo), /Who else wants him[\s\S]*Watching/);
+  assert.match(talks.othersMeter({kind: 'free_agent', rivals: [], brief: {suitors: [{team: 'MIA', interest: 2}]}}, logo),
+    /Other offers<\/span><span class="cx-mval"><span class="cx-mnone">None yet<\/span>/, 'on the market a team that only fits him is not an offer');
+  assert.match(talks.othersMeter({kind: 're_signing', calendar: [{label: 'Jun 30 market opens', at: 100, tone: 'info'}], brief: {suitors: [{team: 'MIA', interest: 1}]}}, logo),
+    /Other teams<\/span><span class="cx-mval"><span>Bid from Jun 30<\/span>/);
+  // An extension: the teams he would fit, rated in words.
+  assert.match(talks.othersMeter({kind: 'extension', brief: {suitors: [{team: 'MIA', interest: 1}]}}, logo), /<b>MIA<\/b><span>Watching<\/span>/);
 });
-
-test('contract talks: two key dates are a small table, more stay on the strip', () => {
+// Phase 2: Key dates are always the small table (the strip is gone), shown before talks start.
+test('contract talks: key dates are a small table', () => {
   const talks = loadTalks();
-  const two = talks.calendarMarkup({calendar: [{label: 'Jul 4 last market day', at: 100, tone: 'due'}, {label: 'Jun 30', at: 0, tone: 'today'}]});
+  const two = talks.calendarTable([{label: 'Jun 30', at: 0, tone: 'today'}, {label: 'Jul 4 last market day', at: 100, tone: 'due'}]);
   assert.match(two, /<div class="ct-date-table" role="table" aria-label="Dates">/);
   assert.match(two, /<div class="ct-date-row is-today" role="row"><b role="cell">Jun 30<\/b><span role="cell">Today<\/span><\/div><div class="ct-date-row is-due" role="row"><b role="cell">Jul 4<\/b><span role="cell">Last market day<\/span><\/div>/);
-  assert.doesNotMatch(two, /ct-cal-dot/);
-  const three = talks.calendarMarkup({calendar: [{label: 'Sep 1', at: 0, tone: 'today'}, {label: 'Sep 4 answer', at: 4, tone: 'due'}, {label: 'Oct 20 window closes', at: 70, tone: 'due'}]});
-  assert.match(three, /class="ct-cal/);
+  assert.doesNotMatch(read('contract-talks.js'), /class="ct-cal-dot/, 'no strip is drawn');
 });
-
 test('contract talks: the salary reaches the most you may pay, even with no asking range today', () => {
   const talks = loadTalks();
   const max = {rising: {1: 23.6, 2: 23.6}, flat: {1: 23.6, 2: 23.6}};
@@ -99,7 +101,7 @@ test('contract talks: the salary reaches the most you may pay, even with no aski
   const far = talks.domain({range: {low: 1.8, high: 2.4}, brief: {byYears: []}, maxAavByPath: {rising: {1: 60}}});
   assert.ok(Math.abs(far.hi - 2.4 * 1.06) < 1e-9);
   assert.equal(far.top, 60);
-  assert.match(read('contract-talks.js'), /max="\$\{Math\.max\(d\.hi, d\.top \?\? 0\)\.toFixed\(1\)\}"/);
+  assert.match(read('contract-talks.js'), /max="\$\{Math\.max\(dom\.hi, dom\.top \?\? 0\)\.toFixed\(1\)\}"/);
   // Without the server's maximum the scale is as before.
   const old = talks.domain({range: {low: 10, high: 14}, brief: {byYears: []}});
   assert.ok(Math.abs(old.hi - 14 * 1.06) < 1e-9);
@@ -108,7 +110,7 @@ test('contract talks: the salary reaches the most you may pay, even with no aski
 test('a free agent\'s header says "Free agent", not the deal that ended', () => {
   const card = read('app-player-card.js');
   assert.match(card, /const contract = detail\.free_agent \? row\("Contract", "Free agent"\)/);
-  for (const [file, tag] of [['contract-talks.js', /contract-talks\.js\?v=talks1211/], ['contract-talks.css', /contract-talks\.css\?v=talks1211/], ['app-player-card.js', /app-player-card\.js\?v=[\w-]+"/]]) {
+  for (const [file, tag] of [['contract-talks.js', /contract-talks\.js\?v=[\w-]+"/], ['contract-talks.css', /contract-talks\.css\?v=[\w-]+"/], ['app-player-card.js', /app-player-card\.js\?v=[\w-]+"/]]) {
     assert.match(read('index.html'), tag, file);
   }
 });

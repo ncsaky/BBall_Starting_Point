@@ -473,6 +473,8 @@ function renderTradeRoom() {
 
 function wireTradeRoom() {
   const root = els.modalRoot;
+  alignTradeWants(root);
+  requestAnimationFrame(() => alignTradeWants(root));
   // Round 9: "Add or change players" lives in the top bar, beside Add a team.
   root.querySelector("[data-trade-view-switch]")?.addEventListener("click", (event) => { state.tradeView = event.currentTarget.dataset.tradeViewSwitch; renderTradeRoom(); });
   root.querySelectorAll(".tr-steps [data-offer-view]").forEach(button => button.addEventListener("click", () => chooseOfferView(button.dataset.offerView)));
@@ -1369,7 +1371,12 @@ const TRADE_ASSET_SORTS = {
   def: asset => tradeKnownNumber(asset.defense ?? asset.ratings?.defense),
   runway: asset => tradeKnownNumber(asset.upside_remaining),
   injury: asset => tradeKnownNumber(asset.health_risk),
-  contract: asset => { const values = Object.values(asset.salary_by_year || {}).map(Number).filter(value => value > 0); return values.length ? values[0] : null; },
+  contract: asset => {
+    // The salary of the contract season now (the first paid season on or after it), not the first one ever signed.
+    const from = typeof contractSeasonNow === "function" ? contractSeasonNow() : "";
+    const values = Object.entries(asset.salary_by_year || {}).filter(([season, value]) => (!from || season >= from) && Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)).map(([, value]) => Number(value));
+    return values.length ? values[0] : null;
+  },
   value: asset => tradeKnownNumber(asset.trade_value),
 };
 const TRADE_ASSET_ASCENDING = new Set(["name", "pos", "roles", "injury"]);
@@ -1425,7 +1432,19 @@ function assetColumn(title, payload, side, team, options = {}) {
 
 // Pages for the trade asset lists: as many rows as fit in the list's room, the rest on further pages. Works on the
 // rendered rows in place (no re-render, so it never interrupts the trade room while it loads).
+function alignTradeWants(root) {
+  // The two sides' "wants" lines can run to different heights (two lines against three): the shorter one is padded so
+  // both tables start at the same height and their headers sit side by side (pass 4, 2026-12-14).
+  const strips = [...root.querySelectorAll(".tr-picker > .trade-wants-strip")];
+  strips.forEach((strip) => { strip.style.minHeight = ""; });
+  if (strips.length > 1) {
+    const tall = Math.max(...strips.map((strip) => strip.getBoundingClientRect().height));
+    if (tall > 0) strips.forEach((strip) => { strip.style.minHeight = `${Math.ceil(tall)}px`; });
+  }
+}
+
 function fitTradeAssetPages(root) {
+  alignTradeWants(root);
   root.querySelectorAll("[data-trade-fit-side]").forEach((list) => {
     const side = list.dataset.tradeFitSide;
     const rows = [...list.querySelectorAll("tbody > tr")];

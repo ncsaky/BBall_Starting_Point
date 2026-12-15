@@ -789,37 +789,62 @@ function contractOptionMeaning(option, salary) {
     : `${year}: team option${option.kind === "rookie_option" ? " (rookie scale)" : ""}. The team chooses to keep him${pay} or let him go; not guaranteed yet.`;
 }
 
+// The contract season the game counts in today (offseason_calendar.contract_season): it moves to the next season the
+// day the offseason opens (June 17), while the save's own season label waits for the October rollover. Contract text
+// counts from it, so a finished season is never part of a deal still to pay (Pass 4). The server sends it when known.
+function contractSeasonNow() {
+  if (typeof state === "undefined") return "";
+  const save = state?.home?.save || {};
+  return String(save.contract_season || state?.data?.dashboard?.contract_season || save.season || "");
+}
+
+// Seasons where a later deal begins inside one contract (an extension signed while the old deal ran): the server's
+// deal_starts (save.contract_deal_starts), or the starts of the trade lists' contract_terms, split at the same seasons.
+function contractDealStarts(row) {
+  if (Array.isArray(row?.deal_starts)) return row.deal_starts.map(String);
+  return (row?.contract_terms || []).map((term) => String(term?.start_season || "")).filter(Boolean);
+}
+
 // A deal's length counts signed years only, then names the option years after them: "$11.7M × 2" + "team option".
-// Returns {signed, options, text, title}; `from` is the first season to count (this season).
-function contractSpan(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "") {
+// Signed years split where a later deal begins, never at a raise: "$43.7M × 1, $56.4M × 2" (the trade lists' format,
+// user-requested). Returns {signed, options, deals, text, title}; `from` is the first season to count (this season).
+function contractSpan(row, from = contractSeasonNow()) {
   const paid = Object.entries(row?.salary_by_year || {})
     .filter(([season, value]) => (!from || season >= from) && Number(value) > 0)
     .sort(([a], [b]) => a.localeCompare(b));
+  const starts = new Set(contractDealStarts(row));
   const signed = paid.filter(([season]) => !contractOptionFor(row, season));
   const options = paid.map(([season, value]) => ({...contractOptionFor(row, season), salary: Number(value)})).filter((option) => option.kind);
-  const first = signed[0] || paid[0];
-  const base = !first ? "—" : signed.length ? contractLabel(first[1], signed.length) : money(first[1]);
+  const deals = [];
+  for (const [season, value] of signed) {
+    if (!deals.length || starts.has(season)) deals.push({start: season, salary: Number(value), years: 1});
+    else deals[deals.length - 1].years += 1;
+  }
+  const base = !paid.length ? "—" : deals.length ? deals.map((deal) => contractLabel(deal.salary, deal.years)).join(", ") : money(paid[0][1]);
   const kinds = [...new Set(options.map((option) => option.name))];
   const words = kinds.map((name) => {
     const count = options.filter((option) => option.name === name).length;
     return count > 1 ? `${count} ${name.toLowerCase()}s` : name.toLowerCase();
   }).join(" + ");
-  const schedule = paid.map(([season, value]) => {
+  // Every season with its salary (the raises), where an extension begins, and the option years.
+  const schedule = paid.map(([season, value], index) => {
     const option = contractOptionFor(row, season);
-    return `${shortSeasonLabel(season)} ${money(value)}${option ? ` (${option.name.toLowerCase()})` : ""}`;
+    const note = option ? option.name.toLowerCase() : index > 0 && starts.has(season) ? "extension begins" : "";
+    return `${shortSeasonLabel(season)} ${money(value)}${note ? ` (${note})` : ""}`;
   }).join(" · ");
-  return {signed: signed.length, options, base, words, text: words ? `${base} + ${words}` : base, title: schedule};
+  return {signed: signed.length, options, deals, base, words, text: words ? `${base} + ${words}` : base, title: schedule};
 }
 
 // The same as markup: the signed part, then the option part in its own colour (team options blue, player options pink).
-// `stacked` puts the option part on its own line (narrow columns).
-function contractSpanMarkup(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "", {stacked = false} = {}) {
+// `stacked` puts the option part on its own line (narrow columns). "$X × N" never breaks inside itself.
+function contractSpanMarkup(row, from = contractSeasonNow(), {stacked = false} = {}) {
   const span = contractSpan(row, from);
-  if (!span.options.length) return `<span title="${escapeAttr(span.title)}">${escapeHtml(span.base)}</span>`;
+  const base = escapeHtml(span.base).replaceAll(" × ", "\u00a0×\u00a0");
+  if (!span.options.length) return `<span title="${escapeAttr(span.title)}">${base}</span>`;
   const who = span.options.every((option) => option.who === "player") ? "player" : span.options.every((option) => option.who === "team") ? "team" : "mixed";
   const tip = [span.title, ...span.options.map((option) => contractOptionMeaning(option, option.salary))].join("\n");
   const tag = stacked ? "small" : "span";
-  return `<span class="contract-span${stacked ? " is-stacked" : ""}" title="${escapeAttr(tip)}">${escapeHtml(span.base)}<${tag} class="contract-option-words is-${who}-option"> + ${escapeHtml(span.words)}</${tag}></span>`;
+  return `<span class="contract-span${stacked ? " is-stacked" : ""}" title="${escapeAttr(tip)}">${base}<${tag} class="contract-option-words is-${who}-option"> + ${escapeHtml(span.words)}</${tag}></span>`;
 }
 
 function playerHeadshotMarkup(row, className = "player-headshot") {
@@ -842,7 +867,8 @@ function summaryPlayerNameCell(row, interactive = false, includePortrait = false
 function playerInjuryStatusMarkup(row) {
   if (!isPlayerInjured(row.health)) return "";
   const games = injuryGamesRemaining(row);
-  const description = games === null ? "Injured" : `Injured, ${games} game${games === 1 ? "" : "s"} remaining`;
+  const back = games === null && typeof injuryReturnWords === "function" ? injuryReturnWords(row) : "";
+  const description = games === null ? `Injured${back ? `, ${back}` : ""}` : `Injured, ${games} game${games === 1 ? "" : "s"} remaining`;
   return `<span class="season-injury-status" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">✚</span>${games === null ? "" : `<span>${games}</span>`}</span>`;
 }
 
@@ -947,12 +973,30 @@ function playerRestButtonMarkup(row, editable) {
 
 function injuryGamesRemaining(row) {
   if (!isPlayerInjured(row.health)) return null;
+  // Pass 4: no count when the schedule can't give one (the summer: no team plays until opening night). Cason
+  // Wallace's ACL tear read "Back next game" in June; injuryReturnWords says when he is expected back instead.
+  if (row.health?.schedule === "unknown") return null;
   const labelMatch = String(row.health?.label || "").match(/~\s*(\d+)\s*g/i);
   if (labelMatch) return Number(labelMatch[1]);
   const remaining = row.health?.days_left;
   if (remaining == null || remaining === "") return null;
   const daysLeft = Number(remaining);
   return Number.isFinite(daysLeft) ? Math.max(1, Math.round(daysLeft / 2.4)) : null;
+}
+
+// When an injured player is expected back, for a screen that can't count games: "back around Feb 2", with the year
+// when it is not within the next ten months ("back around Oct 21, 2034"). "" without a return date.
+function injuryReturnWords(row) {
+  const back = String(row?.health?.return_date || "").slice(0, 10);
+  const [year, month, day] = back.split("-").map(Number);
+  if (!year || !month || !day) return "";
+  const app = typeof state === "undefined" ? null : state;
+  const today = String(app?.home?.save?.current_date || app?.data?.dashboard?.current_date || "").slice(0, 10);
+  const [ty, tm, td] = today.split("-").map(Number);
+  const far = !ty || (Date.UTC(year, month - 1, day) - Date.UTC(ty, (tm || 1) - 1, td || 1)) > 300 * 86400000;
+  const words = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", ...(far ? {year: "numeric"} : {}), timeZone: "UTC"});
+  return `back around ${words}`;
 }
 
 function gamesMissedFromRow(row) {

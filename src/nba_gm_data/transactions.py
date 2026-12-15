@@ -2811,6 +2811,11 @@ def prune_trade_offers_touching_assets(save: dict[str, Any], asset_keys: set[str
         context = offer.setdefault("offer_context", {})
         if context.get("status") != "pending_user_review":
             continue
+        talk = offer.get("talk") or {}
+        if (talk.get("kind") == "buy" and talk.get("stage") not in (None, "over") and len(talk.get("options") or []) > 1):
+            # Pass 4: a buyer asking about several of your players goes on about the ones still here when one moves
+            # (trade_talks.unavailable_check decides, move by move); closing it here ended the whole talk first.
+            continue
         if proposal_asset_identity_keys(offer).intersection(asset_keys):
             context["status"] = "stale_asset_moved"
             context["stale_reason"] = "An asset in this offer moved, was waived, or became unavailable."
@@ -3005,6 +3010,92 @@ def recently_signed_player_ids(canonical_or_save: dict[str, Any], as_of_date: st
     return restricted
 
 
+def signing_trade_hold_until(canonical_or_save: dict[str, Any], player_id: str, as_of_date: str | None = None) -> str | None:
+    """The first day a player held by the signing rule can be traded (ISO date), by the same rule as
+    ``recently_signed_player_ids``: his contract's ``trade_eligible_date`` when it has one (December 15, January 15 after
+    a big Bird raise, or three months after a late signing: Luka Dončić signed Sep 30 2033 → Dec 30), else the older
+    December 1 rule. None when the rule does not hold him today."""
+    current = parse_iso_date(as_of_date or ((canonical_or_save.get("meta") or {}).get("current_date")) or CANONICAL_START_DATE)
+    if current is None:
+        return None
+    pid = str(player_id)
+    override = (canonical_or_save.get("contract_overrides") or {}).get(pid) or {}
+    dated = override.get("trade_eligible_date")
+    if not dated:
+        contract = next((row for row in canonical_or_save.get("contracts", []) or []
+                         if str(row.get("player_id")) == pid and row.get("trade_eligible_date")), None)
+        dated = (contract or {}).get("trade_eligible_date")
+    if dated:
+        eligible = parse_iso_date(dated)
+        return eligible.isoformat() if eligible and eligible > current else None
+    ends = []
+    for log in canonical_or_save.get("transaction_logs", []):
+        if log.get("transaction_type") not in SIGNING_TRANSACTION_TYPES or log.get("status") not in {"applied_to_save_ledger", "applied"}:
+            continue
+        signed_on = parse_iso_date(log.get("date"))
+        if signed_on is None or pid not in {str(p) for p in transaction_log_signed_player_ids(log)}:
+            continue
+        unlock = date(signed_on.year, RECENTLY_SIGNED_UNLOCK_MONTH, RECENTLY_SIGNED_UNLOCK_DAY)
+        if signed_on <= current < unlock:
+            ends.append(unlock)
+    return max(ends).isoformat() if ends else None
+
+
+def recent_trade_hold_until(canonical_or_save: dict[str, Any], player_id: str, as_of_date: str | None = None,
+                            days: int = RECENTLY_TRADED_DAYS) -> tuple[str, str] | None:
+    """Why ``recently_traded_player_ids`` holds a player today and the first day he can be traded: ("traded", ISO)
+    for a trade in the last ``days`` days, ("claimed", ISO) for a waiver claim (30 days from the claim, or from Oct 1
+    for a summer claim), whichever ends later. None when neither holds him."""
+    current = parse_iso_date(as_of_date or ((canonical_or_save.get("meta") or {}).get("current_date")) or CANONICAL_START_DATE)
+    if current is None:
+        return None
+    pid = str(player_id)
+    holds: list[tuple[date, str]] = []
+    for entry in canonical_or_save.get('waiver_wire', []):
+        if entry.get('status') == 'claimed' and str(entry.get('player_id')) == pid:
+            claimed = parse_iso_date(entry.get('resolved_date'))
+            if claimed is not None:
+                start = claimed if claimed.month < 7 or claimed.month >= 10 else date(claimed.year, 10, 1)
+                if current < start or (current - start).days < 30:
+                    holds.append((start + timedelta(days=30), "claimed"))
+    for log in canonical_or_save.get("transaction_logs", []):
+        if log.get("transaction_type") != "trade" or log.get("status") not in {"applied_to_save_ledger", "applied"}:
+            continue
+        traded_on = parse_iso_date(log.get("date"))
+        if traded_on is None or pid not in {str(p) for p in transaction_log_player_ids(log)}:
+            continue
+        if 0 <= (current - traded_on).days < int(days):
+            holds.append((traded_on + timedelta(days=int(days)), "traded"))
+    if not holds:
+        return None
+    until, kind = max(holds)
+    return kind, until.isoformat()
+
+
+def trade_hold_date_words(iso: str | None) -> str:
+    """"Dec 30" (the style guide's dates)."""
+    day = parse_iso_date(iso)
+    return f"{day.strftime('%b')} {day.day}" if day else ""
+
+
+def signed_hold_issue(canonical_or_save: dict[str, Any], label: str, player_id: str, as_of_date: str | None = None) -> str:
+    """The trade-rule words for a player the signing rule holds, with his real date (Pass 4: it said "until Dec. 1"
+    for every signing, Luka Dončić's Dec 30 included, even after Dec 1)."""
+    until = signing_trade_hold_until(canonical_or_save, player_id, as_of_date)
+    return (f"{label} signed recently and cannot be traded until {trade_hold_date_words(until)}." if until
+            else f"{label} signed recently and cannot be traded yet.")
+
+
+def traded_hold_issue(canonical_or_save: dict[str, Any], label: str, player_id: str, as_of_date: str | None = None,
+                      days: int = RECENTLY_TRADED_DAYS) -> str:
+    """The trade-rule words for a player held after a trade (or a waiver claim), with the reason and date."""
+    hold = recent_trade_hold_until(canonical_or_save, player_id, as_of_date, days)
+    if hold and hold[0] == "claimed":
+        return f"{label} was claimed off waivers recently and cannot be traded until {trade_hold_date_words(hold[1])}."
+    until = f" and cannot be traded until {trade_hold_date_words(hold[1])}" if hold else ""
+    return f"{label} was traded within the last {days} days{until}."
+
+
 def trade_live_validation_issues(save: dict[str, Any], proposal: dict[str, Any], date_value: str | None = None) -> list[str]:
     issues: list[str] = []
     roster_overrides = save.get("roster_overrides") or {}
@@ -3083,13 +3174,13 @@ def trade_live_validation_issues(save: dict[str, Any], proposal: dict[str, Any],
         for asset in proposal.get(side, []) or []:
             if asset.get("kind") == "player" and asset.get("id") in recent:
                 label = asset.get("label") or asset.get("name") or asset.get("id") or "Player"
-                issues.append(f"{label} was traded within the last {RECENTLY_TRADED_DAYS} days.")
+                issues.append(traded_hold_issue(save, label, asset.get("id"), date_value))
     recently_signed = recently_signed_player_ids(save, date_value)
     for side in ["from_assets", "to_assets"]:
         for asset in proposal.get(side, []) or []:
             if asset.get("kind") == "player" and asset.get("id") in recently_signed:
                 label = asset.get("label") or asset.get("name") or asset.get("id") or "Player"
-                issues.append(f"{label} signed recently and cannot be traded until Dec. 1.")
+                issues.append(signed_hold_issue(save, label, asset.get("id"), date_value))
     return sorted(dict.fromkeys(issues))
 
 
@@ -5997,9 +6088,11 @@ def trade_legality(canonical: dict[str, Any], proposal: TradeProposal, config: d
                 elif goat_exception_player(player):
                     issues.append("LeBron James is a GOAT exception and cannot be traded.")
                 if asset["id"] in recent_players:
-                    issues.append(f"{asset.get('label', asset.get('id'))} was traded within the last {RECENTLY_TRADED_DAYS} days.")
+                    issues.append(traded_hold_issue(canonical, asset.get('label', asset.get('id')), asset["id"],
+                                                    transaction_reference_date(canonical, proposal)))
                 if asset["id"] in recently_signed:
-                    issues.append(f"{asset.get('label', asset.get('id'))} signed recently and cannot be traded until Dec. 1.")
+                    issues.append(signed_hold_issue(canonical, asset.get('label', asset.get('id')), asset["id"],
+                                                    transaction_reference_date(canonical, proposal)))
             elif asset["kind"] == "pick":
                 pick = pick_by_id(canonical, asset["id"])
                 if not pick or pick.get("current_owner_team_id") != team_id:

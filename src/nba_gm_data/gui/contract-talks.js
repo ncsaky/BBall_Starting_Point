@@ -1,7 +1,19 @@
-/* Contract talks: front-end-only mock-up of the negotiation screen (design pass; sample data only).
+/* Contract talks: the negotiation screen for extensions, your own free agents in June and the open market (demo
+   samples with ?talksdemo=1; the server's talks otherwise, see REAL MODE below).
 
-   WIRING SEAM (what a later pass connects to the server)
-   ------------------------------------------------------
+   LAYOUT (pass 4, phase 2): two columns. Left, "Where it stands": the status and its date, relationship and agency,
+   the two sides' figures with the gap, what matters to him (only what he has told you, "N not learned" with Ask), the
+   conversation, and three labelled meters (his patience, leverage with its "i", other teams or offers). Right, "Your
+   offer": one form (Salary with its track and his current salary, Years, Paid as, By year, Promises, Payroll: the
+   game's four-year payroll chart with this deal in it). A bar pinned under the form holds the verdict (a word, never
+   a number), "Make it final", More (the quieter moves) and the one main button. The moves stay in the page: none are
+   handed to the app's action area (talk-dock.js), which only hides the sim buttons for an extension (data-ct-nosim).
+   Keyboard: Tab runs the form in order; arrows move within Years and the More menu; Enter in the salary box sends
+   through the main button; Escape closes More. The mouse wheel over a column scrolls that column only (columnWheel).
+   The signing page (app-free-agency.js) uses the same layout and these helpers (payrollChart, columnWheel).
+
+   WIRING SEAM
+   -----------
    ContractTalks.demoEnabled()          true with ?talksdemo=1 or localStorage.nbaGmTalksDemo === "1".
    ContractTalks.pageMarkup(detail)     markup for the player page's "Contract talks" tab. It builds sample `talks` from
                                         the open player (name, headshot, age, current contract) and renders them.
@@ -37,7 +49,7 @@
      brief:    {years, now, ask:{aav,years},
                 byYears:[{years, low, high, state:"open"|"preferred"|"no"}],
                 suitors:[{team, interest 1..3}], comparables:[{name, headshot, aav, years}]},
-     calendar: [{label, at 0..100, tone:"today"|"due"|"info"}],   // thin dated strip
+     calendar: [{label, at 0..100, tone:"today"|"due"|"info"}],   // Key dates (a small table before talks)
      replacement: {name, headshot} | null,  // his stand-in on your roster
      deal:     {rows:[{season, salary}], promises:["28 minutes a game"]},     // once signed
      payroll:  {seasons, rows:[{id, name, salary_by_year}], capByYear, payrollByYear, changedId, colorIds, scaleMaximum} | null,
@@ -47,7 +59,8 @@
    Each handler returns the next `talks` (or a promise of it; goTo may return nothing).
    terms = {aav, years, promises[], minutes}.
 
-   The four-year payroll chart on a signed screen is the game's own salaryHorizonChart (app.js), reached as a global.
+   The four-year payroll chart (offer form and signed view) is the game's own salaryHorizonChart, reached as a global:
+   signed salaries and dead money as the cap sheet and the tax and apron checks count them, no cap holds.
 
    REAL MODE (flag off): realFor(detail, options) says whether a player's page gets the talks tab as its first tab
    (extension-eligible player on the user's team; it replaces the Contract Extension tab). The page then loads
@@ -120,7 +133,11 @@
   /* ---------- sample data (all numbers scaled from the open player's current salary) ---------- */
   function context(detail) {
     const id = detail?.player_id || detail?.id || detail?.name || "player";
-    const first = (detail?.salary_seasons || []).find((r) => Number(r.salary_millions) > 0);
+    // Contracts count from the season the game counts in today (it moves on June 17, before the save's own season
+    // label): a finished season is not part of a deal (pass 4, from worker K's review).
+    const now = (() => { try { const sv = typeof state !== "undefined" ? state?.home?.save || {} : {}; return String(sv.contract_season || sv.season || ""); } catch { return ""; } })();
+    const live = (season) => !now || String(season) >= now;
+    const first = (detail?.salary_seasons || []).find((r) => Number(r.salary_millions) > 0 && live(r.season)) || (detail?.salary_seasons || []).find((r) => Number(r.salary_millions) > 0);
     const salary = Math.max(2, Number(first?.salary_millions) || 12);
     const caps = detail?.cap_by_year ? Object.entries(detail.cap_by_year).slice(0, 4).map(([season, row]) => ({season, payroll: Number(row.cap_payroll_millions), taxRoom: Number(row.tax_space_millions)})) : [];
     let also = [], comps = [], replacement = null, minutes = 28, payroll = null;
@@ -129,8 +146,9 @@
       const agency = agencyFor(id);
       also = mine.filter((p) => p.id !== id && agencyFor(p.id).id === agency.id && p.headshot_url).slice(0, 2).map((p) => ({name: p.name, headshot: p.headshot_url}));
       const pos = detail?.position;
-      const yrs = (p) => Object.values(p.salary_by_year || {}).filter((v) => Number(v) > 0).length;
-      const first1 = (p) => Number(Object.values(p.salary_by_year || {}).find((v) => Number(v) > 0)) || 0;
+      const ahead = (p) => Object.entries(p.salary_by_year || {}).filter(([season, v]) => live(season) && Number(v) > 0).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => Number(v));
+      const yrs = (p) => ahead(p).length;
+      const first1 = (p) => ahead(p)[0] || 0;
       comps = mine.filter((p) => p.id !== id && p.headshot_url && Math.abs(first1(p) - salary) <= salary * 0.3 && first1(p) > 0).slice(0, 3)
         .map((p) => ({name: p.name, headshot: p.headshot_url, aav: first1(p), years: Math.max(1, yrs(p))}));
       const rep = mine.find((p) => p.id !== id && p.position === pos && p.headshot_url) || mine.find((p) => p.id !== id && p.headshot_url && String(p.position || "")[0] === String(pos || "")[0]);
@@ -407,7 +425,8 @@
   // him a season (a flat $15.5M is not his rising $15.5M).
   function tableOf(t) {
     const you = t.standingBid || t.lastOffer || null;
-    const him = t.counter || (t.status === "signed" ? t.lastOffer : t.ask || null);
+    // Before he states what he wants from you, a free agent's market ask (the free-agent table's) stands as his ask.
+    const him = t.counter || (t.status === "signed" ? t.lastOffer : t.ask || t.marketAsk || null);
     let gap = "";
     if (you && him) {
       const d = Math.abs(worthOf(t, him) - worthOf(t, you));
@@ -435,53 +454,6 @@
   // pattern, and an agent's message is just a left-hand bubble.
   function marksMarkup(marks) { return (marks || []).map((m) => `<span class="ct-mark"><i aria-hidden="true"></i>${esc(m)}</span>`).join(""); }
   function offerLine(o) { return `<span class="ct-offer"><b>${esc(contract(o.aav, o.years))}</b>${marksMarkup(promiseMarks(o))}</span>`; }
-  const face = (who, cls = "") => (who.headshot ? `<img class="ct-face ${cls}" src="${esc(who.headshot)}" alt="${esc(who.name)}" title="${esc(who.name)}">` : `<span class="ct-face ct-face-blank ${cls}" title="${esc(who.name)}" aria-hidden="true">${esc(String(who.name || "?")[0])}</span>`);
-
-  // Leverage: the dot sits left when you hold the upper hand and right when he does; the colour fills from the middle
-  // toward whoever has it. The hover list is only what the game really weighs (talks.leverageNotes).
-  function leverageSay(lev) { return lev < 0.4 ? "You have the upper hand" : lev > 0.6 ? "He has the upper hand" : "Even"; }
-  function leverageMarkup(t, g, p) {
-    const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
-    const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
-    // UI notes Dec 10, evening: what the bar's marks mean is an "i" note beside the heading; the bar's own hover box
-    // lists what is moving it.
-    const about = "Who needs this deal more. It moves his price: with the upper hand you can sign him for less, and when he has it he asks for more.";
-    const marks = "The white mark is where it stands now. Toward You, the fill is blue: you hold the upper hand. Toward Him, it is orange: he does. The fill runs from the middle out to the mark. Hover the bar for what is moving it.";
-    const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
-    return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}. ${esc(about)}">
-      <div class="ct-tug-head"><h4 class="ct-h">Leverage${infoMark([["Leverage", about], ["The bar", marks]], "ct-tug-info")}</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
-      <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
-        <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
-        <span class="ct-tug-r">Him</span></div>
-      ${why}</div>`;
-  }
-
-  function readMarkup(t, prev, logo) {
-    const g = geometry(t), p = prev ? geometry(prev) : g, animate = Boolean(prev);
-    const fills = t.priorities.map((pr) => {
-      const was = animate ? p.prio[pr.key] : pr.value, known = pr.value != null;
-      const from = was == null ? 0 : was;
-      return `<div class="ct-prio${known ? "" : " is-unknown"}" data-ct-prio="${esc(pr.key)}"><span class="ct-prio-name">${esc(pr.label)}</span><span class="ct-prio-bar"><i data-ct-to="width:${known ? pct(pr.value) : "0%"}" style="width:${pct(from)}"></i></span><span class="ct-prio-q${known ? "" : " is-on"}" aria-hidden="${known}">?</span></div>`;
-    }).join("");
-    const also = t.also?.length ? `<div class="ct-also"><span>Also represents</span>${t.also.map((a) => face(a)).join("")}</div>` : "";
-    return `<section class="ct-col ct-read" aria-label="The read">
-      <h4 class="ct-h">The read</h4>
-      <div class="ct-relrow ct-agencyrow"><span>Agency</span><b class="ct-status" title="${esc(`${t.agency.name}: ${String(t.agency.style || "").toLowerCase()} first`)}">${esc(t.agency.name)}</b></div>
-      <div class="ct-relrow"><span>Relationship</span><b class="ct-status is-${REL_TONE[t.relationship] || "accent"}"><i aria-hidden="true"></i>${esc(t.relationship)}</b></div>
-      ${also}
-      <h4 class="ct-h">What matters to him</h4>
-      <div class="ct-prios">${fills}</div>
-      ${leverageMarkup(t, g, p)}
-      ${suitorsMarkup(t, logo)}
-    </section>`;
-  }
-
-  function moodMarkup(t, prev) {
-    const steps = MOODS.map((m, i) => `<span class="ct-step${i === t.mood ? " is-now" : ""}" style="--tint:${MOOD_COLORS[i]}"><i></i><em>${m}</em></span>`).join("");
-    const worse = prev && t.mood > prev.mood;
-    return `<div class="ct-patience"><div class="ct-subrow"><h4 class="ct-sub">His patience</h4></div><div class="ct-mood${worse ? " is-worse" : ""}${t.mood >= 3 ? " is-hot" : ""}" style="--now:${MOOD_COLORS[t.mood]}" role="img" aria-label="His patience: ${MOODS[t.mood]}">
-      <b class="ct-mood-dot" data-ct-to="left:${moodSpot(t)}" style="left:${moodSpot(prev || t)}"></b>${steps}</div></div>`;
-  }
 
   // Key dates (UI notes Dec 10: "Sep 4 answer", "Oct 1" and "Oct 20 window closes" piled up under one another). Each
   // label is centred on its dot, or starts or ends at it near the strip's edges; one that would touch the label before
@@ -512,14 +484,6 @@
     }).join("");
     return `<div class="ct-dates"><div class="ct-subrow"><h4 class="ct-sub">Key dates</h4></div><div class="ct-date-table" role="table" aria-label="Dates">${rows}</div></div>`;
   }
-  function calendarMarkup(t) {
-    const items = [...(t.calendar || [])].sort((a, b) => a.at - b.at);
-    if (items.length <= 2) return calendarTable(items);
-    const placed = calendarLayout(items, CAL_WIDTH);
-    const deepest = Math.max(0, ...placed.map((p) => p.row));
-    const dots = items.map((c, i) => `<span class="ct-cal-dot is-${esc(c.tone)}${calClasses(placed[i])}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`).join("");
-    return `<div class="ct-dates"><div class="ct-subrow"><h4 class="ct-sub">Key dates</h4></div><div class="ct-cal${deepest ? ` has-row${deepest}` : ""}" role="list" aria-label="Dates"><span class="ct-cal-line"></span>${dots}</div></div>`;
-  }
   // The same layout with the labels' drawn widths and the strip's own width (a page drawn hidden keeps the estimate).
   function fitCalendar(root) {
     const cal = root?.querySelector?.(".ct-cal");
@@ -538,24 +502,33 @@
     if (deepest) cal.classList.add(`has-row${deepest}`);
   }
 
-  // Where are we: one plain headline, then the table (you, the gap, him).
-  function statusMarkup(t) {
-    const head = effectiveHeadline(t);
+  // Where are we: one plain headline with its date, then the table (you, the gap, him).
+  function statusMarkup(t, ui) {
+    const head = effectiveHeadline(t) || (t.status === "before" ? {text: "Talks not started", tone: "accent"} : null);
     if (!head) return "";
     const tb = tableOf(t);
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
     const since = t.standingBid && tb.you === t.standingBid ? `since ${t.standingBid.since}` : "";
     // What each side's figure is (PASS1-1213): his live counter or his stated ask, your last offer or the one on the
     // table, each with its shape and salaries, how your last one landed with him, and when his counter runs out.
-    const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer on the table" : "Your last offer";
+    const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer on the table" : tb.you ? "Your last offer" : "Your offer";
     const himWho = t.status === "signed" ? "Signed" : tb.him === t.counter ? "His counter" : "His ask";
     const landed = tb.you === t.lastOffer && t.lastOffer?.lands && t.status !== "signed" ? LANDED[t.lastOffer.lands] || "" : "";
-    const side = (cls, who, o, extra = "", tone = "") => `<div class="ct-side is-${cls}"><span class="ct-who">${esc(who)}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-terms">${esc(termsLine(t, o))}</span><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${o.guaranteed === false ? marksMarkup(["Non-guaranteed"]) : ""}${extra ? `<span class="ct-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
+    // His counter can be put into the form with one press; the main button then takes it.
+    const use = t.counter && tb.him === t.counter && can(t, "accept_counter") && !t.standingBid && t.status !== "waiting" && ui && !isCounterDraft(t, ui.draft)
+      ? chip("data-ct-useterms", "Use his terms", "cx-use") : "";
+    const market = (o) => Boolean(o) && o === t.marketAsk;
+    const none = (cls) => (cls === "you" ? "None yet" : "Not asked yet");
+    const side = (cls, who, o, extra = "", tone = "") => `<div class="ct-side is-${cls}"><span class="ct-who">${esc(who)}</span>${o ? `<b class="ct-fig"${market(o) ? ` title="His market ask, as the free-agent table shows it: what rival teams bid against. It moves each day; ask him what he wants from you."` : ""}>${esc(contract(o.aav, o.years))}</b><span class="ct-terms">${esc(market(o) ? "Market ask" : termsLine(t, o))}</span><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${o.guaranteed === false ? marksMarkup(["Non-guaranteed"]) : ""}${extra ? `<span class="ct-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b><span class="ct-terms">${none(cls)}</span>`}</div>`;
     const lapsed = t.lapsed && !t.counter ? `<p class="ct-state-sub ct-lapsed">His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</p>` : "";
-    const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw" ${dock("more", ["Takes your offer back"])}>Withdraw</button>` : "";
-    return `<div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>${withdraw}</div>
-      ${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}${lapsed}
-      ${tb.you || tb.him ? `<div class="ct-table">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="ct-gap">${esc(tb.gap)}</div>${side("him", himWho, tb.him, until)}</div>` : ""}</div>`;
+    const when = whenLine(t);
+    // Who he is to you: the relationship, and his agency in plain text (user, 2026-12-01: no logos).
+    const rel = t.relationship ? `<div class="ct-relrow"><span>Relationship</span><b class="ct-status is-${REL_TONE[t.relationship] || "accent"}"><i aria-hidden="true"></i>${esc(t.relationship)}</b></div>` : "";
+    const agency = t.agency?.name ? `<div class="ct-relrow ct-agencyrow"><span>Agency</span><b class="ct-status" title="${esc(`${t.agency.name}: ${String(t.agency.style || "").toLowerCase()} first`)}">${esc(t.agency.name)}</b></div>` : "";
+    const facts = rel || agency ? `<div class="cx-facts">${rel}${agency}</div>` : "";
+    return `<div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>${when ? `<span class="cx-when">${esc(when)}</span>` : ""}</div>
+      ${facts}${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}${lapsed}
+      ${tb.you || tb.him || t.status === "before" ? `<div class="ct-table">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="ct-gap"><span>${esc(tb.gap)}</span>${use}</div>${side("him", himWho, tb.him, until)}</div>` : ""}</div>`;
   }
 
   function entryMarkup(e, t, logo, i, fresh) {
@@ -610,49 +583,11 @@
       const from = was(m.key) ?? m.v;
       return `<span class="ct-tick is-${m.key}${lean}" style="--lt:${(maxRow - m.row) * 14}px;left:${at(from)}" data-ct-to="left:${at(m.v)}"><i></i><em>${esc(m.n)}</em></span>`;
     }).join("");
-    const ends = `<span class="ct-end" data-ct-end="low" style="left:${at(pb.l)}" data-ct-to="left:${at(b.l)}">${esc(money(b.low))}</span><span class="ct-end" data-ct-end="high" style="left:${at(pb.l + pb.w)}" data-ct-to="left:${at(b.l + b.w)}">${esc(money(b.high))}</span>`;
-    return `<div class="ct-track" style="--rail:${(labels.length ? maxRow + 1 : 0) * 14 + 13}px"><span class="ct-rail"></span><i class="ct-band" data-ct-to="left:${at(b.l)};width:${span(b.w)}" style="left:${at(pb.l)};width:${span(pb.w)}"></i>${ticks}${ends}${o.input || ""}</div>`;
-  }
-
-  // "What he'd sign for": a range per contract length on one dollar axis, his salary now, comparable deals as dots.
-  function chartMarkup(t) {
-    const b = t.brief, rows = b.byYears;
-    const lows = rows.map((r) => r.low).filter((v) => v != null), highs = rows.map((r) => r.high).filter((v) => v != null);
-    if (!highs.length) { const base = Math.max(1, b.now || t.player?.salary || 5); lows.push(base * 0.8); highs.push(base * 1.2); }
-    const rawLo = Math.min(...lows, b.now) * 0.9, rawHi = Math.max(...highs) * 1.04;
-    const step = [1, 2, 5, 10, 20, 50].find((n) => (rawHi - rawLo) / n <= 5) || 50;
-    const lo = Math.floor(rawLo / step) * step, hi = Math.ceil(rawHi / step) * step;
-    const x = (v) => ((v - lo) / (hi - lo)) * 100;
-    const ticks = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v);
-    const LAB = 52, pos = (p) => `calc(${LAB}px + (100% - ${LAB}px) * ${(p / 100).toFixed(4)})`;
-    let dotCount = 0;
-    const rowHtml = rows.map((r) => {
-      const label = `${r.years} ${r.years === 1 ? "yr" : "yrs"}`;
-      if (r.state === "not_today") return `<div class="ct-crow is-no is-nottoday"><span class="ct-clab">${label}</span><div class="ct-ctrack"><span class="ct-cno" title="${esc(r.reason || "")}">Not today</span></div></div>`;
-      if (r.state === "no") return `<div class="ct-crow is-no"><span class="ct-clab">${label}</span><div class="ct-ctrack"><span class="ct-cno">${esc(r.reason || "Not interested")}</span></div></div>`;
-      const dots = b.comparables.filter((c) => c.years === r.years && c.aav >= lo && c.aav <= hi).map((c) => (dotCount++, `<i class="ct-cdot" style="left:${x(c.aav).toFixed(2)}%" title="${esc(`${c.name} ${contract(c.aav, c.years)}`)}"></i>`)).join("");
-      const l = x(r.low), w = x(r.high) - x(r.low);
-      return `<div class="ct-crow is-${r.state}"><span class="ct-clab">${label}</span><div class="ct-ctrack"><i class="ct-cband" title="${esc(`${money(r.low)} to ${money(r.high)}`)}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></i>${r.state === "preferred" ? `<em class="ct-pref" style="left:calc(${(l + w).toFixed(2)}% + 8px)">Prefers</em>` : ""}${dots}</div></div>`;
-    }).join("");
-    const axis = ticks.map((v) => `<span class="${x(v) > 93 ? "is-end" : ""}" style="left:${pos(x(v))}">$${v}M</span>`).join("");
-    const grid = ticks.map((v) => `<i class="ct-cgrid" style="left:${pos(x(v))}"></i>`).join("");
-    return `<div class="ct-chart"><div class="ct-subrow"><h4 class="ct-sub">What he'd sign for</h4>${dotCount ? `<span class="ct-legend"><i aria-hidden="true"></i>Comparable deals</span>` : ""}</div>
-      <div class="ct-cplot">${grid}<span class="ct-cnow" style="left:${pos(x(b.now))}"><em>Now ${esc(money(b.now))}</em></span>${rowHtml}<div class="ct-caxis">${axis}</div></div></div>`;
-  }
-
-  // The teams that also want him sit in the left column under Leverage, one under another (user, 2026-12-09).
-  // On the open market these are real offers from other teams (UI notes Dec 11: "Show somewhere on here the other active
-  // offers"; "Watching" read as no offer at all), each rated by how close it is to what he would take today, never in
-  // dollars. Before the market opens the list is the teams that would fit him.
-  function suitorsMarkup(t, logo) {
-    const market = t.kind === "free_agent", list = market ? (t.rivals || []) : (t.brief?.suitors || []);
-    const words = market ? OFFER_STRENGTH : INTEREST;
-    const row = (s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(words[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(words[s.interest])}</em></span></span></span>`;
-    if (market) return `<h4 class="ct-h">Other offers</h4>${list.length ? `<div class="ct-suitors">${list.map(row).join("")}</div>` : `<p class="ct-none">None yet</p>`}`;
-    return !list.length ? "" : `<h4 class="ct-h">Who else wants him</h4><div class="ct-suitors">${list.map(row).join("")}</div>`;
-  }
-  function briefMarkup(t) {
-    return `<div class="ct-brief">${chartMarkup(t)}</div>`;
+    // His range's two ends under the band; one "low to high" label in its middle when the band is too narrow for two
+    // (pass 4: "$26 $30.7M" ran together). No band and no ends when he has no range today.
+    const none = !(b.high > 0), narrow = b.w < 16;
+    const ends = none ? "" : `<span class="ct-end" data-ct-end="low" style="left:${at(pb.l)}" data-ct-to="left:${at(b.l)}"${narrow ? " hidden" : ""}>${esc(money(b.low))}</span><span class="ct-end" data-ct-end="high" style="left:${at(pb.l + pb.w)}" data-ct-to="left:${at(b.l + b.w)}"${narrow ? " hidden" : ""}>${esc(money(b.high))}</span><span class="ct-end" data-ct-end="both" style="left:${at(b.l + b.w / 2)}"${narrow ? "" : " hidden"}>${esc(`${money(b.low)} to ${money(b.high)}`)}</span>`;
+    return `<div class="ct-track" style="--rail:${(labels.length ? maxRow + 1 : 0) * 14 + 13}px"><span class="ct-rail"></span>${none ? "" : `<i class="ct-band" data-ct-to="left:${at(b.l)};width:${span(b.w)}" style="left:${at(pb.l)};width:${span(pb.w)}"></i>`}${ticks}${ends}${o.input || ""}</div>`;
   }
 
   // The whole conversation is in a scrolling box that opens at the latest message (user, 2026-12-07).
@@ -663,7 +598,7 @@
     return t.waiting?.until ? `Answer by ${t.waiting.until}` : "Waiting for his answer";
   }
   function threadMarkup(t, prev, logo, view, typing) {
-    if (!t.thread.length && t.brief) return briefMarkup(t);
+    if (!t.thread.length && !typing) return "";
     const firstShown = 0;
     const showing = t.thread;
     const oldLen = prev ? prev.thread.length : t.thread.length;
@@ -683,25 +618,49 @@
   function withSignedDeal(p, t) {
     const rows = t?.deal?.rows;
     if (!p || !rows?.length) return p;
-    const q = clone(p), row = q.rows.find((r) => r.id === q.changedId);
-    if (!row) return p;
+    // His new seasons in place of what he was paid there (pass 4, phase 2: a free agent signed from the market is not
+    // on the roster the page read yet, so his row is added rather than the chart drawn without him).
+    const full = (s) => Number.parseInt(`20${String(s).slice(0, 2)}`, 10);
+    return withDeal(p, {name: t.player?.name || "", start: full(rows[0].season), years: rows.length, aav: Number(rows[0].salary),
+      schedule: rows.map((r) => ({salary_millions: Number(r.salary)})), option: t.lastOffer?.option || "none"});
+  }
+  // The payroll with a deal in it: his salaries in the seasons it covers (replacing what he is paid there now), the
+  // season totals moved by the difference, the scale refit.
+  function withDeal(base, {name = "", start, years, aav, schedule = null, option = "none"}) {
+    const p = clone(base);
+    let row = p.rows.find((r) => String(r.id) === String(p.changedId));
+    if (!row) { row = {id: p.changedId, name, salary_by_year: {}}; p.rows.push(row); }
     row.salary_by_year = {...row.salary_by_year};
-    for (const s of q.seasons) {
-      const hit = rows.find((r) => r.season === String(s).slice(2));
-      if (!hit) continue;
-      const old = Number(row.salary_by_year[s] || 0), now = Number(hit.salary);
-      row.salary_by_year[s] = now;
-      q.payrollByYear[s] = Math.max(0, Number(q.payrollByYear[s] || 0) - old + now);
-    }
-    q.scaleMaximum = Math.max(1, ...q.seasons.map((s) => Math.max(q.payrollByYear[s], Number(q.capByYear[s]?.tax_line_millions || 0), Number(q.capByYear[s]?.hard_cap_millions || 0)))) * 1.06;
-    return q;
+    row.option_by_year = {...row.option_by_year};
+    p.seasons.forEach((season) => {
+      const year = Number.parseInt(season, 10);
+      if (!(year >= start && year < start + years)) return;
+      const old = Number(row.salary_by_year[season] || 0), now = schedule ? Number(schedule[year - start]?.salary_millions ?? aav) : aav;
+      row.salary_by_year[season] = now;
+      delete row.option_by_year[season];
+      if (option === "player" && year === start + years - 1) row.option_by_year[season] = "player_option";
+      p.payrollByYear[season] = Math.max(0, Number(p.payrollByYear[season] || 0) - old + now);
+    });
+    p.scaleMaximum = Math.max(1, ...p.seasons.map((x) => Math.max(Number(p.payrollByYear[x] || 0), Number(p.capByYear[x]?.tax_line_millions || 0), Number(p.capByYear[x]?.hard_cap_millions || 0)))) * 1.06;
+    return p;
+  }
+  // The same chart for the signing page: the team's payroll from the app's data with this offer in it ("" without data).
+  function payrollChart({playerId, name = "", startSeason = "", years = 1, aav = 0, schedule = null, option = "none"} = {}) {
+    let base = null;
+    try { base = payrollFromApp({player: {id: playerId}}); } catch { base = null; }
+    const start = Number.parseInt(String(startSeason || base?.seasons?.[0] || ""), 10);
+    if (!base || !Number.isFinite(start) || !(aav > 0)) return "";
+    const sched = (schedule || []).length === years ? schedule : null;
+    return payrollMarkup({payroll: withDeal(base, {name, start, years, aav, schedule: sched, option})});
   }
 
   function payrollMarkup(t) {
     const fn = globalThis.salaryHorizonChart;
     if (typeof fn !== "function" || !t.payroll) return "";
     const p = t.payroll;
-    return `<div class="ct-payroll">${fn({seasons: p.seasons, rows: p.rows, capByYear: p.capByYear, payrollByYear: p.payrollByYear, scaleMaximum: p.scaleMaximum, colorPlayerIds: p.colorIds, markIds: {[p.changedId]: "is-new"}})}</div>`;
+    // The game's four-year team payroll chart, in the look it has on Home and the cap pages (set-roster-chart), with the
+    // room under the tax line and the hard cap outlined; his seasons in this deal are outlined too.
+    return `<div class="ct-payroll set-roster-chart">${fn({seasons: p.seasons, rows: p.rows, capByYear: p.capByYear, payrollByYear: p.payrollByYear, scaleMaximum: p.scaleMaximum, colorPlayerIds: p.colorIds, markIds: {[p.changedId]: "is-new"}, room: true})}</div>`;
   }
 
   function bannerMarkup(t) {
@@ -716,24 +675,6 @@
     };
   }
 
-  // A move the page keeps a copy of for the bottom-right action area (talk-dock.js): where it sits there, what it
-  // costs or gains (the hover title), and one tiny line under the main one.
-  const dock = (kind, hints) => `data-dock="${kind}" data-dock-hint="${esc(hints.join(". "))}" data-dock-sub="${esc(hints[0] || "")}"`;
-  function dots(items) {
-    return items.map(([tone, text]) => `<span class="ct-fx"><i class="is-${tone}" aria-hidden="true"></i>${esc(text)}</span>`).join("");
-  }
-  const OPENINGS = [
-    {key: "ask", title: "Ask what he wants", fx: [["good", "Learn priorities"], ["warn", "Uses a little patience"]]},
-    {key: "offer", title: "Make an offer", fx: [["accent", "You set the number"], ["accent", "He may counter"]]},
-    {key: "final", title: "Final offer", fx: [["bad", "No counter"], ["bad", "May end talks"]]},
-    {key: "wait", title: "Wait for his call", fx: [["good", "He may come down"], ["bad", "He may feel unwanted"]]},
-  ];
-
-  // Free agents: salary path, guarantee, how you pay.
-  function pill(attr, value, items, off, extra = "") {
-    const k = Math.max(0, items.findIndex(([v]) => String(v) === String(value)));
-    return `<div class="ct-long ct-inline-pill ${extra}" style="--n:${items.length};--k:${k}" role="radiogroup"><i class="ct-thumb"></i>${items.map(([v, label]) => `<button type="button" role="radio" ${attr}="${esc(v)}" aria-checked="${String(v) === String(value)}" ${off ? "disabled" : ""}>${esc(label)}</button>`).join("")}</div>`;
-  }
   // An "i" note in place of a paragraph (UI notes Dec 10, evening: "maybe some information blurbs rather than these mini
   // paragraphs"): one line per row, a bold name where the row has one.
   function infoMark(rows, cls = "") {
@@ -747,7 +688,7 @@
   // What the empty choice does: cap_ledger.quote takes the first legal way in its ROUTES order (UI notes Dec 10, evening:
   // "what does the computer consider the 'Best legal way'").
   const AUTO_ROUTE = ["Automatic", "The game uses the first way that is legal for these terms, in the order teams use them: Bird rights, cap room, the minimum, then the room mid-level, the full mid-level, the taxpayer mid-level and the bi-annual."];
-  // The note beside "How you pay": what the way chosen (or the one Automatic picks today) allows, and the terms it uses.
+  // The note beside the way you pay: what the way chosen (or the one Automatic picks today) allows, and the terms it uses.
   function routeHelp(ui) {
     const help = globalThis.ExceptionHelp;
     const route = ui.draft.route || (ui.quote?.ok ? ui.quote.route : "");
@@ -759,22 +700,23 @@
     const opts = routes.map((r) => `<option value="${esc(r.route)}" title="${esc(globalThis.ExceptionHelp?.title(r.route) || "")}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
     // The empty choice names the way it would use today ("Automatic: Cap room"), so it is never a mystery.
     const picked = !ui.draft.route && ui.quote?.ok ? routes.find((r) => r.route === ui.quote.route)?.short || globalThis.ExceptionHelp?.get(ui.quote.route)?.name : "";
-    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">${esc(picked ? `Automatic: ${picked}` : "Automatic")}</option>${opts}</select>${routeHelp(ui)}</div>`;
-  }
-  function faRows(t, ui, off) {
-    const d = ui.draft;
-    return `<div class="ct-field ct-inline"><span class="ct-label">Salary path</span>${pill("data-ct-path", d.path, [["rising", "Rising"], ["flat", "Flat"], ["declining", "Declining"]], off)}</div>
-        <div class="ct-field ct-inline"><span class="ct-label">Guarantee</span>${pill("data-ct-guar", d.guaranteed === false ? "false" : "true", [["true", "Guaranteed"], ["false", "Non-guaranteed"]], off)}</div>
-        ${routeField(ui, off)}`;
+    return `<span class="cx-route" data-ct-routefield><select id="ctRoute" data-ct-route aria-label="How you pay" ${off ? "disabled" : ""}><option value="">${esc(picked ? `Automatic: ${picked}` : "Automatic")}</option>${opts}</select>${routeHelp(ui)}</span>`;
   }
   // The salary by year from the quote, and what it locks in; or the quote's message when the offer is not legal.
   function schedMarkup(q) {
     if (!q) return "";
     if (q.ok === false) return `<span class="ct-land is-bad ct-qmsg"><i aria-hidden="true"></i><b>${esc(q.message || "No legal way to pay this.")}</b></span>`;
-    const rows = (q.schedule || []).map((r) => money(r.salary_millions)).join(", ");
+    const rows = (q.schedule || []).map((r) => `<span><em>${esc(shortSeason(r.season))}</em> <b>${esc(money(r.salary_millions))}</b></span>`).join("");
     // What the way of paying uses up is an "i" note beside the salaries, with each exception it names explained.
     const locks = q.locks ? infoMark([["What it uses up", q.locks], ...termsIn(q.locks, [q.route])], "ct-locks-info") : "";
-    return rows || locks ? `<span class="ct-sched-line">${rows ? `<span>${esc(rows)}</span>` : ""}${locks}</span>` : "";
+    return rows || locks ? `<span class="ct-sched-line">${rows}${locks}</span>` : "";
+  }
+  const shortSeason = (s) => String(s || "").replace(/^\d{2}(\d{2})-(\d{2})$/, "$1-$2");
+  // An extension's salary by year, worked out here (it is paid one way: his talks' path, flat for most). Seasons from
+  // the season his new deal starts.
+  function localSched(t, d, start) {
+    if (!Number.isFinite(start) || pathOf(t, d) !== "flat") return null;
+    return {ok: true, schedule: Array.from({length: d.years}, (_, i) => ({season: `${start + i}-${String(start + i + 1).slice(2)}`, salary_millions: d.aav}))};
   }
 
   // One line under the salary when the draft's terms change what a salary is worth to him: his ask on these terms.
@@ -791,138 +733,365 @@
     const a = askHere(t, d);
     return a ? `${a.what}: ${a.whose} is ${money(a.here)} a season (${money(a.ask.aav)} on a ${String(PATH_WORD[pathOf(t, a.ask)] || "").toLowerCase()} deal).` : "";
   }
-  // The same, short enough to sit in the How it lands row beside the verdict (the full sentence is its tooltip).
+  // The same, short (the verdict word's hover title carries the full sentence).
   function termsShort(t, d) {
     const a = askHere(t, d);
     return a ? `${a.what}, ${a.whose} is ${money(a.here)}` : "";
   }
-  const termsNoteMarkup = (t, d) => `<span class="ct-termsnote" data-ct-termsnote title="${esc(termsNote(t, d))}"${termsShort(t, d) ? "" : " hidden"}>${esc(termsShort(t, d))}</span>`;
-  const sendLabel = (ui, counterOn) => (ui.stance === "final" ? "Send final offer" : counterOn ? "Send new offer" : "Send offer");
-  function sendHints(t, ui, counterOn) {
-    if (ui.stance === "final") return ["No counter", "May end talks"];
-    return counterOn ? ["Judged afresh, not his counter"] : ["He may counter"];
+
+  /* ---------- the negotiation, laid out (pass 4, phase 2) ----------
+     Two columns and four questions in a fixed order. Left, "Where it stands": where the talks are (a status line, you
+     | the gap | him), what matters to him (only what he has told you), the conversation, and three labelled meters
+     (his patience, leverage, other teams). Right, "Your offer": salary, years, how it is paid, by year, promises and
+     the team's four-year payroll with the deal in it; under them one bar that stays put with the verdict word (never a
+     number), "Make it final", More, and the one main button. Every clickable thing is one of the game's buttons. */
+  const PROMISE_SHORT = {"No-trade this season": "No-trade"};
+  const chip = (attrs, label, cls = "") => `<button type="button" class="ui-command cx-chip${cls ? ` ${cls}` : ""}" ${attrs}>${esc(label)}</button>`;
+  const ended = (t) => t.status === "signed" || t.status === "on-hold" || t.status === "over";
+  // The one date the status line carries: when his answer comes, or the next date on his calendar.
+  function whenLine(t) {
+    if (t.status === "waiting") return answerLine(t);
+    const next = [...(t.calendar || [])].filter((c) => c.tone !== "today").sort((a, b) => a.at - b.at)[0];
+    return next ? String(next.label || "") : "";
+  }
+  // The draft is exactly his counter: the main button takes it, and the deal signs on exactly his terms.
+  function isCounterDraft(t, d) {
+    const c = t.counter;
+    if (!c || !d) return false;
+    const set = (o) => [...(o?.promises || [])].filter((p) => p !== "Player option").sort().join("|");
+    return Math.abs(Number(c.aav) - Number(d.aav)) < 0.05 && Number(c.years) === Number(d.years) && pathOf(t, c) === pathOf(t, d)
+      && optionOf(c) === optionOf(d) && set(c) === set(d) && (!(c.promises || []).includes("Minutes") || Number(c.minutes) === Number(d.minutes))
+      && (c.guaranteed !== false) === (d.guaranteed !== false);
+  }
+  function draftFromCounter(t, d) {
+    const c = t.counter;
+    return {...d, aav: Number(c.aav), years: Number(c.years), path: pathOf(t, c), guaranteed: c.guaranteed !== false,
+      promises: [...(c.promises || []), ...(optionOf(c) === "player" && !(c.promises || []).includes("Player option") ? ["Player option"] : [])],
+      minutes: c.minutes ?? d.minutes};
   }
 
-  function moveMarkup(t, prev, ui, logo) {
-    const ended = t.status === "signed" || t.status === "on-hold" || t.status === "over";
-    const wideTabs = Boolean(ui.real && ui.panels);
-    const fa = isFA(t);
-    // An extension has no tabs (user, 2026-12-08: no Offer, Cap or Analysis); a free agent keeps Offer, Paid, Cap and Other.
-    // "Other ways · 2": the count of open other ways to add him (two-way, camp, sign-and-trade), as the signing page shows it.
-    const otherWays = Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways";
-    const TABS = wideTabs && fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", otherWays]] : [["offer", "Offer"]];
-    const tabs = ended || TABS.length < 2 ? "" : `<div class="ct-long is-four" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
-    const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
-    // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place in "Your move" holds the talk's buttons
-    // (talk-dock.js draws them here instead of the bottom-right action area). UI note Dec 11: above the payroll chart.
-    const gm = `<div class="ct-dock-slot" data-talk-dock-slot></div>`;
-    const wide = wideTabs && fa && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
-    // An extension's four-year payroll chart sits in "Your move", with the deal being built in it (fillPayroll).
-    const live = wideTabs && !fa && !ended ? `<div class="ct-live" data-ct-live-payroll hidden></div>` : "";
-    let offer = "", formless = true;
+  // What matters to him: a bar for each priority he has told you about, strongest first; the rest is one line.
+  function prioritiesMarkup(t, prev) {
+    const was = prev ? Object.fromEntries((prev.priorities || []).map((p) => [p.key, p.value])) : null;
+    const known = (t.priorities || []).filter((p) => p.value != null).sort((a, b) => b.value - a.value);
+    const hidden = (t.priorities || []).length - known.length;
+    const bars = known.map((pr) => {
+      const from = was ? (was[pr.key] ?? 0) : pr.value;
+      return `<div class="cx-prio" data-ct-prio="${esc(pr.key)}"><span>${esc(pr.label)}</span><span class="ct-prio-bar"><i data-ct-to="width:${pct(pr.value)}" style="width:${pct(from)}"></i></span></div>`;
+    }).join("");
+    const opening = t.status === "before" && can(t, "open") && !allOver(t);
+    const buttons = opening ? `${chip('data-ct-open="ask"', "Ask what he wants")}${chip('data-ct-open="wait"', "Wait for his call")}` : "";
+    const count = hidden ? `<span class="cx-count">${hidden} not learned</span>` : "";
+    const line = buttons ? `<div class="cx-unknown">${count}${buttons}</div>` : "";
+    return `<div class="cx-block cx-matters"><div class="cx-headrow"><h4 class="cx-head">What matters to him</h4>${buttons ? "" : count}</div>${bars ? `<div class="cx-prios">${bars}</div>` : ""}${line}</div>`;
+  }
+
+  // His patience: five steps from Patient to Done, the one he is on lit. Leverage: a bar between You and Him with a
+  // dot. Other teams: one line. Each has its label; patience is steps and leverage a bar, so they never look alike.
+  function patienceMeter(t) {
+    const m = Math.max(0, Math.min(4, Number(t.mood) || 0));
+    const steps = MOODS.map((word, i) => `<i class="${i === m ? "is-now" : i < m ? "is-past" : ""}" style="--tint:${MOOD_COLORS[i]}"></i>`).join("");
+    return `<div class="cx-meter cx-patience"><span class="cx-mlabel">His patience</span><b class="cx-mword" style="color:${MOOD_TEXT[m]}">${esc(MOODS[m])}</b><span class="cx-steps" role="img" aria-label="His patience: ${esc(MOODS[m])}, step ${m + 1} of 5">${steps}</span></div>`;
+  }
+  function leverageSay(lev) { return lev < 0.4 ? "Yours" : lev > 0.6 ? "His" : "Even"; }
+  function leverageMeter(t, prev) {
+    const g = geometry(t), p = prev ? geometry(prev) : g;
+    const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
+    const about = "Who needs this deal more. With the upper hand you can sign him for less; when he has it he asks for more. The dot is where it stands: toward You, the fill is blue; toward Him, orange.";
+    const notes = (t.leverageNotes || []).map(([text, dir]) => [dir > 0 ? "For him" : "For you", text]);
+    const say = leverageSay(t.leverage);
+    return `<div class="cx-meter cx-lev"><span class="cx-mlabel">Leverage${infoMark([["Leverage", about], ...notes], "ct-tug-info")}</span><b class="cx-mword">${esc(say)}</b>
+      <span class="cx-lev-bar is-${side}" role="img" aria-label="Leverage: ${esc(say === "Even" ? "even" : say === "Yours" ? "you have the upper hand" : "he has the upper hand")}"><em>You</em><span class="cx-lev-track"><i class="cx-lev-mid"></i><i class="cx-lev-fill" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="cx-lev-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span><em>Him</em></span></div>`;
+  }
+  function othersMeter(t, logo) {
+    const img = (team) => (logo(team) ? `<img src="${esc(logo(team))}" alt="">` : "");
+    const top = (all, words) => {
+      if (!all.length) return {value: `<span class="cx-mnone">None yet</span>`, title: ""};
+      const list = [...all].sort((a, b) => (Number(b.interest) || 0) - (Number(a.interest) || 0));   // the strongest first
+      const [first] = list;
+      return {value: `${img(first.team)}<b>${esc(first.team)}</b><span>${esc(words[first.interest] || "")}</span>${list.length > 1 ? `<span>+${list.length - 1}</span>` : ""}`,
+        title: list.map((r) => `${r.team}: ${words[r.interest] || ""}`).join(", ")};
+    };
+    let shown;
+    if (t.kind === "free_agent") shown = top(t.rivals || [], OFFER_STRENGTH);
+    else if (t.kind === "re_signing") {
+      const opens = (t.calendar || []).find((c) => /market opens/i.test(String(c.label || "")));
+      const date = opens ? (CAL_DATE.exec(String(opens.label)) || [])[1] : "";
+      shown = {value: `<span>${esc(date ? `Bid from ${date}` : "After your window")}</span>`, title: ""};
+    } else shown = top(t.brief?.suitors || [], INTEREST);
+    return `<div class="cx-meter cx-others"${shown.title ? ` title="${esc(shown.title)}"` : ""}><span class="cx-mlabel">${t.kind === "free_agent" ? "Other offers" : "Other teams"}</span><span class="cx-mval">${shown.value}</span></div>`;
+  }
+  function metersMarkup(t, prev, logo) {
+    return `<div class="cx-meters">${patienceMeter(t)}${leverageMeter(t, prev)}${othersMeter(t, logo)}</div>`;
+  }
+
+  // Left column. A signed deal: the banner, his words and the two morale bars.
+  function standMarkup(t, prev, ui, logo, typing, signed) {
+    const kind = isFA(t) && t.market?.day ? `<span class="ct-kind" data-ct-kind="${esc(t.kind)}">Day ${esc(t.market.day)} of ${esc(t.market.dayCount)}</span>` : "";
+    const head = `<div class="cx-title"><h4 class="ct-h">Where it stands</h4>${kind}</div>`;
+    if (signed) return `<section class="ct-col cx-stand is-signed" aria-label="Where it stands">${head}<div class="cx-stand-body"><div class="ct-signed">${signed.centre}</div>${signed.morale}</div></section>`;
+    const quiet = !t.thread.length;
+    const dates = quiet && (t.calendar || []).length > 1 ? calendarTable([...(t.calendar || [])].sort((a, b) => a.at - b.at)) : "";
+    return `<section class="ct-col cx-stand" aria-label="Where it stands">${head}<div class="cx-stand-body" data-ct-scroll>
+        ${statusMarkup(t, ui)}
+        ${prioritiesMarkup(t, prev)}
+        <div class="ct-thread${quiet ? " is-quiet" : ""}" data-ct-thread>${quiet && !typing ? `<div class="ct-thread-body"></div>${dates}` : threadMarkup(t, prev, logo, ui.view, typing)}</div>
+      </div>${metersMarkup(t, prev, logo)}</section>`;
+  }
+
+  // The verdict word: where the offer lands against his shown range, or why it cannot be sent. Never a number.
+  function verdictOf(t, ui) {
+    const d = ui.draft, cap = maxFor(t, d.years, d.path);
+    // A length he won't decide on today (early in the market): his range for it is not known yet, so it is not judged
+    // against it; the offer can still go in and he answers later.
+    const later = t.brief?.byYears?.find((x) => x.years === d.years)?.state === "not_today";
+    if (isFA(t) && ui.quote && ui.quote.ok === false) return {label: "Can't pay this", tone: "bad"};
+    if (cap != null && ((!later && overLimit(t, d.years, d.path)) || d.aav > cap + 1e-9)) return {label: "Over what you can pay", tone: "bad"};
+    if (isCounterDraft(t, d) && can(t, "accept_counter")) return {label: "His terms", tone: "good"};
+    if (later) return {label: "Not today", tone: "warn"};
+    return landing(t, d);
+  }
+  function verdictMarkup(t, ui) {
+    const v = verdictOf(t, ui);
+    return `<span class="ct-land cx-verdict is-${esc(v.tone)}" data-ct-lands role="status" title="${esc(termsNote(t, ui.draft))}"><i aria-hidden="true"></i><b>${esc(v.label)}</b></span>`;
+  }
+  // The main button: send the offer (final when ticked), or take his counter when the form is exactly his terms.
+  function mainMove(t, ui) {
+    const waiting = t.status === "waiting", standing = Boolean(t.standingBid);
+    if (waiting || standing) return {act: "send", label: ui.stance === "final" ? "Send final offer" : "Send offer", off: true};
+    if (t.counter && can(t, "accept_counter") && isCounterDraft(t, ui.draft) && ui.stance !== "final") return {act: "accept", label: "Take his counter", off: false};
+    const d = ui.draft, cap = maxFor(t, d.years, d.path);
+    const off = allOver(t) || (isFA(t) && ui.quote?.ok === false) || (cap != null && d.aav > cap + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
+    // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
+    const fresh = t.counter && can(t, "accept_counter");
+    return {act: "send", label: ui.stance === "final" ? "Send final offer" : fresh ? "Send new offer" : "Send offer", off};
+  }
+  const mainHint = (m) => (m.act === "accept" ? "Signs now on exactly his terms" : m.label === "Send new offer" ? "Judged afresh, not his counter" : "");
+  // More: the quieter moves of the moment, in a small menu.
+  function moreItems(t, ui) {
+    const items = [];
+    const waiting = t.status === "waiting", standing = Boolean(t.standingBid);
+    if (t.status === "before" && can(t, "open") && !allOver(t)) {
+      items.push(['data-ct-open="ask"', "Ask what he wants"], ['data-ct-open="wait"', "Wait for his call"]);
+    }
+    // His counter by its exact shape ("flat"), so it is not mistaken for his rising ask (PASS1-1213).
+    if (t.counter && can(t, "accept_counter") && !waiting && !standing && !isCounterDraft(t, ui.draft)) {
+      const shape = Number(t.counter.years) > 1 ? ` ${String(PATH_WORD[pathOf(t, t.counter)] || "").toLowerCase()}` : "";
+      items.push(['data-ct-act="accept" title="Signs now on exactly his terms"', `Take his ${contract(t.counter.aav, t.counter.years)}${shape}`]);
+    }
+    if (!waiting && !standing && can(t, "leave_on_table")) items.push(['data-ct-act="leave"', "Leave it on the table"]);
+    if (standing && can(t, "withdraw")) items.push(['data-ct-act="withdraw"', "Withdraw your offer"]);
+    if (can(t, "step_away")) items.push(['data-ct-act="away"', "Step away"]);
+    return items;
+  }
+  function barMarkup(t, ui) {
+    const move = mainMove(t, ui), items = moreItems(t, ui);
+    const off = t.status === "waiting" || Boolean(t.standingBid);
+    const finalBox = can(t, "final_offer") && !off ? `<label class="cx-check cx-final"><input type="checkbox" data-ct-final${ui.stance === "final" ? " checked" : ""}><span>Make it final</span></label>` : "";
+    const more = items.length ? `<div class="cx-more"><button type="button" class="ui-command cx-chip cx-morebtn" data-ct-more aria-haspopup="menu" aria-expanded="false">More<svg class="cx-chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="cx-menu" role="menu" hidden>${items.map(([attrs, label]) => `<button type="button" role="menuitem" class="cx-item" ${attrs}>${esc(label)}</button>`).join("")}</div></div>` : "";
+    const verdict = off ? `<span class="ct-land cx-verdict is-warn" data-ct-lands role="status"><i aria-hidden="true"></i><b>${esc(t.standingBid ? "On the table" : "Waiting")}</b></span>` : verdictMarkup(t, ui);
+    const hint = mainHint(move);
+    return `<div class="cx-bar" data-ct-bar>${verdict}<span class="cx-gap"></span>${finalBox}${more}<button type="button" class="ct-main cx-main" data-ct-act="${move.act}" data-ct-main${move.off ? " disabled" : ""}${hint ? ` title="${esc(hint)}"` : ""}>${esc(move.label)}</button></div>`;
+  }
+
+  // The salary row's track: his range for this length, his ask, his counter, your last offer, what he is paid now, and
+  // your offer (the slider's own thumb).
+  function salaryRow(t, prev, ui, d, off) {
+    const dom = domain(t, d);
+    const input = `<input type="range" tabindex="-1" min="${dom.lo.toFixed(2)}" max="${dom.hi.toFixed(2)}" step="0.1" value="${d.aav.toFixed(1)}" data-ct-range aria-label="Salary per season, in millions" ${off ? "disabled" : ""}>`;
+    const now = Number(t.brief?.now ?? t.player?.salary);
+    const marks = [{key: "now", n: "Now", v: Number.isFinite(now) && now > 0 ? now : null}, {key: "ask", n: "His ask", v: markAt(t, t.ask, d)}, {key: "counter", n: "Counter", v: markAt(t, t.counter, d)}, {key: "last", n: "Your last", v: markAt(t, t.lastOffer, d)}];
+    const track = trackMarkup(t, prev, d.years, marks, {input, gap: 19, draft: d});
+    return `<div class="cx-row cx-salary"><label class="cx-label" for="ctAav">Salary</label><div class="cx-field">
+        <div class="cx-salary-line"><span class="ct-box"><b>$</b><input id="ctAav" type="number" step="0.1" min="${dom.lo.toFixed(1)}" max="${Math.max(dom.hi, dom.top ?? 0).toFixed(1)}" value="${d.aav.toFixed(1)}" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>
+        <span class="ct-total" data-ct-total>${esc(totalWords(d))}</span></div>${track}</div></div>`;
+  }
+  const totalWords = (d) => `${money(d.aav * d.years)} over ${d.years} ${d.years === 1 ? "season" : "seasons"}`;
+  function yearsRow(t, d, off) {
+    const pref = Number(t.brief?.years || t.ask?.years) || null;
+    const buttons = [1, 2, 3, 4, 5].map((y) => {
+      const e = t.brief?.byYears?.find((x) => x.years === y), no = e?.state === "no";
+      const later = !no && e?.state === "not_today";   // he won't decide on this length today: dim, still open
+      const over = !no && !later && overLimit(t, y, d.path);
+      const on = d.years === y;
+      return `<button type="button" role="radio" class="${over ? "is-over" : ""}${later ? "is-later" : ""}${pref === y ? " is-pref" : ""}" data-ct-year="${y}" aria-checked="${on}" tabindex="${on ? 0 : -1}" ${off || no ? "disabled" : ""}${no ? ` title="${esc(e?.reason || "Not interested")}"` : over ? ' title="Over what you can pay"' : later ? ` title="${esc(`Not today: ${e?.reason || "he won't decide on this length today"}`)}"` : pref === y ? ' title="His preferred length"' : ""}>${y}</button>`;
+    }).join("");
+    // Fully guaranteed sits beside the lengths it guarantees (pass 4, phase 3: one line each for Years and Paid as, so
+    // the payroll chart fits above the bar at 1280 x 720).
+    return `<div class="cx-row"><span class="cx-label" id="ctYears">Years</span><div class="cx-field cx-years"><div class="ct-long cx-seg" data-ct-years style="--n:5;--k:${d.years - 1}" role="radiogroup" aria-labelledby="ctYears"><i class="ct-thumb"></i>${buttons}</div>
+        <label class="cx-check"><input type="checkbox" data-ct-guarcheck${d.guaranteed === false ? "" : " checked"} ${off ? "disabled" : ""}><span>Fully guaranteed</span></label></div></div>`;
+  }
+  function paidRow(t, ui, d, off) {
+    const path = pathOf(t, d);
+    const opts = [["rising", "Rising"], ["flat", "Flat"], ["declining", "Declining"]].map(([v, label]) => `<option value="${v}"${v === path ? " selected" : ""}>${label}</option>`).join("");
+    return `<div class="cx-row"><span class="cx-label">Paid as</span><div class="cx-field cx-paid"><select data-ct-pathsel aria-label="Salary path" ${off ? "disabled" : ""}>${opts}</select>${routeField(ui, off)}</div></div>`;
+  }
+  function promisesRow(t, d, off) {
+    const mn = t.minutes || {now: 28, min: 10, max: 36, step: 2}, minutesOn = d.promises.includes("Minutes");
+    const boxes = t.promises.map((pr) => `<label class="cx-check"><input type="checkbox" data-ct-promise="${esc(pr)}"${d.promises.includes(pr) ? " checked" : ""} ${off ? "disabled" : ""}><span>${esc(PROMISE_SHORT[pr] || pr)}</span></label>`).join("");
+    const coach = Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? ` title="The coach projects ${esc(Math.round(mn.coach))} minutes"` : "";
+    const mins = (t.promises || []).includes("Minutes") ? `<span class="cx-mins"${minutesOn ? "" : " hidden"}${coach}><input type="number" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${d.minutes}" data-ct-mins aria-label="Minutes a game promised" ${off ? "disabled" : ""}><span>min</span></span>` : "";
+    return `<div class="cx-row"><span class="cx-label">Promises</span><div class="cx-field cx-promises">${boxes}${mins}</div></div>`;
+  }
+  function payrollRow(t, ui) {
+    const fa = isFA(t) && ui.panels;
+    // The two views sit in a column beside the chart (a row under it pushed the chart below the fold at 1280 x 720).
+    const links = fa ? `<div class="cx-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
+    return `<div class="cx-row cx-payrow"><span class="cx-label">Payroll</span><div class="cx-field${links ? " has-links" : ""}"><div class="cx-payroll" data-ct-live-payroll></div>${links}</div></div>`;
+  }
+
+  // Right column: the offer form and its bar; the deal once signed; what is left when the talks are on hold or over.
+  function offerMarkup(t, prev, ui, logo) {
+    const title = (words) => `<div class="cx-title"><h4 class="ct-h">${words}</h4></div>`;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
-      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"><div class="ct-live is-signed"><div class="ct-subrow"><h4 class="ct-sub">Payroll</h4></div>${payrollMarkup(t)}</div>${b.deal}</div>${gm}</section>`;
+      return `<section class="ct-col cx-offer is-signed" aria-label="The deal">${title("The deal")}<div class="cx-offer-body">${b.deal}<div class="cx-row cx-payrow"><span class="cx-label">Payroll</span><div class="cx-field">${payrollMarkup(t)}</div></div></div></section>`;
     }
+    let body = "", bar = "";
     if (t.status === "over" && t.ending === "signed_elsewhere" && t.signedWith) {
       const sw = t.signedWith;
-      offer = `<div class="ct-gone">${logo(sw.abbrev) ? `<img src="${esc(logo(sw.abbrev))}" alt="">` : ""}<strong>${esc(sw.name || sw.abbrev || "Another team")}</strong></div>`;
+      body = `<div class="ct-gone">${logo(sw.abbrev) ? `<img src="${esc(logo(sw.abbrev))}" alt="">` : ""}<strong>${esc(sw.name || sw.abbrev || "Another team")}</strong></div>`;
     } else if (t.status === "over") {
-      offer = t.comeBack?.length ? `<h4 class="ct-sub">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row${c.met ? " is-met" : ""}" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? `<button type="button" class="ct-small" data-ct-back="${i}">${esc(c.action.label)}</button>` : ""}</div>`).join("")}</div>` : "";
+      body = t.comeBack?.length ? `<h4 class="cx-head">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row${c.met ? " is-met" : ""}" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? chip(`data-ct-back="${i}"`, c.action.label) : ""}</div>`).join("")}</div>` : "";
     } else if (t.status === "on-hold") {
       const ready = can(t, "reopen");
-      offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen" ${dock("main", ["Talks start again"])}${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
-        : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Reopen on ${esc(t.hold.until)}</button>`;
-    } else if (t.status === "before" && ui.stance === "none") {
-      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" ${dock(i === 0 ? "main" : "more", o.fx.map((x) => x[1]))} data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
+      bar = `<div class="cx-bar" data-ct-bar><span class="cx-gap"></span>${ui.real ? `<button type="button" class="ct-main cx-main" data-ct-act="reopen" data-ct-main${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
+        : `<button type="button" class="ct-main cx-main" data-ct-act="nextDay" data-ct-main>Reopen on ${esc(t.hold.until)}</button>`}</div>`;
     } else {
-      formless = false;
-      const draft = ui.draft, d = domain(t, draft), land = landing(t, draft), waiting = t.status === "waiting";
-      const standing = Boolean(t.standingBid), off = waiting || standing;
-      const sec = [];
-      // Taking his counter signs exactly the terms on the table; a new offer, even on the same terms, is judged afresh.
-      const counterOn = Boolean(t.counter && !off && can(t, "accept_counter"));
-      if (counterOn) sec.push(`<button type="button" class="ct-text" data-ct-act="accept" data-dock-label="${esc(`Take his ${contract(t.counter.aav, t.counter.years)}${Number(t.counter.years) > 1 ? ` ${String(PATH_WORD[pathOf(t, t.counter)] || "").toLowerCase()}` : ""}`)}" ${dock("more", ["Signs now on exactly his terms", ...(fa && t.counter.untilDate === t.date ? ["Today only"] : [])])}>Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
-      if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave" ${dock("more", ["Your offer stays open"])}>Leave it on the table</button>`);
-      if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final" ${dock("more", ["No counter", "May end talks"])}>Make it final</button>`);
-      if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away" ${dock("more", ["Puts the talks on hold"])}>Step away</button>`);
-      const maxNow = maxFor(t, draft.years, draft.path);
-      const quoteBad = fa && ui.quote && ui.quote.ok === false;
-      const blockedSend = allOver(t) || quoteBad || (maxNow != null && draft.aav > maxNow + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
-      const input = `<input type="range" min="${d.lo.toFixed(2)}" max="${d.hi.toFixed(2)}" step="0.1" value="${draft.aav.toFixed(1)}" data-ct-range aria-label="Salary per season, in millions" ${waiting ? "disabled" : ""}>`;
-      const track = trackMarkup(t, prev, draft.years, [{key: "ask", n: "His ask", v: markAt(t, t.ask, draft)}, {key: "counter", n: "Counter", v: markAt(t, t.counter, draft)}, {key: "last", n: "Your last", v: markAt(t, t.lastOffer, draft)}], {input, gap: 19, draft});
-      const mn = t.minutes || {now: 28, min: 10, max: 36, step: 2}, minutesOn = draft.promises.includes("Minutes");
-      const toggles = t.promises.filter((pr) => pr !== "Minutes").map((pr) => `<button type="button" class="ct-toggle${draft.promises.includes(pr) ? " is-on" : ""}" data-ct-promise="${esc(pr)}" aria-pressed="${draft.promises.includes(pr)}" ${waiting ? "disabled" : ""}>${esc(pr)}</button>`).join("");
-      const yearBtns = [1, 2, 3, 4, 5].map((y) => {
-        const e = t.brief?.byYears?.find((x) => x.years === y), no = e?.state === "no", over = !no && overLimit(t, y, draft.path);
-        return `<button type="button" role="radio" class="${over ? "is-over" : ""}" data-ct-year="${y}" aria-checked="${draft.years === y}" ${off || no ? "disabled" : ""}${no ? ` title="${esc(e?.reason || "Not interested")}"` : over ? ' title="Over what you can pay"' : ""}>${y}</button>`;
-      }).join("");
-      offer = `<div class="ct-form${off ? " is-waiting" : ""}${fa ? " is-fa" : ""}" data-ct-form>
-        <div class="ct-field">${fa ? "" : `<label class="ct-label" for="ctAav">Salary</label>`}
-          <div class="ct-salary">${fa ? `<label class="ct-label" for="ctAav">Salary</label>` : ""}<span class="ct-box"><b>$</b><input id="ctAav" type="number" step="0.1" min="${d.lo.toFixed(1)}" max="${Math.max(d.hi, d.top ?? 0).toFixed(1)}" value="${draft.aav.toFixed(1)}" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>
-          <span class="ct-total" data-ct-total>${esc(contract(draft.aav, draft.years))}</span></div>
-          ${fa ? `<div class="ct-sched" data-ct-sched>${schedMarkup(ui.quote)}</div>` : ""}
-          ${track}</div>
-        ${fa ? faRows(t, ui, off) : ""}
-        <div class="ct-field ct-years"><span class="ct-label" id="ctYears">Years</span><div class="ct-long" data-ct-years style="--n:5;--k:${draft.years - 1}" role="radiogroup" aria-labelledby="ctYears"><i class="ct-thumb"></i>${yearBtns}</div></div>
-        <div class="ct-field"><span class="ct-label">Promises</span><div class="ct-promises">${toggles}
-          <button type="button" class="ct-toggle${minutesOn ? " is-on" : ""}" data-ct-promise="Minutes" aria-pressed="${minutesOn}" ${off ? "disabled" : ""}>Minutes</button>
-          <div class="ct-mins"${minutesOn ? "" : " hidden"}><span class="ct-mins-row"><span>At least <b data-ct-mins-val>${draft.minutes}</b> min a game</span>${Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? `<em class="ct-coach">Coach projects ${esc(Math.round(mn.coach))}</em>` : ""}</span><input type="range" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${draft.minutes}" data-ct-mins aria-label="Minutes a game" ${off ? "disabled" : ""}></div></div></div>
-        <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span>${termsNoteMarkup(t, draft)}<span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
-        <div class="ct-overline" data-ct-over${(maxNow != null && (overLimit(t, draft.years, draft.path) || draft.aav > maxNow + 1e-9)) ? "" : " hidden"}><span class="ct-land is-bad"><i aria-hidden="true"></i><b>Over what you can pay</b></span></div>
-        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send" ${dock("main", sendHints(t, ui, counterOn))}${blockedSend ? " disabled" : ""}>${sendLabel(ui, counterOn)}</button>`}
-        <p class="ct-blocked" data-ct-blocked hidden></p>
-        <div class="ct-secondary">${sec.join("")}</div></div>`;
+      const d = ui.draft, off = t.status === "waiting" || Boolean(t.standingBid);
+      const start = startSeason(t, ui);
+      const sched = isFA(t) ? schedMarkup(ui.quote) : schedMarkup(localSched(t, d, start));
+      body = `<div class="cx-form${off ? " is-waiting" : ""}" data-ct-form>
+        ${salaryRow(t, prev, ui, d, off)}
+        ${yearsRow(t, d, off)}
+        ${isFA(t) ? paidRow(t, ui, d, off) : ""}
+        <div class="cx-row" data-ct-schedrow${sched ? "" : " hidden"}><span class="cx-label">By year</span><div class="cx-field ct-sched" data-ct-sched>${sched}</div></div>
+        ${(t.promises || []).length ? promisesRow(t, d, off) : ""}
+        ${payrollRow(t, ui)}</div>`;
+      bar = barMarkup(t, ui);
     }
-    // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
-    const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
-    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-move-body"><div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}${live}</div></section>`;
+    const wide = isFA(t) && ui.panels && !ended(t) ? `<div class="ct-wide cx-wide" data-ct-wide hidden></div>` : "";
+    // A refused or failed move says why just above the bar, where it is always in view (not at the foot of the form).
+    const blocked = `<p class="ct-blocked cx-blocked" data-ct-blocked role="alert" hidden></p>`;
+    return `<section class="ct-col cx-offer${body ? "" : " is-empty"}" aria-label="Your offer">${title(t.status === "over" ? "Your move" : "Your offer")}<div class="cx-offer-body" data-ct-scroll>${body}</div>${wide}${blocked}${bar}</section>`;
+  }
+  // The season his new deal starts: an extension's from his room, a free agent's the season being signed for.
+  function startSeason(t, ui) {
+    const raw = ui.startSeason || t.startSeason || "";
+    const n = Number.parseInt(String(raw), 10);
+    return Number.isFinite(n) ? n : NaN;
   }
 
   function shell(t, prev, ui, logo, typing) {
     const signed = t.status === "signed" ? bannerMarkup(t) : null;
     // The banner's entrance plays when the deal is struck here, not each time the page is drawn again afterwards.
     if (signed && prev && prev.status !== "signed") signed.centre = signed.centre.replace('class="ct-banner ', 'class="ct-banner is-arriving ');
-    const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !["signed", "on-hold", "over"].includes(t.status));
-    return `<div class="ct${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
-      ${readMarkup(t, prev, logo)}
-      <section class="ct-col ct-talks" aria-label="The talks"><div class="ct-title"><h4 class="ct-h">The talks</h4>${isFA(t) ? `<span class="ct-kind" data-ct-kind="${esc(t.kind)}">${esc(t.kindLabel || "")}${t.market?.day ? ` · Day ${esc(t.market.day)} of ${esc(t.market.dayCount)}` : ""}</span>` : ""}</div>
-        ${statusMarkup(t)}
-        ${signed ? `<div class="ct-signed">${signed.centre}</div>${signed.morale}` : `<div class="ct-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing)}</div>${moodMarkup(t, prev)}${calendarMarkup(t)}`}</section>
-      ${moveMarkup(t, prev, ui, logo)}</div>`;
+    const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !ended(t));
+    return `<div class="ct ct2${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
+      ${standMarkup(t, prev, ui, logo, typing, signed)}
+      ${offerMarkup(t, prev, ui, logo)}</div>`;
   }
 
   // The thread opens on its newest messages (UI notes Dec 10: the first one was cut in half with nothing to say there
   // was more above). The messages scroll on their own, under a fade while some sit above, and the answer date stays
-  // pinned beneath them.
+  // pinned beneath them. Pass 4, phase 3: it opens on the latest exchange, your last offer and what came after it,
+  // with your offer clear of the fade (scrolled to the bottom, your offer sat under the fade or out of view, its team
+  // logo a clipped stray at the column's edge).
+  const THREAD_FADE = 32;
   function scrollThread(root) {
     const body = root?.querySelector?.("[data-ct-thread] .ct-thread-body");
     if (!body) { const box = root?.querySelector?.("[data-ct-thread]"); if (box) box.scrollTop = box.scrollHeight; return; }
     const mark = () => body.classList.toggle("is-cut", body.scrollTop > 2);
-    body.scrollTop = body.scrollHeight;
+    const bottom = Math.max(0, body.scrollHeight - body.clientHeight);
+    const mine = [...body.querySelectorAll(":scope > .ct-msg.is-you")].pop();
+    const at = mine && body.getBoundingClientRect ? mine.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop : null;
+    body.scrollTop = at == null ? bottom : Math.min(bottom, Math.max(0, at - THREAD_FADE));
     mark();
     body.onscroll = mark;
   }
 
+  /* ---------- one move at a time, one celebration per deal (pass 4) ---------- */
+  // A move on its way, by player: a page drawn again while it travels (Home's refresh rebuilds the open page) shows it
+  // as sent and takes no second one, and the answer goes to whichever page of his is showing when it comes.
+  const flights = new Map();
+  const flightKey = (id) => `${(typeof state !== "undefined" ? state?.currentSave : "") || ""}:${id}`;
+  // One "deal" sound for each signing, however many times the signed page is drawn (before: two, 1.6 s apart).
+  const celebrated = new Set();
+  function celebrate(t) {
+    const key = `${(typeof state !== "undefined" ? state?.currentSave : "") || ""}:${t?.player?.id || ""}:${JSON.stringify(t?.deal?.rows || t?.outcome?.line || t?.lastOffer || "")}`;
+    if (celebrated.has(key)) return;
+    celebrated.add(key);
+    try { globalThis.GameSound?.play?.("deal"); } catch { /* quiet */ }
+  }
+  // What a move looks like the moment it is pressed, before the server answers.
+  const SENT = {
+    send: {label: "Offer sent"},
+    final: {label: "Final offer sent"},
+    accept: {label: "Acceptance sent"},
+    leave: {label: "Offer left open"},
+    away: {label: "Stepping away"},
+    withdraw: {label: "Withdrawing"},
+    reopen: {label: "Reopening"},
+  };
+
   /* ---------- mount ---------- */
+  // The mouse wheel over the talks (and the signing page, which shares this layout) scrolls the column under the
+  // pointer and nothing else: the player page's strip never slides sideways under it, and no click is needed first.
+  // The columns are overflow: hidden (so the strip's "click to scroll" cover never shows) and move here instead.
+  const SCROLLERS = "[data-ct-scroll], .ct-thread-body, .cx-wide, .cx-menu, [data-signing-view]";
+  function columnWheel(ev, root) {
+    if (ev.ctrlKey) return false;   // pinch zoom
+    ev.stopPropagation();
+    ev.preventDefault();
+    if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return true;
+    const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+    for (let n = ev.target; n && n !== root; n = n.parentElement) {
+      if (!n.matches?.(SCROLLERS) || n.scrollHeight <= n.clientHeight + 1) continue;
+      const before = n.scrollTop;
+      n.scrollTop = before + dy;
+      if (n.scrollTop !== before) break;
+    }
+    return true;
+  }
+  // A column with more above or below shows a soft edge there.
+  function markColumns(root) {
+    root.querySelectorAll("[data-ct-scroll], .cx-wide").forEach((n) => {
+      const mark = () => { n.classList.toggle("has-above", n.scrollTop > 2); n.classList.toggle("has-below", n.scrollTop + n.clientHeight < n.scrollHeight - 2); };
+      mark();
+      n.onscroll = mark;
+    });
+  }
+  // The signing page is drawn and wired by the free-agency code; its wheel, its soft edges and where the keyboard goes
+  // when Cap sheet or Back is pressed are handled here, once, for every copy of it.
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("wheel", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root) { columnWheel(ev, root); markColumns(root); } }, {passive: false, capture: true});
+    document.addEventListener("pointerover", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root && !root.dataset.cxMarked) { root.dataset.cxMarked = "1"; markColumns(root); } }, true);
+    document.addEventListener("focusin", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root) requestAnimationFrame(() => markColumns(root)); }, true);
+    document.addEventListener("click", (ev) => {
+      const tab = ev.target?.closest?.(".cx-sign [data-signing-tab]");
+      if (!tab) return;
+      const root = tab.closest(".cx-sign"), view = tab.dataset.signingTab;
+      requestAnimationFrame(() => {
+        const shown = root.querySelector(`[data-signing-view="${view}"]`);
+        const next = view === "pay" ? root.querySelector(`[data-signing-view="pay"] [data-signing-tab]`) : shown?.querySelector("[data-signing-tab], button, select, input");
+        next?.focus?.();
+        markColumns(root);
+      });
+    });
+  }
+
   function mount(el, talks, handlers, options = {}) {
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
-    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || []}, busy: false, quoteTimer: 0, quoteKey: ""};
-    // The offer the Cap and Analysis panels draw: the builder's draft; before any draft, his preferred length and
-    // the middle of the range for it.
+    // The season his new deal starts: an extension's from his room, a free agent's the season being signed for.
+    const startOf = (pn) => pn?.candidate?.start_season || pn?.signing_season || "";
+    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || [], startSeason: startOf(options.panels)}, busy: false, quoteTimer: 0, quoteKey: "", sending: null};
+    // The offer the payroll chart and the Cap and Other panels draw: the form's own terms (pass 4: the form is on screen
+    // before the talks open too, so there is no separate guess at his preferred length).
     function panelDraft() {
-      const t = inst.talks, ui = inst.ui, cand = inst.panels?.candidate || {};
-      let years = ui.draft.years, aav = ui.draft.aav;
-      if (t.status === "before" && !ui.touched) {
-        const open = openYears(t);
-        const pref = Number(cand.preferred_years);
-        years = open.some((e) => e.years === pref) ? pref : (open[0]?.years ?? years);
-        const r = rangeFor(t, years);
-        if (r.high > 0) aav = Math.round((r.low + r.high) / 2 * 10) / 10;
-      }
-      return {years, aav, option: ui.draft.promises.includes("Player option") ? "player" : "none"};
+      const d = inst.ui.draft;
+      return {years: d.years, aav: d.aav, option: d.promises.includes("Player option") ? "player" : "none"};
     }
-    // Free agents: the Paid, Cap and Other views are the old signing page's own functions, fed by `panels`.
+    // Free agents: the Cap sheet and Other ways views are the old signing page's own functions, fed by `panels`.
     function faHtml(g, cand) {
       const pn = inst.panels, st = appState(), d = panelDraft(), ui = inst.ui;
       const room = {offer_rules: pn.offer_rules || {}, cap_ledger: pn.cap_ledger, cap: pn.cap, cap_by_year: pn.cap_by_year, candidates: [cand], phase: pn.phase, signing_season: pn.signing_season};
@@ -933,7 +1102,6 @@
       }
       const preview = g.freeAgencyOfferPreview(cand, room, draft);
       const sect = (title, body) => `<section class="approved-card-panel extension-analysis signing-more"><header><span>${esc(title)}</span></header><div class="signing-view">${body}</div></section>`;
-      if (ui.tab === "paid") return `<div class="ct-paidgrid">${sect("How It's Paid", g.freeAgencyPayMarkup(preview))}<section class="approved-card-panel fa-offer-cap ext-cap">${g.freeAgencyCapTableMarkup(preview)}</section></div>`;
       if (ui.tab === "cap") return sect("Your Cap Sheet", g.freeAgencyCapSheetMarkup(room));
       return sect("Other Ways To Add Him", g.freeAgencyOtherDealsMarkup(cand, room) || `<p class="fa-muted">Nothing else is open for him.</p>`);
     }
@@ -948,38 +1116,26 @@
         if (!cand || typeof g.freeAgencyOfferPreview !== "function") throw new Error("These panels are not available.");
         html = faHtml(g, cand);
       } catch (error) { html = `<p class="ct-blocked">${esc(error?.message || "That panel could not be drawn.")}</p>`; }
-      box.innerHTML = `<div class="player-card-page player-card-page--extension player-card-page--signing clipboard-player-card--extension"><div class="extension-page-impact" data-signing-open="${esc(ui.tab)}">${html}</div></div>`;
+      box.innerHTML = `<div class="cx-wide-head">${chip('data-ct-tab="offer"', "Back to the offer")}</div><div class="player-card-page player-card-page--extension player-card-page--signing clipboard-player-card--extension"><div class="extension-page-impact" data-signing-open="${esc(ui.tab)}">${html}</div></div>`;
       box.hidden = false;
       wireFaPanel(box, cand);
     }
-    // An extension's four-year payroll chart, in "Your move": the payroll with the deal being built, his new seasons
-    // outlined, and one short line saying which deal that is. Before any offer it assumes his preferred length at the
-    // middle of his range (panelDraft). It follows the salary and length as they change (update).
+    // The team's four-year payroll with the deal in it (the game's own chart, as on Home and the cap pages): signed
+    // salaries and dead money, the numbers the tax and apron checks use; cap holds are not in the bars, so his own hold
+    // is never counted beside his new salary. His new seasons are outlined; they follow the form as it changes.
     function fillPayroll() {
       const box = el.querySelector("[data-ct-live-payroll]");
       if (!box) return;
-      const t = inst.talks, cand = inst.panels?.candidate;
+      const t = inst.talks, row0 = box.closest(".cx-payrow");
       let base = null;
-      try { base = cand && typeof options.payroll === "function" ? options.payroll(t) : null; } catch { base = null; }
-      const start = Number.parseInt(cand?.start_season, 10);
-      if (!base || !Number.isFinite(start)) { box.hidden = true; box.innerHTML = ""; return; }
-      const d = panelDraft(), p = clone(base);
-      let row = p.rows.find((r) => String(r.id) === String(p.changedId));
-      if (!row) { row = {id: p.changedId, name: t.player.name, salary_by_year: {}}; p.rows.push(row); }
-      row.salary_by_year = {...row.salary_by_year};
-      row.option_by_year = {...row.option_by_year};
-      p.seasons.forEach((season) => {
-        const year = Number.parseInt(season, 10);
-        if (!(year >= start && year < start + d.years)) return;
-        const old = Number(row.salary_by_year[season] || 0);
-        row.salary_by_year[season] = d.aav;
-        delete row.option_by_year[season];
-        if (d.option === "player" && year === start + d.years - 1) row.option_by_year[season] = "player_option";
-        p.payrollByYear[season] = Math.max(0, Number(p.payrollByYear[season] || 0) - old + d.aav);
-      });
-      p.scaleMaximum = Math.max(1, ...p.seasons.map((x) => Math.max(Number(p.payrollByYear[x] || 0), Number(p.capByYear[x]?.tax_line_millions || 0), Number(p.capByYear[x]?.hard_cap_millions || 0)))) * 1.06;
-      box.innerHTML = `<div class="ct-subrow"><h4 class="ct-sub">Payroll</h4><span class="ct-live-note">with ${esc(contract(d.aav, d.years))}</span></div>${payrollMarkup({payroll: p})}`;
-      box.hidden = false;
+      try { base = typeof options.payroll === "function" ? options.payroll(t) : null; } catch { base = null; }
+      const start = Number.parseInt(String(inst.ui.startSeason || base?.seasons?.[0] || ""), 10);
+      if (!base || !Number.isFinite(start)) { if (row0) row0.hidden = true; box.innerHTML = ""; return; }
+      if (row0) row0.hidden = false;
+      const d = panelDraft();
+      // A free agent's salaries come from the quote when it is for these terms (rising, flat or declining).
+      const q = inst.ui.quote, sched = isFA(t) && q?.ok && (q.schedule || []).length === d.years ? q.schedule : null;
+      box.innerHTML = payrollMarkup({payroll: withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option})});
     }
     // The Other view's buttons (two-way, camp, sign-and-trade) and the cap sheet's Renounce, through the game's own functions.
     function wireFaPanel(box, cand) {
@@ -999,11 +1155,11 @@
     function paintQuote() {
       const ui = inst.ui;
       const sched = el.querySelector("[data-ct-sched]");
-      if (sched) sched.innerHTML = schedMarkup(ui.quote);
+      if (sched && isFA(inst.talks)) { sched.innerHTML = schedMarkup(ui.quote); sched.parentElement.hidden = !sched.innerHTML; }
       const field = el.querySelector("[data-ct-routefield]");
       if (field && !field.contains(document.activeElement)) { const off = el.querySelector("[data-ct-route]")?.disabled; field.outerHTML = routeField(ui, off); }
-      const send = el.querySelector('[data-ct-act="send"]');
-      if (send && inst.talks) send.disabled = allOver(inst.talks) || ui.quote?.ok === false || !can(inst.talks, ui.stance === "final" ? "final_offer" : "offer");
+      refreshBar();
+      fillPayroll();
       if (ui.panels && ui.tab !== "offer") fillWide();
     }
     function requestQuote(now) {
@@ -1025,12 +1181,20 @@
       inst.ui.stance = t.status === "before" ? "none" : "offer";
     };
 
+    // More's click-away listener (set by openMenu). A redraw with the menu open drops it: the new menu starts closed,
+    // and a listener left behind would close every later menu on the press that picks an item (review, Dec 14).
+    let menuOff = null;
     function paint(t, prev, typing) {
+      menuOff?.(); menuOff = null;
       if (t.status === "signed" && !t.payroll && options.payroll) { try { t.payroll = withSignedDeal(options.payroll(t), t); } catch { /* chart unavailable */ } }
       inst.talks = t;
+      inst.sending = null;   // the page below is drawn new: a move shown as sent is answered by now
       if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
       try { inst.ui.otherCount = isFA(t) && inst.panels?.candidate ? globalThis.freeAgencyOtherWaysCount?.(inst.panels.candidate) ?? null : null; } catch { inst.ui.otherCount = null; }
       el.innerHTML = shell(t, prev, inst.ui, logo, typing);
+      // A signed page drawn again (Home's refresh rebuilds the open page) is drawn as it stands: its morale bars do not
+      // grow again from nothing. They grow only when the deal is struck here.
+      if (t.status === "signed" && !(prev && prev.status !== "signed")) el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-still", "is-grown"));
       scrollThread(el);
       fitCalendar(el);
       el._ctLaid = Boolean(el.offsetParent);   // drawn while hidden: scrolled and fitted again when shown (startReal's check)
@@ -1040,11 +1204,20 @@
       }));
       fillWide();
       fillPayroll();
+      markScrollers();
       if (isFA(t) && !inst.ui.quote) requestQuote(true);
     }
     function render(t, prev) {
+      if (t.status === "signed" && prev && prev.status !== "signed") celebrate(t);
       if (!prev || t.status === "signed") { paint(t, prev || null, false); return; }
       const added = t.thread.length > prev.thread.length && t.thread.slice(prev.thread.length).some((e) => e.kind === "agent");
+      // Your message and his dots already showed while the move was on its way: his reply comes in at once, and your
+      // message is not dropped in a second time.
+      if (inst.sending?.bubble) {
+        const you = t.thread.map((e) => e.kind).lastIndexOf("you");
+        paint(t, you >= prev.thread.length ? {...prev, thread: t.thread.slice(0, you + 1)} : prev, false);
+        return;
+      }
       if (added && !reduced()) {
         // Show your message and three dots first, then the reply replaces them.
         const partial = {...t, thread: t.thread.slice(0, t.thread.length - 1)};
@@ -1053,67 +1226,187 @@
         inst.talks = partial;
       } else paint(t, prev, false);
     }
-    function say(reason) {
+    // `quiet`: said on the page only. A page the user has left gets no message about the talks having moved (he sees
+    // them as they are when he comes back); a move that failed is still said, as the game's message.
+    function say(reason, quiet = false) {
       const n = el.querySelector("[data-ct-blocked]");
       if (n) { n.textContent = reason || ""; n.hidden = !reason; }
+      const away = el.isConnected === false || el.offsetParent === null;
+      if (quiet && away) return;
       // Talks on hold or over have no offer form to hold the line: the reason goes to the game's message instead, so a
       // move refused because the talks moved (PASS1-1213) never just repaints without a word.
       if (reason && (!n || n.offsetParent === null) && typeof globalThis.showToast === "function") globalThis.showToast(reason);
     }
-    async function call(fn, ...args) {
+    // The move shows as made the moment it is pressed (pass 4: an extension's answer takes up to ten seconds, and the
+    // page showed nothing meanwhile): the form stops taking changes, the pressed button says what was sent, and your
+    // offer goes into the conversation with his dots under it. `f`: {act, offer?} or {open}.
+    function showSending(f) {
+      if (!f || inst.sending) return;
+      const ct = el.querySelector(".ct");
+      if (!ct) return;
+      const held = [];
+      closeMenu(false);
+      ct.querySelectorAll(".cx-offer input, .cx-offer select, .cx-offer button, [data-ct-open], [data-ct-useterms]").forEach((n) => { if (!n.disabled) { n.disabled = true; held.push(n); } });
+      // The main button says what was sent (a move from More too, whose menu has closed); an opening shows on its own button.
+      const main = ct.querySelector("[data-ct-main]");
+      const btn = f.act ? (main || ct.querySelector(`[data-ct-act="${f.act}"]`)) : f.open ? ct.querySelector(`[data-ct-open="${f.open}"]`) : null;
+      const words = f.act === "send" && inst.ui.stance === "final" ? SENT.final : SENT[f.act];
+      const was = btn ? {html: btn.innerHTML} : null;
+      if (btn) {
+        btn.classList.add("is-sent");
+        btn.setAttribute("aria-busy", "true");
+        if (words) btn.textContent = words.label;
+      }
+      ct.classList.add("is-sending");
+      let bubble = null;
+      const body = ct.querySelector("[data-ct-thread] .ct-thread-body");
+      if (body && f.offer && inst.talks) {
+        body.insertAdjacentHTML("beforeend", entryMarkup({kind: "you", text: "", offer: f.offer}, inst.talks, logo, 0, true).replace('class="ct-e ', 'class="ct-e is-pending ') + typingMarkup(inst.talks));
+        bubble = [...body.children].slice(-2);
+        body.scrollTop = body.scrollHeight;
+      }
+      inst.sending = {held, btn, was, bubble, ct};
+    }
+    // The move did not go (refused, failed): the page is as it was before the press, with the draft kept.
+    function unsend() {
+      const s = inst.sending;
+      if (!s) return;
+      inst.sending = null;
+      s.held.forEach((n) => { n.disabled = false; });
+      if (s.btn && s.was) {
+        s.btn.innerHTML = s.was.html;
+        s.btn.classList.remove("is-sent");
+        s.btn.removeAttribute("aria-busy");
+      }
+      s.ct.classList.remove("is-sending");
+      s.bubble?.forEach((n) => n.remove());
+    }
+    // The talks as they are now, after the move was refused because they had moved (a new day, his answer, a lapsed
+    // counter). Nothing was sent to him: the window shows them and says why (PASS1-1213).
+    function showStale(res) {
+      const prev = inst.talks;
+      if (res.talks.stage !== prev.stage || res.talks.date !== prev.date) { seed(res.talks); inst.ui.view = "latest"; inst.ui.quote = null; inst.quoteKey = ""; }
+      paint(res.talks, prev, false);
+      say(res.reason || "The talks moved since this window was drawn.", true);
+    }
+    // His answer, drawn. A "Final offer" chosen to open the talks stays the offer the form sends (pass 4: opening the
+    // talks reset it, and the form sent a normal offer he could counter).
+    function take(next, panels, payment, fresh = false) {
+      const prev = inst.talks;
+      if (panels) { inst.panels = panels; inst.ui.startSeason = startOf(panels) || inst.ui.startSeason; }
+      if (payment?.quote?.routes) inst.ui.routes = payment.quote.routes;
+      if (next.stage !== prev.stage) {
+        const final = prev.status === "before" && inst.ui.stance === "final";
+        seed(next);
+        if (final && can(next, "final_offer")) inst.ui.stance = "final";
+        inst.ui.view = "latest";
+        if (fresh) { inst.ui.quote = null; inst.quoteKey = ""; }
+      }
+      render(next, prev);
+    }
+    // The page that takes the answer: this one, or the one drawn in its place while the move was on its way.
+    function here() {
+      if (el.isConnected !== false || !options.id || typeof document === "undefined") return api;
+      for (const host of document.querySelectorAll?.("[data-ct-host]") || []) {
+        if (host !== el && host.dataset?.ctPlayer === String(options.id) && host.isConnected && host._ct?.take) return host._ct;
+      }
+      return api;
+    }
+    const call = (fn, ...args) => move(null, fn, ...args);
+    async function move(f, fn, ...args) {
       if (inst.busy || !fn) return;
+      const key = options.id ? flightKey(options.id) : null;
+      if (key && flights.has(key)) return;   // a second press while the first is on its way (a double click) sends nothing
       if (options.isStale?.()) { say("Checking his latest numbers. One moment."); return; }
       inst.busy = true;
+      if (key) flights.set(key, {f});
+      showSending(f);
       try {
         let next = await fn(...args);
+        const to = here();
         if (next && next.response) {
           const res = next;
-          // "stale": the talks moved since this window was drawn (a new day, his answer, a lapsed counter). Nothing was
-          // sent to him: the window shows the talks as they are now and says why (PASS1-1213).
           if (res.status === "stale" && res.talks) {
             try { options.onTalks?.(res.talks, res.panels, res.payment); } catch { /* the cache is best effort */ }
-            const prev = inst.talks;
-            if (res.talks.stage !== prev.stage || res.talks.date !== prev.date) { seed(res.talks); inst.ui.view = "latest"; inst.ui.quote = null; inst.quoteKey = ""; }
-            paint(res.talks, prev, false);
-            say(res.reason || "The talks moved since this window was drawn.");
+            to.showStale(res);
             return;
           }
-          if (res.status === "blocked" || res.status === "not_applied" || !res.talks) { say(res.reason || "That could not be done."); return; }
-          // A signing shows at once (the banner's entrance plays), and the app catches up after it (UI notes Dec 7,
-          // 9th batch: waiting for the refresh first gave a few seconds of nothing, then the banner just appeared).
-          if (res.status === "signed") setTimeout(() => { Promise.resolve().then(() => options.onSigned?.(res)).catch(() => { /* best effort */ }); }, 1600);
-          if (res.payment?.quote?.routes) inst.ui.routes = res.payment.quote.routes;
+          if (res.status === "blocked" || res.status === "not_applied" || !res.talks) { to.unsend(); to.say(res.reason || "That could not be done."); return; }
           try { options.onTalks?.(res.talks, res.panels, res.payment); } catch { /* the cache is best effort */ }
-          next = res.talks;
+          to.take(res.talks, null, res.payment);
+          // A signing shows at once (the banner's entrance plays) and the app catches up behind it, once.
+          if (res.status === "signed") Promise.resolve().then(() => options.onSigned?.(res)).catch(() => { /* best effort */ });
+          return;
         }
-        if (next) {
-          const prev = inst.talks;
-          if (next.stage !== prev.stage) { seed(next); inst.ui.view = "latest"; }
-          if (next.status === "signed" && prev.status !== "signed") { try { globalThis.GameSound?.play?.("deal"); } catch { /* quiet */ } }
-          render(next, prev);
-        }
-      } catch (error) { say(error?.message || "That could not be done."); } finally { inst.busy = false; }
+        if (next) to.take(next);
+      } catch (error) {
+        const to = here();
+        to.unsend();
+        to.say(error?.message || "That could not be done.");
+      } finally {
+        inst.busy = false;
+        if (key) flights.delete(key);
+      }
     }
     const terms = () => quoteTerms();
     const setLoading = (on) => { el.classList.toggle("is-busy", on); };
+    // More: a small menu of the quieter moves. Escape or a click elsewhere closes it, and focus goes back to its button.
+    function closeMenu(refocus) {
+      const btn = el.querySelector("[data-ct-more]"), menu = el.querySelector(".cx-menu");
+      if (!menu || menu.hidden) return false;
+      menu.hidden = true;
+      btn?.setAttribute("aria-expanded", "false");
+      menuOff?.(); menuOff = null;
+      if (refocus) btn?.focus();
+      return true;
+    }
+    function openMenu(btn) {
+      const menu = btn.parentElement?.querySelector(".cx-menu");
+      if (!menu) return;
+      menu.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      menu.querySelector("[role=menuitem]:not(:disabled)")?.focus();
+      const away = (ev) => { if (!btn.parentElement?.contains(ev.target)) closeMenu(false); };
+      document.addEventListener("pointerdown", away, true);
+      menuOff = () => document.removeEventListener("pointerdown", away, true);
+    }
+    function pickYear(b) {
+      const ui = inst.ui;
+      ui.touched = true;
+      ui.draft.years = Number(b.dataset.ctYear);
+      b.closest(".ct-long")?.style.setProperty("--k", ui.draft.years - 1);
+      el.querySelectorAll("[data-ct-year]").forEach((x) => { x.setAttribute("aria-checked", String(x === b)); x.tabIndex = x === b ? 0 : -1; });
+      update(true);
+    }
     el.addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
       if (!b || !el.contains(b)) return;
       const ui = inst.ui;
+      if (b.dataset.ctMore != null) { if (!closeMenu(false)) openMenu(b); return; }
+      if (b.closest(".cx-menu")) closeMenu(false);
       if (b.dataset.ctTab) {
+        // The cap sheet and the other ways to add him open over the page, with a button back to the offer.
+        const from = ui.tab;
         ui.tab = b.dataset.ctTab;
-        const order = [...el.querySelectorAll("[data-ct-tab]")].map((x) => x.dataset.ctTab);
-        el.querySelectorAll("[data-ct-pane]").forEach((p) => { p.hidden = p.dataset.ctPane !== ui.tab; });
-        el.querySelectorAll("[data-ct-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-        b.closest(".ct-long").style.setProperty("--k", Math.max(0, order.indexOf(ui.tab)));
-        if (ui.panels) { el.querySelector(".ct")?.classList.toggle("is-wide", ui.tab !== "offer"); fillWide(); }
+        el.querySelector(".ct")?.classList.toggle("is-wide", ui.tab !== "offer");
+        fillWide();
+        if (ui.tab === "offer") el.querySelector(`.cx-links [data-ct-tab="${from}"]`)?.focus();
+        else el.querySelector('[data-ct-wide] [data-ct-tab="offer"]')?.focus();
         return;
       }
       if (b.dataset.ctEarlier) { ui.view = b.dataset.ctEarlier; paint(inst.talks, inst.talks, false); return; }
+      if (b.dataset.ctUseterms != null) {
+        // His counter into the form: the main button then takes it, on exactly his terms.
+        ui.touched = true;
+        ui.draft = draftFromCounter(inst.talks, ui.draft);
+        if (ui.stance === "final") ui.stance = "offer";
+        redrawTerms("[data-ct-main]");
+        return;
+      }
       if (b.dataset.ctOpen) {
         const stance = b.dataset.ctOpen;
         if (stance === "offer" || stance === "final") ui.stance = stance;
-        call(handlers.open, stance); return;
+        move({open: stance}, handlers.open, stance); return;
       }
       if (b.dataset.ctBack != null) {
         const i = Number(b.dataset.ctBack), c = inst.talks.comeBack[i], row = b.closest("[data-ct-back-row]");
@@ -1123,45 +1416,21 @@
         else if (c?.action?.call === "offer") call(handlers.offer, {aav: c.action.arg.aav, years: c.action.arg.years, path: defaultPath(inst.talks), promises: c.action.arg.promises || [], ...(c.action.arg.minutes ? {minutes: c.action.arg.minutes} : {})}, {stage: inst.talks?.stage, date: inst.talks?.date});
         return;
       }
-      if (b.dataset.ctYear) {
-        ui.touched = true;
-        ui.draft.years = Number(b.dataset.ctYear);
-        b.closest(".ct-long").style.setProperty("--k", ui.draft.years - 1);
-        el.querySelectorAll("[data-ct-year]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-        update(true); return;
-      }
-      if (b.dataset.ctPromise) {
-        ui.touched = true;
-        const k = b.dataset.ctPromise, on = ui.draft.promises.includes(k);
-        ui.draft.promises = on ? ui.draft.promises.filter((x) => x !== k) : [...ui.draft.promises, k];
-        // A player option changes what each salary is worth to him: the track is drawn again on the new terms.
-        if (k === "Player option") { redrawTerms(`[data-ct-promise="${k}"]`); return; }
-        b.classList.toggle("is-on", !on); b.setAttribute("aria-pressed", String(!on));
-        if (k === "Minutes") { const m = el.querySelector(".ct-mins"); if (m) m.hidden = on; }
-        update(); return;
-      }
-      if (b.dataset.ctPath || b.dataset.ctGuar) {
-        ui.touched = true;
-        if (b.dataset.ctPath) ui.draft.path = b.dataset.ctPath; else ui.draft.guaranteed = b.dataset.ctGuar === "true";
-        // The salary path and the guarantee change what a salary is worth to him: his range, his ask and the marks
-        // move to the new terms (PASS1-1213).
-        redrawTerms(b.dataset.ctPath ? `[data-ct-path="${b.dataset.ctPath}"]` : `[data-ct-guar="${b.dataset.ctGuar}"]`);
-        return;
-      }
+      if (b.dataset.ctYear) { pickYear(b); return; }
       const act = b.dataset.ctAct;
       // Every move carries what this window showed (its stage and day), and taking his counter carries the exact
       // counter shown: the server refuses either when the talks have moved since.
       const seen = {stage: inst.talks?.stage, date: inst.talks?.date};
-      if (act === "leave") call(handlers.leaveOnTable, terms(), seen);
-      else if (act === "withdraw") call(handlers.withdraw);
-      else if (act === "send") call(ui.stance === "final" ? handlers.finalOffer : handlers.offer, terms(), seen);
-      else if (act === "final") call(handlers.finalOffer, terms(), seen);
-      // His terms, paid the way the window shows ("How you pay"): without it the game used its automatic route
+      if (act === "leave") move({act, offer: terms()}, handlers.leaveOnTable, terms(), seen);
+      else if (act === "withdraw") move({act}, handlers.withdraw);
+      else if (act === "send") move({act, offer: terms()}, ui.stance === "final" ? handlers.finalOffer : handlers.offer, terms(), seen);
+      else if (act === "final") move({act, offer: terms()}, handlers.finalOffer, terms(), seen);
+      // His terms, paid the way the form shows (the way you pay): without it the game used its automatic route
       // (pass 1 review, round 2).
-      else if (act === "accept") call(handlers.acceptCounter, inst.talks?.counter, seen, terms().route || null);
-      else if (act === "away") call(handlers.stepAway);
-      else if (act === "reopen") call(handlers.reopen);
-      else if (act === "nextDay") call(handlers.nextDay);
+      else if (act === "accept") move({act, offer: inst.talks?.counter || null}, handlers.acceptCounter, inst.talks?.counter, seen, terms().route || null);
+      else if (act === "away") move({act}, handlers.stepAway);
+      else if (act === "reopen") move({act}, handlers.reopen);
+      else if (act === "nextDay") move({act}, handlers.nextDay);
     });
     // Draw the page again on the draft's new terms (the scale follows them), keeping focus on the control used.
     function redrawTerms(focusSelector) {
@@ -1170,53 +1439,108 @@
       update();
       try { el.querySelector(focusSelector)?.focus?.(); } catch { /* focus is best effort */ }
     }
+    // The verdict word, the main button and "Use his terms" follow the form.
+    function refreshBar() {
+      const t = inst.talks, ui = inst.ui;
+      if (!t || inst.sending || ended(t)) return;
+      const use = el.querySelector("[data-ct-useterms]");
+      if (use) use.hidden = isCounterDraft(t, ui.draft);
+      const bar = el.querySelector("[data-ct-bar]");
+      if (!bar || t.status === "waiting" || t.standingBid) return;
+      const l = bar.querySelector("[data-ct-lands]");
+      if (l) { const v = verdictOf(t, ui); l.className = `ct-land cx-verdict is-${v.tone}`; l.querySelector("b").textContent = v.label; l.title = termsNote(t, ui.draft); }
+      const main = bar.querySelector("[data-ct-main]");
+      if (main && (main.dataset.ctAct === "send" || main.dataset.ctAct === "accept")) { const m = mainMove(t, ui); main.dataset.ctAct = m.act; main.textContent = m.label; main.disabled = m.off; main.title = mainHint(m); }
+    }
     function update(moveBand) {
       const t = inst.talks, d = inst.ui.draft;
       const cap = maxFor(t, d.years, d.path);
       if (cap != null && d.aav > cap) d.aav = Math.floor(cap * 10) / 10;
       if (isFA(t)) requestQuote(false);
-      const land = landing(t, d);
       const box = el.querySelector("[data-ct-aav]"), range = el.querySelector("[data-ct-range]");
-      const over = el.querySelector("[data-ct-over]");
-      if (over) over.hidden = !(cap != null && (overLimit(t, d.years, d.path) || d.aav >= cap - 1e-9));
-      const send = el.querySelector('[data-ct-act="send"]');
-      if (send) send.disabled = allOver(t) || (isFA(t) && inst.ui.quote?.ok === false) || !can(t, inst.ui.stance === "final" ? "final_offer" : "offer");
       if (box && document.activeElement !== box) box.value = d.aav.toFixed(1);
       if (range) range.value = d.aav;
-      const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = contract(d.aav, d.years);
+      const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = totalWords(d);
+      if (!isFA(t)) { const s = el.querySelector("[data-ct-sched]"); if (s) { s.innerHTML = schedMarkup(localSched(t, d, startSeason(t, inst.ui))); s.parentElement.hidden = !s.innerHTML; } }
       fillPayroll();
-      const l = el.querySelector("[data-ct-lands] .ct-land");
-      if (l) { l.className = `ct-land is-${land.tone}`; l.querySelector("b").textContent = land.label; }
-      const note = el.querySelector("[data-ct-termsnote]");
-      if (note) { const text = termsShort(t, d); note.textContent = text; note.title = termsNote(t, d); note.hidden = !text; }
+      refreshBar();
       if (moveBand) {
         // The band follows the chosen length (the transitions on the band and its two values do the sliding).
         const b = bandGeo(t, d.years, d), band = el.querySelector(".ct-band");
         if (band) { band.style.left = at(b.l); band.style.width = span(b.w); }
-        const lo = el.querySelector('[data-ct-end="low"]'), hi = el.querySelector('[data-ct-end="high"]');
+        const lo = el.querySelector('[data-ct-end="low"]'), hi = el.querySelector('[data-ct-end="high"]'), both = el.querySelector('[data-ct-end="both"]');
         if (lo) { lo.style.left = at(b.l); lo.textContent = money(b.low); }
         if (hi) { hi.style.left = at(b.l + b.w); hi.textContent = money(b.high); }
+        if (both) { both.style.left = at(b.l + b.w / 2); both.textContent = `${money(b.low)} to ${money(b.high)}`; }
+        if (lo && hi) { const narrow = b.w < 16; lo.hidden = narrow; hi.hidden = narrow; if (both) both.hidden = !narrow; }
       }
     }
-    // Enter in the salary box sends the offer, as the Send button does (which may be in the action area below).
+    // Enter in the salary box sends the offer through the same main button (a deliberate earlier choice, kept).
     el.addEventListener("keydown", (ev) => {
       if (ev.key !== "Enter" || ev.isComposing || !ev.target.matches?.("[data-ct-aav]")) return;
       ev.preventDefault();
-      const send = el.querySelector('[data-ct-act="send"]');
+      const send = el.querySelector('[data-ct-main], [data-ct-act="send"]');
       if (send && !send.disabled) send.click();
     });
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") { if (closeMenu(true)) { ev.preventDefault(); ev.stopPropagation(); } return; }
+      if (ev.key === "Enter" && ev.target.matches?.("[data-ct-mins]")) { ev.preventDefault(); return; }
+      // Years is one radio group: the arrows move the choice, Tab leaves it.
+      const year = ev.target.closest?.("[data-ct-year]");
+      const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[ev.key];
+      if (year && (step || ev.key === "Home" || ev.key === "End")) {
+        const all = [...el.querySelectorAll("[data-ct-year]")].filter((x) => !x.disabled);
+        let i = all.indexOf(year);
+        i = ev.key === "Home" ? 0 : ev.key === "End" ? all.length - 1 : Math.max(0, Math.min(all.length - 1, i + step));
+        ev.preventDefault();
+        if (all[i] && all[i] !== year) { pickYear(all[i]); all[i].focus(); }
+        return;
+      }
+      const item = ev.target.closest?.(".cx-menu [role=menuitem]");
+      if (item && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) {
+        const all = [...item.parentElement.querySelectorAll("[role=menuitem]:not(:disabled)")];
+        const i = all.indexOf(item) + (ev.key === "ArrowDown" ? 1 : -1);
+        all[(i + all.length) % all.length]?.focus();
+        ev.preventDefault();
+      }
+    });
     el.addEventListener("change", (ev) => {
-      const n = ev.target;
-      if (n.matches?.("[data-ct-route]")) { inst.ui.touched = true; inst.ui.draft.route = n.value || ""; update(); }
+      const n = ev.target, ui = inst.ui;
+      if (n.matches?.("[data-ct-route]")) { ui.touched = true; ui.draft.route = n.value || ""; update(); return; }
+      // The salary path and the guarantee change what a salary is worth to him: his range, his ask and the marks move
+      // to the new terms (PASS1-1213).
+      if (n.matches?.("[data-ct-pathsel]")) { ui.touched = true; ui.draft.path = n.value; redrawTerms("[data-ct-pathsel]"); return; }
+      if (n.matches?.("[data-ct-guarcheck]")) { ui.touched = true; ui.draft.guaranteed = n.checked; redrawTerms("[data-ct-guarcheck]"); return; }
+      if (n.matches?.("[data-ct-promise]")) {
+        ui.touched = true;
+        const k = n.dataset.ctPromise;
+        ui.draft.promises = n.checked ? [...new Set([...ui.draft.promises, k])] : ui.draft.promises.filter((x) => x !== k);
+        // A player option changes what each salary is worth to him: the track is drawn again on the new terms.
+        if (k === "Player option") { redrawTerms(`[data-ct-promise="${k}"]`); return; }
+        if (k === "Minutes") { const m = el.querySelector(".cx-mins"); if (m) m.hidden = !n.checked; }
+        update(); return;
+      }
+      if (n.matches?.("[data-ct-final]")) { ui.stance = n.checked ? "final" : (inst.talks.status === "before" ? "none" : "offer"); refreshBar(); return; }
+      if (n.matches?.("[data-ct-aav]")) { const v = Number(n.value); if (Number.isFinite(v)) { ui.draft.aav = Math.round(v * 10) / 10; n.value = ui.draft.aav.toFixed(1); update(); } }
     });
     el.addEventListener("input", (ev) => {
       const n = ev.target;
       if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.touched = true; inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
-      if (n.matches?.("[data-ct-mins]")) { inst.ui.draft.minutes = Number(n.value); const s = el.querySelector("[data-ct-mins-val]"); if (s) s.textContent = n.value; }
+      if (n.matches?.("[data-ct-mins]")) { const v = Number(n.value); if (Number.isFinite(v)) inst.ui.draft.minutes = v; }
     });
+    // The mouse wheel over either column scrolls that column up and down at once, with no click first, and never moves
+    // the page sideways (pass 4: the wheel slid the player page unless the column had been clicked). The columns do
+    // their own scrolling here (overflow hidden in the stylesheet), so the strip's "Click to scroll" veil never covers them.
+    el.addEventListener("wheel", (ev) => columnWheel(ev, el), {passive: false});
+    const markScrollers = () => markColumns(el);
+    el.addEventListener("focusin", () => requestAnimationFrame(markScrollers));
     seed(talks);
     paint(talks, null, false);
-    return {update(next, panels, payment) { const prev = inst.talks; if (panels) inst.panels = panels; if (payment?.quote?.routes) inst.ui.routes = payment.quote.routes; if (next.stage !== prev.stage) { seed(next); inst.ui.view = "latest"; inst.ui.quote = null; inst.quoteKey = ""; } render(next, prev); }, get talks() { return inst.talks; }, setLoading};
+    const api = {update(next, panels, payment) { take(next, panels, payment, true); }, take, unsend, say, showStale, showSending, get talks() { return inst.talks; }, get sending() { return Boolean(inst.sending); }, setLoading};
+    // Drawn while one of his moves is still on its way (the page was rebuilt): it shows as sent here too.
+    const flying = options.id ? flights.get(flightKey(options.id)) : null;
+    if (flying) showSending(flying.f);
+    return api;
   }
 
   /* ---------- demo handlers (sample talks only) ---------- */
@@ -1287,8 +1611,18 @@
   function realFor(detail, options) {
     if (demoEnabled() || !detail || detail.is_prospect) return false;
     if (typeof globalThis.action !== "function") return false;
-    // A free agent's page: talks first, unless he is plainly the old page's (an offer sheet or a restricted player of another team).
-    if (options?.signing) { const p = options.signing.player; return Boolean(p) && !p.offer_sheet && !(p.restricted && !p.restricted.yours); }
+    // A free agent's page: talks, or the signing page drawn straight away when the server's rules (talks_kind and the
+    // minimum rule in app_actions) would send him there anyway (pass 4, phase 2: decided before drawing, so the page
+    // no longer opens as talks and swaps). Any case these facts cannot see still swaps when the server says so.
+    if (options?.signing) {
+      const p = options.signing.player, room = options.signing.room || {};
+      if (!p || p.offer_sheet || p.restricted) return false;   // restricted: an offer sheet, or your own restricted free agent
+      if ((room.user_talk_ids || []).map(String).includes(String(p.id)) || roomCache.has(cacheKey(p.id))) return true;   // talks under way
+      if (String(room.phase || "") === "free_agency" && String(room.state?.status || "") === "completed") return false;   // the market days are over
+      if (["offseason", "training_camp", "preseason", "regular_season"].includes(String(room.phase || ""))) return false;
+      const ask = Number(p.ask_millions), min = Number(p.legal?.min_millions);
+      return !(Number.isFinite(ask) && Number.isFinite(min) && ask <= min + 1.0);   // he asks for about his minimum: one press signs him
+    }
     if (options?.extension) return true;
     const id = detail.player_id || detail.id;
     if (id && roomCache.has(cacheKey(id))) return true;
@@ -1330,38 +1664,120 @@
     const st = appState();
     const dash = st?.data?.statusDashboard || st?.data?.dashboard;
     if (!dash?.cap_by_year || !dash.rotation) return null;
-    const seasons = Object.keys(dash.cap_by_year).sort().slice(0, 4);
-    if (seasons.length < 4) return null;
+    // From the contract season counted today (pass 4: on June 17 the season just finished is no longer part of a deal).
+    const now = String(st?.home?.save?.contract_season || "");
+    const seasons = Object.keys(dash.cap_by_year).sort().filter((x) => !now || x >= now).slice(0, 4);
+    if (seasons.length < 3) return null;
     const id = talks.player.id;
     return {seasons, capByYear: dash.cap_by_year, changedId: id, colorIds: dash.rotation.map((p) => String(p.id)).sort(),
       rows: dash.rotation.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: p.salary_by_year, option_by_year: p.id === id ? {} : p.option_by_year || {}})),
       payrollByYear: Object.fromEntries(seasons.map((x) => [x, Number(dash.cap_by_year[x]?.salary_total_millions ?? dash.cap_by_year[x]?.cap_payroll_millions ?? 0)])),
       scaleMaximum: Math.max(1, ...seasons.map((x) => Math.max(Number(dash.cap_by_year[x]?.salary_total_millions || 0), Number(dash.cap_by_year[x]?.tax_line_millions || 0), Number(dash.cap_by_year[x]?.hard_cap_millions || 0)))) * 1.06};
   }
-  // After a signing: the app's dashboard takes the new payroll and the player's header shows his new contract.
+  const hostsOf = (playerId) => (typeof document !== "undefined" && document.querySelectorAll ? [...document.querySelectorAll(`[data-ct-host][data-ct-player="${playerId}"]`)] : []);
+  // His page's header with his new contract (and a promise mark if the deal made one), in a page's HTML or on screen.
+  function headerWithDeal(root, detail, playerId) {
+    if (!root || !detail) return false;
+    let changed = false;
+    const line = root.querySelector(".approved-profile-name p");
+    const mark = promiseMark(playerId);
+    if (line && mark && !line.querySelector(".ct-promise-mark")) { line.insertAdjacentHTML("beforeend", mark); changed = true; }
+    const facts = root.querySelector(".player-header-facts");
+    if (facts && typeof globalThis.playerHeaderFacts === "function") {
+      const next = globalThis.playerHeaderFacts(detail);
+      if (facts.outerHTML !== next) { facts.outerHTML = next; changed = true; }
+    }
+    return changed;
+  }
+  // The live promises, read without drawing anything: Home's refresh right after draws them (loadPromises would draw
+  // the whole app once more when they change, and a deal with a promise changes them).
+  async function readPromisesQuietly() {
+    const st = appState();
+    if (typeof globalThis.action !== "function" || !st?.currentSave) return;
+    try {
+      const team = typeof globalThis.userTeam === "function" ? globalThis.userTeam() : undefined;
+      const res = await globalThis.action("contract_promises", {...globalThis.savePayload(), team});
+      if (res?.promises) promiseState = res.promises;
+    } catch { /* the marks come with the next refresh */ }
+  }
+  // His card as it will read once the deal is in: the deal's seasons in place of the ones it replaces. Drawn the moment
+  // he signs, so his header shows the new contract with the signed page, not seconds later when his card is read again.
+  function detailWithDeal(old, t) {
+    const rows = t?.deal?.rows || [];
+    if (!old || !rows.length) return null;
+    const full = (s) => `20${String(s).slice(0, 2)}-${String(s).slice(3, 5)}`;
+    const start = full(rows[0].season);
+    const fresh = Boolean(old.free_agent);
+    const option = t.lastOffer?.option === "player" ? "player_option" : null;
+    const kept = fresh ? [] : (old.salary_seasons || []).filter((r) => String(r.season) < start);
+    const added = rows.map((r, i) => ({season: full(r.season), salary_millions: Number(r.salary), option: option && i === rows.length - 1 ? option : null}));
+    const starts = fresh ? [] : [...new Set([...(old.deal_starts || []).map(String).filter((x) => x < start), ...(kept.length ? [start] : [])])];
+    return {...old, free_agent: false, salary_seasons: [...kept, ...added], deal_starts: starts};
+  }
+  function writeHeader(st, detail, playerId) {
+    for (const entry of st.clipboardPlayerCards || []) {
+      // A card that is rebuilt from its context (the signing window) carries his new contract...
+      if (entry.context && String(entry.context.playerId) === String(playerId)) entry.context.detail = detail;
+      // ...and one rebuilt from its saved page (his player page) gets the new header in that page.
+      if (typeof entry.body === "string" && String(entry.key || "").endsWith(`:${playerId}`) && typeof document !== "undefined" && document.createElement) {
+        const tpl = document.createElement("template");
+        tpl.innerHTML = entry.body;
+        if (headerWithDeal(tpl.content, detail, playerId)) entry.body = tpl.innerHTML;
+      }
+    }
+    for (const host of hostsOf(playerId)) headerWithDeal(host.closest?.("[data-player-pages]"), detail, playerId);
+  }
+  // After a signing, once (pass 4). Before, 1.6 s after the signed page: a second "deal" sound, Home's refresh (which
+  // draws the open page again with the header it opened with), then his header put right twice, 1.5 s apart. Now his
+  // header shows the deal with the signed page; his card and promises are then read and written into every copy of his
+  // page, so the one redraw that Home's refresh makes shows the same contract, and scrolled lists keep their place.
   async function afterSigning(el, res, playerId) {
     const st = appState();
-    if (res.dashboard && st) { st.data.dashboard = res.dashboard; st.data.statusDashboard = res.dashboard; }
-    try { globalThis.GameSound?.play?.("deal"); } catch { /* quiet */ }
-    try { await globalThis.refreshHome?.(); } catch { /* best effort */ }
-    try { await loadPromises(); } catch { /* the marks come with the next refresh */ }
+    if (!st) return;
+    if (res.dashboard) { st.data.dashboard = res.dashboard; st.data.statusDashboard = res.dashboard; }
+    const old = st.playerCardDetails?.[playerId] || (st.clipboardPlayerCards || []).find((e) => e.context && String(e.context.playerId) === String(playerId) && e.context.detail)?.context.detail;
+    try { const now = detailWithDeal(old, res.talks); if (now) writeHeader(st, now, playerId); } catch { /* his card is read below */ }
+    let detail = null;
     try {
-      if (st && st.playerCardDetails) delete st.playerCardDetails[playerId];
-      const detail = await globalThis.loadPlayerCardDetail?.(playerId);
-      // A card that is rebuilt later (the signing window list) must carry his new contract, not the one it opened with.
-      for (const entry of st?.clipboardPlayerCards || []) if (entry.context && String(entry.context.playerId) === String(playerId) && detail) entry.context.detail = detail;
-      const paint = () => {
-        const host = document.querySelector(`[data-ct-host][data-ct-player="${playerId}"]`);
-        const card = host?.closest("[data-player-pages]");
-        if (!detail || !card) return;
-        const line = card.querySelector(".approved-profile-name p");
-        if (line && !line.querySelector(".ct-promise-mark")) line.insertAdjacentHTML("beforeend", promiseMark(playerId));
-        const facts = card.querySelector(".player-header-facts");
-        if (facts && typeof globalThis.playerHeaderFacts === "function") facts.outerHTML = globalThis.playerHeaderFacts(detail);
-      };
-      paint();
-      setTimeout(paint, 1500);
-    } catch { /* the page keeps its old row */ }
+      if (st.playerCardDetails) delete st.playerCardDetails[playerId];
+      // The promises first: the game answers one request at a time, and they are the short one.
+      const promises = readPromisesQuietly();
+      [, detail] = await Promise.all([promises, globalThis.loadPlayerCardDetail?.(playerId)]);
+    } catch { detail = null; }
+    if (detail) {
+      writeHeader(st, detail, playerId);
+    }
+    // Home's refresh draws the screen again (his page, or Home if the user has gone back to it): whatever he had
+    // scrolled keeps its place (pass 4: the depth chart went back to the top when the refresh landed).
+    // Pass 4 (the June walkthrough): Home's own lists are kept by CardPages.keepScrolls, noted as the old board comes
+    // down, so a Back pressed before the refresh lands keeps the depth chart's rows too.
+    const keep = globalThis.CardPages?.keepScrolls;
+    const restore = scrollPlaces(typeof keep === "function" ? ".pages-page:not(.pages-detail)" : "");
+    try { await (typeof keep === "function" ? keep(() => globalThis.refreshHome?.()) : globalThis.refreshHome?.()); } catch { /* best effort */ }
+    restore();
+  }
+  // Every list scrolled on screen now, found again after a redraw by its tag, classes and place among its likes.
+  function scrollPlaces(skip = "") {
+    if (typeof document === "undefined" || !document.querySelectorAll || typeof CSS === "undefined") return () => {};
+    const sel = (n) => `${n.tagName.toLowerCase()}${[...n.classList].filter((c) => !c.startsWith("is-")).map((c) => `.${CSS.escape(c)}`).join("")}`;
+    const kept = [];
+    for (const n of document.querySelectorAll("body *")) {
+      if (n.scrollTop > 0 && n.offsetParent !== null && n.classList.length && !(skip && n.closest?.(skip))) {
+        const s = sel(n);
+        kept.push({n, s, i: [...document.querySelectorAll(s)].indexOf(n), top: n.scrollTop});
+      }
+    }
+    const put = () => {
+      for (const k of kept) {
+        if (k.n.isConnected) continue;   // not drawn again: it kept its own place
+        const twin = document.querySelectorAll(k.s)[k.i];
+        if (twin && twin.scrollTop === 0 && twin.scrollHeight > twin.clientHeight) twin.scrollTop = k.top;
+      }
+    };
+    return () => {
+      put();
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(put));
+    };
   }
   function loadingMarkup(text) { return `<div class="ct-loading" role="status"><i aria-hidden="true"></i><span>${esc(text)}</span></div>`; }
 
@@ -1382,7 +1798,7 @@
   function mountRoom(el, id, res) {
     const quote = async (terms) => (await callAction("contract_talks_quote", {player_id: id, terms: termsPayload(terms)}))?.quote;
     el.innerHTML = "";
-    const live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
+    const live = mount(el, res.talks, realHandlers(id), {id, logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
       onSigned: (r) => { roomCache.set(cacheKey(id), stamp({...res, talks: r.talks, status: "ok", signedFinal: true})); return afterSigning(el, r, id); }});
     el._ct = live;
     return live;
@@ -1393,7 +1809,8 @@
     let live = null, fetching = false;
     // Returns false when it could not ask yet (the app is busy), so the caller tries again on the next tick.
     const refetch = async () => {
-      if (fetching || !live) return false;
+      // Not while one of his moves is on its way: its answer is what this page draws next.
+      if (fetching || !live || flights.has(flightKey(id))) return false;
       const st = appState();
       if (st && (st.simulationRunning || st.busy)) return false;
       fetching = true;
@@ -1563,7 +1980,7 @@
       let live;
       const handlers = demoHandlers(ctx, () => live.talks);
       el.innerHTML = "";
-      live = mount(el, fresh, handlers, {logo: ctx.teamLogo});
+      live = mount(el, fresh, handlers, {id: ctx.id, logo: ctx.teamLogo});
       el._ct = live;
     });
   }
@@ -1596,5 +2013,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine, domain, suitorsMarkup});
+  globalThis.ContractTalks = Object.freeze({worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
 })();

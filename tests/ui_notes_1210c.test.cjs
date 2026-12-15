@@ -43,9 +43,11 @@ test('the signing page explains the way of paying, what it uses up and leverage 
   assert.doesNotMatch(talks, /<span class="ct-locks">/, 'no paragraph under the salaries');
   assert.doesNotMatch(talks, /<option value="">Best legal way/);
   assert.match(talks, /`Automatic: \$\{picked\}` : "Automatic"/);
-  assert.match(talks, /<\/select>\$\{routeHelp\(ui\)\}<\/div>/, "the i follows the drop-down");
+  assert.match(talks, /<\/select>\$\{routeHelp\(ui\)\}<\/span>/, "the i follows the drop-down");
   assert.match(talks, /infoMark\(\[\["What it uses up", q\.locks\], \.\.\.termsIn\(q\.locks, \[q\.route\]\)\], "ct-locks-info"\)/);
-  assert.match(talks, /Leverage\$\{infoMark\(\[\["Leverage", about\], \["The bar", marks\]\], "ct-tug-info"\)\}/);
+  // Phase 2 (pass 4): one Leverage note says what it is and how the bar reads, then what is moving it (the bar's own
+  // hover box is gone).
+  assert.match(talks, /Leverage\$\{infoMark\(\[\["Leverage", about\], \.\.\.notes\], "ct-tug-info"\)\}/);
 
   const context = {globalThis: {}};
   vm.createContext(context);

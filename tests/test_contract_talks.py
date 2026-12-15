@@ -713,6 +713,35 @@ class CalendarJumpTests(unittest.TestCase):
         self.assertLess(answer_at, closes["at"])
 
 
+class RosterStatusTests(unittest.TestCase):
+    """Home's roster rows (pass 4): where talks with each of your players stand, from the stored talks only."""
+
+    def status(self, record, today="2026-11-02"):
+        save = {"contract_talks": {"talks": {"team_phi|p": {"season": 2026, **record}}}}
+        return ct.roster_status(save, "team_phi", "p", today)
+
+    def test_under_way_closed_and_none(self):
+        self.assertIsNone(ct.roster_status({}, "team_phi", "p", "2026-11-02"))
+        self.assertEqual(self.status({"status": "open"})["state"], "talks")
+        self.assertEqual(self.status({"status": "waiting"})["state"], "talks")
+        hold = self.status({"status": "on-hold", "hold": {"until": "2027-01-15"}})
+        self.assertEqual((hold["state"], hold["word"]), ("closed", "On hold"))
+        self.assertIn("Jan 15", hold["title"])
+        self.assertIsNone(self.status({"status": "on-hold", "hold": {"until": "2026-10-30"}}), "a hold that has run out")
+        self.assertIsNone(self.status({"status": "on-hold", "hold": {"until": "2026-11-02"}}), "he talks again on the date")
+        paused = self.status({"status": "on-hold", "hold": {"until": "2026-11-02", "reason": "stepped_away"}})
+        self.assertEqual(paused["state"], "paused", "you stepped away: no word, a note in the hover")
+        self.assertNotIn("word", paused)
+        over = self.status({"status": "over", "ending": "tests_market"})
+        self.assertEqual((over["state"], over["word"]), ("closed", "Talks over"))
+        self.assertIn("testing the market", over["title"])
+        waits = self.status({"status": "before", "waits_for_free_agency": True})
+        self.assertEqual(waits["word"], "Won't extend")
+        self.assertIsNone(self.status({"status": "before"}))
+        self.assertIsNone(self.status({"status": "signed"}))
+        self.assertIsNone(self.status({"status": "over", "season": 2025}), "last season's talks do not count")
+
+
 class RealSaveTests(unittest.TestCase):
     """A Philadelphia save, preseason 2026: talks with Jabari Walker through the app actions."""
 
@@ -791,10 +820,28 @@ class RealSaveTests(unittest.TestCase):
         counter = room["talks"]["counter"]
         self.assertIsNotNone(counter, room["talks"]["thread"])
         self.assertIn("accept_counter", room["talks"]["moves"])
-        signed = self.call(path, "contract_talks_act", {"player_id": self.PLAYER, "move": "accept_counter"})
+        # Home's roster row says talks are under way (pass 4: the depth chart's dot).
+        dash = aa.team_dashboard(ROOT, self.canonical, path, "PHI")
+        row = next(r for r in dash["rotation"] if r["id"] == self.PLAYER)
+        self.assertEqual(row["talks"]["state"], "talks")
+        # The whole signing is one save write (pass 4: it was four, most of a ten-second answer).
+        import nba_gm_data.save as save_module
+        from unittest import mock
+        writes = []
+        real_write = save_module.write_save
+
+        def counting(*args, **kwargs):
+            writes.append(args[0])
+            return real_write(*args, **kwargs)
+
+        with mock.patch.object(aa, "write_save", counting), mock.patch.object(save_module, "write_save", counting):
+            signed = self.call(path, "contract_talks_act", {"player_id": self.PLAYER, "move": "accept_counter"})
         self.assertEqual(signed["status"], "signed", signed.get("reason"))
         self.assertEqual(signed["talks"]["status"], "signed")
-        self.assertIn("dashboard", signed)
+        self.assertEqual(len(writes), 1, "one save write for the signing")
+        self.assertFalse(load_save(path).get("pending_contract_negotiations"), "the agreement was applied, not left pending")
+        # No team dashboard in the answer (pass 4): the page refreshes Home right after a signing.
+        self.assertNotIn("dashboard", signed)
         contract = load_save(path)["contract_overrides"][self.PLAYER]
         start = signed["offer"]["start_season"]
         added = [r for r in contract["seasons"] if r.get("season") >= start]

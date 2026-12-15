@@ -54,6 +54,7 @@
     || Number(state.home?.save?.pending_counts?.cutdowns || 0) > 0 || Number(state.home?.save?.pending_counts?.roster_minimum || 0) > 0);
   const stacked = (shown) => shown.length > 1 || shown.includes("moves");
   let held = false;   // the chart has been clicked, so the wheel scrolls it
+  let activateImpl = null;   // set where the chart's wiring lives (it needs `hold`)
 
   const today = () => state.data.dashboard?.current_date || "";
   // "Tonight" from the game's date and the page's date (a sim moves the date without a new next-game summary).
@@ -176,7 +177,8 @@
     if (row.next_out === "injury") {
       const raw = String(health.diagnosis || health.body_part || "Injured");
       const games = injuryGamesRemaining(row);
-      return {kind: "injury", text: `${raw.charAt(0).toUpperCase() + raw.slice(1)}${games ? ` · out ${plural(games, "game")}` : ""}`};
+      const back = games === null ? backWords(row) : "";
+      return {kind: "injury", text: `${raw.charAt(0).toUpperCase() + raw.slice(1)}${games ? ` · out ${plural(games, "game")}` : back ? ` · ${back}` : ""}`};
     }
     return {kind: "rest", text: NEXT_OUT_WORDS[row.next_out] || "Out"};
   }
@@ -376,7 +378,16 @@
   const AWAY_LABEL = {injury: "Injury", rest: "Rest", limited: "Return", back: "Injury"};
   const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
   // "tonight" only when his team plays today; otherwise the next game (another team's chart: its next game is unknown).
+  // Pass 4: with no game left on his team's schedule (the summer) his next game is next season's first.
+  // Pass 4 review: the schedule list holds regular-season games only, so it is also empty in the play-in and playoffs;
+  // "next season" needs a summer phase as well (as save.injury_timeline's SUMMER_PHASES).
+  const SUMMER_PHASES = new Set(["re_signing", "draft", "free_agency", "offseason", "training_camp"]);
+  const noGamesAhead = () => !foreign && SUMMER_PHASES.has(String(state.home?.save?.phase || ""))
+    && Array.isArray(state.data.dashboard?.next_games) && !state.data.dashboard.next_games.length;
   const night = () => gameToday() ? "tonight" : "next game";
+  const firstGame = () => noGamesAhead() ? "in next season's first game" : night();
+  // When an injured player is back, for when no games can be counted (the summer): "back around Feb 2".
+  const backWords = (row) => typeof injuryReturnWords === "function" ? injuryReturnWords(row) : "";
   // Whose minutes the slider holds.
   const whose = (row) => savedRule() ? "the Auto minutes rule's" : row.rotation_user_set ? "your" : "the coach's";
   function absence(row) {
@@ -392,6 +403,12 @@
       if (games === 0) {
         return {kind: "back", when: "next game", line: `Back next game · ${what}`,
           title: `${what}: back for the next game with ${planned}.${starts}`};
+      }
+      if (games === null && health.schedule === "unknown") {
+        // Pass 4: no games to count (the summer): the recovery timeline, never "back next game".
+        const back = backWords(row);
+        return {kind: "injury", when: "on return", line: `Out · ${what}${back ? ` · ${back}` : ""}`,
+          title: `Out (${raw.toLowerCase()})${back ? `, ${back}` : ""}. When he is back: ${planned}.${starts}`};
       }
       const span = games > 1 ? plural(games, "game") : games === 1 ? night() : "";
       return {kind: "injury", when: "on return", line: `Out${span ? ` ${span}` : ""} · ${what}`,
@@ -418,7 +435,7 @@
     if (share > 0 && share < 100) {
       const tonight = Math.round(Number(row.rotation_target_minutes ?? saved) * share / 100);
       const left = Number(health.minutes_limit_games || 1);
-      return {kind: "limited", when: null, line: `Easing back · about ${tonight} min ${night()}`,
+      return {kind: "limited", when: null, line: `Easing back · about ${tonight} min ${firstGame()}`,
         title: `Back from injury: the coach plays him about ${share}% of his minutes for ${plural(left, "more game")}, then ${planned}.${rust}`};
     }
     if (rust) {
@@ -644,10 +661,12 @@
     && item.status === "pending" && ["team_option", "rookie_option"].includes(item.kind)) || null : null;
   const canExtend = (row) => Boolean(row.extension_eligible && state.data.dashboard?.extension_window_open && mine());
   function contractLine(row, seasons) {
-    const paid = Object.entries(row.salary_by_year || {}).filter(([season, value]) => season >= seasons[0] && Number(value) > 0).sort();
+    // From the contract season counted today (Pass 4: in June the chart's first season is the one just finished).
+    const from = (typeof contractSeasonNow === "function" && contractSeasonNow()) || seasons[0];
+    const paid = Object.entries(row.salary_by_year || {}).filter(([season, value]) => season >= from && Number(value) > 0).sort();
     if (!paid.length) return `<small>No contract</small>`;
     const options = paid.map(([season]) => contractOptionFor(row, season)).filter(Boolean);
-    const signed = paid.length - options.length;
+    const span = contractSpan(row, from);
     // Option years in a row are one word ("TO 27-29", not "TO 27-28 TO 28-29"), so the line fits a starter's tile.
     const spans = [];
     for (const option of options) {
@@ -661,11 +680,21 @@
         .map((option) => contractOptionMeaning(option, row.salary_by_year?.[option.season])).join(" ");
       return `<span class="contract-option-words is-${span.who}-option" title="${escapeAttr(meaning)}">${span.who === "player" ? "PO" : "TO"} ${esc(label)}</span>`;
     }).join("");
-    const text = `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}`;
+    // Signed seasons split where an extension begins ("$43.7M × 1 $56.4M × 2"), as every contract line reads; each
+    // season's salary on hover.
+    const signedText = span.deals.length ? span.deals.map((deal) => `<b title="${escapeAttr(span.title)}">${esc(money(deal.salary))}</b><small>× ${deal.years}</small>`).join("")
+      : `<b title="${escapeAttr(span.title)}">${esc(money(paid[0][1]))}</b>`;
+    const text = `${signedText}${optionText}`;
     const waiting = pendingOption(row), extend = canExtend(row);
     if (!waiting && !extend) return text;
-    const title = waiting ? `${row.name || "He"}: keep or decline his ${shortSeasonLabel(waiting.season || "")} option${extend ? ", or extend him" : ""}` : `Negotiate an extension with ${row.name || "this player"}`;
-    return `<button type="button" class="depth-deal${waiting ? " is-waiting" : ""}" data-depth-deal="${escapeAttr(row.id)}" aria-haspopup="dialog" title="${escapeAttr(title)}">${text}<svg class="depth-deal-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></button>`;
+    // Talks (Pass 4): a dot while talks are under way; a small word only when he won't talk now ("On hold",
+    // "Talks over"). The extension look itself is unchanged.
+    const talks = extend && mine() ? row.talks : null;
+    const talkMark = talks?.state === "talks" ? `<i class="depth-talks-dot" aria-hidden="true"></i>`
+      : talks?.state === "closed" ? `<small class="depth-talks-word">${esc(talks.word || "")}</small>` : "";
+    const talkNote = talks?.title ? ` · ${talks.title}` : "";
+    const title = (waiting ? `${row.name || "He"}: keep or decline his ${shortSeasonLabel(waiting.season || "")} option${extend ? ", or extend him" : ""}` : `Negotiate an extension with ${row.name || "this player"}`) + talkNote;
+    return `<button type="button" class="depth-deal${waiting ? " is-waiting" : ""}${talks ? ` is-talks-${talks.state}` : ""}" data-depth-deal="${escapeAttr(row.id)}" aria-haspopup="dialog" title="${escapeAttr(title)}">${text}${talkMark}<svg class="depth-deal-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></button>`;
   }
   const closeDeal = () => document.querySelector(".depth-deal-pop")?.remove();
   function openDeal(button) {
@@ -1215,7 +1244,8 @@
       const hurt = isPlayerInjured(row.health);
       const games = hurt ? injuryGamesRemaining(row) : 0;
       const injury = hurt ? String(row.health?.diagnosis || row.health?.body_part || "Injured") : "";
-      const note = hurt ? `${injury.charAt(0).toUpperCase() + injury.slice(1)}: ${games ? `about ${games} game${games === 1 ? "" : "s"}` : "day to day"}` : "";
+      const back = hurt && games === null ? backWords(row) : "";
+      const note = hurt ? `${injury.charAt(0).toUpperCase() + injury.slice(1)}: ${games ? `about ${games} game${games === 1 ? "" : "s"}` : back || "day to day"}` : "";
       // The same words and colours as the chart's absence line: red out injured, blue resting (yours or the coach's).
       const away = absence(row);
       const min = hurt && away?.kind === "back" ? `<b class="depth-out" style="color:${AWAY_INK.back} !important" title="${escapeAttr(away.title)}">Back</b>`
@@ -1868,6 +1898,16 @@
       held = on;
       document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-scrolling", on));
     };
+    // A deliberate press elsewhere that opens the chart (a to-do row) takes the wheel for it exactly as a press on its
+    // body would: its whole screen is lined up and it holds the wheel until Escape or a click elsewhere.
+    activateImpl = () => {
+      const body = [...document.querySelectorAll(".season-depth-panel .depth-body")].find((node) => node.getClientRects?.().length);
+      if (!body) return false;
+      if (held) return true;
+      globalThis.HomeDesk?.snapTo?.(body.closest(".depth"));
+      hold(true);
+      return true;
+    };
     window.addEventListener("pointerdown", (event) => {
       // A pop-up or menu opened from the chart is not "elsewhere", and neither is a player's page opened from it: its
       // clicks and its Back button leave the chart still holding the wheel when you return (UI notes Dec 11).
@@ -1899,8 +1939,13 @@
     document.addEventListener("scroll", (event) => { if (!event.target.closest?.(".depth-deal-pop")) closeDeal(); }, true);
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !held || state.modal) return;
+      // An open menu or card gets this Escape first (it closes itself); the next one lets go of the chart.
+      if (document.querySelector("[role='menu'], .depth-deal-pop, .depth-plan-pop, .ask-confirm-root")) return;
       event.preventDefault();
       hold(false);
+      // Letting go returns the rows to the top, as the chart looks when nothing holds it.
+      const body = document.querySelector(".season-depth-panel .depth-body");
+      if (body?.scrollTop > 0) body.scrollTo({top: 0, behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
     }, true);
     // While the chart holds the wheel it keeps every wheel event over the strip, wherever the pointer is and whether or not
     // the chart has anything to scroll: a sideways or diagonal swipe, and the long tail of small pushes after the finger
@@ -2098,6 +2143,6 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
+  globalThis.HomeDepth = Object.freeze({activate: () => (activateImpl ? activateImpl() : false), roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
     mergeSlice, live, whenSaved, inOrder, setSaving, shareMinutes, wholeMinutes, scope, save});
 })();

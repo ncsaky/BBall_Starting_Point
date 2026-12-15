@@ -77,11 +77,19 @@ function assetContractCell(row,season,seasons) {
   // An option year is not a new deal, whatever its raise (a rookie's fourth year jumps about 26%), and it is marked as an
   // option in its colour instead (user, 2026-12-06).
   if(option) return html(`<span class="asset-contract-option is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option,amount))}">${money(amount)}</span>`);
+  // A new deal is one the server says begins this season (an extension signed while the old deal ran), not a guess
+  // from a jump in salary; "was" is the salary the season before. Rows without deal starts keep the old guess.
   let prior=0,newDeal=false,was=0;
-  for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season&&!contractOptionFor(row,year)&&!row.kept_option_by_year?.[year]).sort()) {
-    const value=Number(row.salary_by_year[year]||0);
-    if(!newDeal&&prior>0&&value>0&&Math.abs(value-prior)/prior>0.09) { newDeal=true; was=prior; }
-    prior=value;
+  if(Array.isArray(row.deal_starts)) {
+    const before=Object.keys(row.salary_by_year||{}).filter(year=>year<season).sort().pop();
+    was=Number(row.salary_by_year?.[before]||0);
+    newDeal=row.deal_starts.map(String).includes(String(season))&&was>0&&!contractOptionFor(row,season);
+  } else {
+    for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season&&!contractOptionFor(row,year)&&!row.kept_option_by_year?.[year]).sort()) {
+      const value=Number(row.salary_by_year[year]||0);
+      if(!newDeal&&prior>0&&value>0&&Math.abs(value-prior)/prior>0.09) { newDeal=true; was=prior; }
+      prior=value;
+    }
   }
   const attrs=extensionEligible?' class="extension-eligible-contract" title="Extension eligible"'
     :newDeal?` class="asset-contract-new-deal" title="New contract: ${money(amount)} in ${escapeAttr(season)}, was ${money(was)} before it"`
@@ -268,10 +276,12 @@ function blockValueBar(value) {
   return `<span class="block-value-meter" role="img" aria-label="Value ${amount}" title="Value ${amount}"><b aria-hidden="true">${amount}</b><span class="block-value-bar" aria-hidden="true"><i style="width:${score}%;background:${tradeValueColor(score / 100)}"></i></span></span>`;
 }
 function blockTableStyle(rows) {
-  const contractWidth = Math.max(100, ...rows.map(row => compactBlockContract(row.contract,row.contract_terms).length * 5.5 + 8));
+  const contractWidth = Math.max(100, ...rows.map(row => compactBlockContract(row.contract,row.contract_terms,undefined,row).length * 5.5 + 8));
   return `--block-contract-width:${contractWidth}px;min-width:${526 + contractWidth}px`;
 }
-function compactBlockContract(value, terms, activeSeason=state.home?.save?.season) {
+function compactBlockContract(value, terms, activeSeason=(typeof contractSeasonNow==='function'?contractSeasonNow():state.home?.save?.season), row=null) {
+  // A row with its salaries reads like every other contract line: signed years by deal, then the option years named.
+  if(row?.salary_by_year && typeof contractSpan==='function') { const span=contractSpan(row,activeSeason); if(span.base!=='—') return span.text; }
   if(terms?.length) return terms.map(term=>`${money(term.salary/1_000_000)} × ${term.years}`).join(', ');
   const salaries=String(value||'').split('/').filter(part=>!activeSeason||!part.match(/\d{4}-\d{2}/)||part.match(/\d{4}-\d{2}/)[0]>=activeSeason).map(part=>part.match(/\$([\d.]+)M/i)?.[1]).filter(Boolean);
   if(!salaries.length)return String(value||'—');
@@ -462,7 +472,7 @@ function teamBlockMarkup(payload, editable, seasons=[]) {
     const playerCell=player?`<span class="team-block-player"><button type="button" data-dashboard-player-card="${escapeAttr(player.id)}">${playerNameWithInjuryMarkup(player)}</button><button type="button" data-block-remove="${escapeAttr(player.id)}" aria-label="Remove ${escapeAttr(player.name)} from trade block" ${editable?'':'disabled'}>×</button></span>`:pick?`<span class="team-block-player" title="${escapeAttr(pick.label)}"><span>${escapeHtml(`${pick.season} R${pick.round} ${pick.original_team_abbrev || ''}`)}</span><button type="button" data-block-remove="${escapeAttr(pick.id)}" data-block-kind="pick" aria-label="Remove ${escapeAttr(pick.label)} from trade block" ${editable?'':'disabled'}>×</button></span>`:`<span class="team-block-add-pair"><select data-block-add aria-label="Add player to trade block slot ${index+1}" ${editable?'':'disabled'}><option value="">+ Player</option>${players.filter(p=>!ids.includes(p.id)).map(p=>`<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select><select data-block-add data-block-kind="pick" aria-label="Add draft pick to trade block slot ${index+1}" ${editable?'':'disabled'}><option value="">+ Pick</option>${picks.filter(p=>!pickIds.includes(p.id)).map(p=>`<option value="${escapeAttr(p.id)}">${escapeHtml(p.label)}</option>`).join('')}</select></span>`;
     if (!player) return `<div class="assets-block-row team-block-row is-empty-row">${playerCell}</div>`;
     const ratingValue=key=>player?.ratings?.[key]??(key==='offense'?averageNumber([player?.ratings?.shooting,player?.ratings?.creation,player?.ratings?.passing].filter(value=>value!=null),0):undefined);
-    const contract=compactBlockContract(player?.contract,player?.contract_terms);
+    const contract=compactBlockContract(player?.contract,player?.contract_terms,undefined,player);
     const teamImage=player
       ? playerHeadshotMarkup(player,'roster-player-headshot')
       : teamLogoSrc(team)?`<img src="${escapeAttr(teamLogoSrc(team))}" alt="${escapeAttr(team)}" />`:escapeHtml(team);
@@ -473,15 +483,33 @@ function teamBlockMarkup(payload, editable, seasons=[]) {
 async function updateTeamBlock(playerId, remove=false, kind='player') {
   const payload=state.data.assetsDesktop?.payload;
   if(!payload||!playerId)return;
-  const ids=payload[kind==='pick'?'team_block_pick_ids':'team_block_player_ids']||[];
+  const key=kind==='pick'?'team_block_pick_ids':'team_block_player_ids';
+  const ids=payload[key]||[];
   const next=remove?ids.filter(id=>id!==playerId):[...ids,playerId];
+  // The Trade block tool answers at once (PASS4-1214): the list is drawn with the change before the server has replied,
+  // and put back with a message if it refuses. The whole of Home is not drawn again behind the tool (that took a
+  // second and a half); it picks the change up from the same list the next time it is drawn.
+  const toolOpen=()=>state.modal?.homeTool==='block' && typeof globalThis.HomeDesk?.refreshAssets==='function';
+  const was={players:payload.team_block_player_ids, picks:payload.team_block_pick_ids};
+  const quiet=toolOpen();
+  // Pass 4 review: two quick changes send two requests (run in order); only the newest answer is drawn, so the first
+  // answer does not briefly take the second change off the list.
+  const turn=updateTeamBlock.turn=(updateTeamBlock.turn||0)+1;
+  const newest=()=>turn===updateTeamBlock.turn;
+  if(quiet){payload[key]=next;globalThis.HomeDesk.refreshAssets();}
   try {
-    const result=await action('set_team_block',{...savePayload(),team:state.dashboardTeam||userTeam(),player_ids:kind==='player'?next:payload.team_block_player_ids||[],pick_ids:kind==='pick'?next:payload.team_block_pick_ids||[]});
+    const result=await action('set_team_block',{...savePayload(),team:state.dashboardTeam||userTeam(),player_ids:kind==='player'?next:(quiet?was.players:payload.team_block_player_ids)||[],pick_ids:kind==='pick'?next:(quiet?was.picks:payload.team_block_pick_ids)||[]});
     if(result.status!=='updated')throw new Error(result.reason||'Could not update trade block.');
+    if(!newest())return;
     payload.team_block_player_ids=result.team_block_player_ids;
     payload.team_block_pick_ids=result.team_block_pick_ids;
-    refreshAssetsSurface();
-  } catch(error) {showToast(error.message,true);refreshAssetsSurface();}
+    if(quiet&&toolOpen())globalThis.HomeDesk.refreshAssets(); else refreshAssetsSurface();
+  } catch(error) {
+    showToast(error.message,true);
+    if(!newest())return;   // the newer request's answer says what is on the block
+    if(quiet){payload.team_block_player_ids=was.players;payload.team_block_pick_ids=was.picks;if(toolOpen())globalThis.HomeDesk.refreshAssets();else refreshAssetsSurface();}
+    else refreshAssetsSurface();
+  }
 }
 function refreshAssetsSurface(target = null) {
   if(state.view!=='dashboard') return;
@@ -523,7 +551,7 @@ function leagueBlockMarkup(rows) {
     <button type="button" data-dashboard-player-card="${escapeAttr(row.player_id)}">${playerNameWithInjuryMarkup(row)}</button>
     <span>${Math.floor(Number(row.age)||0)||'—'}</span><span>${escapeHtml(row.position||'—')}</span>
     <span>${compactRatingBar(row.overall)}</span><span>${compactRatingBar(row.offense)}</span><span>${compactRatingBar(row.defense)}</span>
-    <span title="${escapeAttr(row.contract||'No contract')}">${escapeHtml(compactBlockContract(row.contract,row.contract_terms))}</span>
+    <span title="${escapeAttr(row.contract||'No contract')}">${escapeHtml(compactBlockContract(row.contract,row.contract_terms,undefined,row))}</span>
     <span class="assets-block-value">${blockValueBar(row.trade_value)}</span>
     <button type="button" class="block-find-trade" data-block-find-trade="${escapeAttr(row.player_id)}" data-block-team="${escapeAttr(row.team_abbrev)}" title="Find trades for ${escapeAttr(row.name)}" aria-label="Find trades for ${escapeAttr(row.name)}">Find</button>
   </div>`).join('');

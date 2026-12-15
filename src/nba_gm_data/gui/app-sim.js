@@ -521,6 +521,19 @@ function playoffProgressFlightPlan(raw, event) {
   return [];
 }
 
+// The series your team plays in carries a mark the page style picks out (card-pages.js sets it when the page is laid
+// out). A playoff update redraws the bracket from scratch, so the mark is put back at once, in the same frame
+// (pass 4, 2026-12-14: it vanished until the next layout and the path flickered off).
+function markYourSeries(root) {
+  const mine = typeof state !== "undefined" ? state.home?.save?.user_team : null;
+  const mineId = String(mine?.id ?? mine?.team_id ?? mine ?? "");
+  if (!root?.querySelectorAll) return;
+  for (const card of root.querySelectorAll(".series-card")) {
+    const yours = Boolean(mineId) && [...card.querySelectorAll(".series-team[data-team-id]")].some(row => row.dataset.teamId === mineId);
+    if (yours) card.dataset.yours = "true"; else delete card.dataset.yours;
+  }
+}
+globalThis.markYourSeries = markYourSeries;
 function bracketTeamRow(root, selector, teamId) {
   const scope = root.querySelector(selector);
   return scope && [...scope.querySelectorAll(".series-team[data-team-id]")].find(row => row.dataset.teamId === String(teamId));
@@ -777,6 +790,7 @@ async function displaySimulationProgress(event) {
       const left = shell.scrollLeft;
       shell.innerHTML = playoffBracket(room.series,room.champion,room.play_in);
       shell.scrollLeft = left;
+      markYourSeries(shell);
       const piConference = event.game ? Object.entries(raw.play_in || {}).find(([,pi])=>(pi.games || []).includes(event.game.game_id)) : null;
       const changed = event.series_id ? [...shell.querySelectorAll('[data-bracket-series]')].find(node=>node.dataset.bracketSeries===event.series_id) : piConference ? shell.querySelector(`.bracket-conference.${piConference[0].toLowerCase()} [data-play-in-stage="${piConference[1].games.indexOf(event.game.game_id)}"]`) : null;
       changed?.classList.add('simulation-score-update');
@@ -1269,9 +1283,20 @@ async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
       if (auto) { state.seasonSlideshowAutoKeys?.delete(`${state.currentSave}:${kind}:${season}`); return false; }
       closeAllModals();
     }
-    const slides = kind === "outlook" ? await addProspectWatchScouting(outlookSlidesFor(response.slideshow?.slides), response.slideshow?.season) : null;
+    // The first slide is up as soon as the slideshow's own answer is: today's scouting read for the prospects slide
+    // (a second look-up, about 0.9 s) fills that slide in place when it arrives (pass 4, 2026-12-14: the whole
+    // slideshow waited for it before showing anything).
+    const slides = kind === "outlook" ? outlookSlidesFor(response.slideshow?.slides) : null;
     if (state.currentSave !== savePath) return false;  // left for save selection while it loaded
     const shown = window.SeasonSlideshow.present(kind === "outlook" ? {...response.slideshow, slides} : response.slideshow);
+    if (shown && kind === "outlook") {
+      addProspectWatchScouting(slides, response.slideshow?.season).then((scouted) => {
+        const was = (slides || []).find((row) => row.key === "prospects"), now = (scouted || []).find((row) => row.key === "prospects");
+        if (!was || !now || was === now || state.currentSave !== savePath) return;
+        Object.assign(was, now);
+        window.SeasonSlideshow.redrawIfOn?.("prospects");
+      }).catch(() => {});
+    }
     if (shown && auto) {
       // Opens once: recorded as soon as it is on screen, so a reload or a later sim does not bring it back.
       const seen = await action("season_slideshow_seen", {...savePayload(), kind, season: response.slideshow?.season || season});

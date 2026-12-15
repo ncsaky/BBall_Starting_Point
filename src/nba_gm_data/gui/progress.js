@@ -178,7 +178,9 @@
         const rows = items.filter((item) => kinds.includes(item.kind));
         if (!rows.length) return;
         const waiting = rows.filter((item) => item.status === "pending").length;
-        add(waiting ? "open" : "done", label, waiting ? `${waiting} to decide` : "", {page: "roster-moves"});
+        // The row lands on the players it is about, ready to act (PASS4-1214: no veil to click through first).
+        const ids = rows.filter((item) => item.status === "pending").map((item) => item.player_id).filter(Boolean);
+        add(waiting ? "open" : "done", label, waiting ? `${waiting} to decide` : "", {page: "roster-moves", find: ids});
       };
       group(["team_option", "rookie_option"], "Team options");
       group(["qualifying_offer", "two_way_qualifying_offer"], "Qualifying offers");
@@ -511,6 +513,17 @@
   // The players a to-do row is about (PASS1-1213: "Extensions: 2 eligible" opened the depth chart and left you to find
   // them). The page itself opens first (card-pages.js: Home's depth chart, its Contracts line ticked if it was off);
   // then the first of them is scrolled into view and each one's tile glows for a moment, its contract line brightest.
+  // An explicit press on a to-do row activates the chart it opens (the Dec 7 rule: only hovering an inactive area waits for
+  // a first click). The chart takes the wheel the way a press on it would, so its buttons act on the first click.
+  function activateChart() {
+    if (typeof document === "undefined" || typeof document.querySelector !== "function") return false;
+    const body = [...document.querySelectorAll(".season-depth-panel .depth-body")].find((node) => node.getClientRects?.().length);
+    if (!body || body.closest(".depth")?.hasAttribute("data-scrolling")) return Boolean(body);
+    if (globalThis.HomeDepth?.activate) return globalThis.HomeDepth.activate();
+    const Press = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+    body.dispatchEvent(new Press("pointerdown", {bubbles: true, cancelable: true, composed: true}));
+    return true;
+  }
   function pointAt(ids) {
     if (!ids.length || typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
     const esc2 = (id) => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, "\\$&"));
@@ -541,7 +554,11 @@
   // What the list's rows that are not pages do.
   document.addEventListener("click", (event) => {
     const finder = event.target.closest?.("[data-progress-find]");
-    if (finder) pointAt(String(finder.dataset.progressFind || "").split(/\s+/).filter(Boolean));
+    if (finder) {
+      pointAt(String(finder.dataset.progressFind || "").split(/\s+/).filter(Boolean));
+      // The page is switched by the press itself: the chart is on screen one turn later.
+      setTimeout(activateChart, 0);
+    }
     const run = event.target.closest?.("[data-progress-run]");
     if (run) {
       if (run.dataset.progressRun === "offers" && typeof openTradeOffersModal === "function") openTradeOffersModal();
@@ -595,5 +612,5 @@
     });
   }
 
-  window.GameProgress = Object.freeze({YEAR, PHASES, pointAt, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
+  window.GameProgress = Object.freeze({YEAR, PHASES, pointAt, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, activateChart, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
 })();

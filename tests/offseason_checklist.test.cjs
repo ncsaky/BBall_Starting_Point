@@ -86,7 +86,7 @@ test('the depth chart carries the decisions: in the Roster moves line, and a gro
   // The to-do list points at Roster moves for the decisions and at Free Agency for an offer sheet.
   const progress = read('progress.js');
   assert.match(progress, /group\(\["team_option", "rookie_option"\], "Team options"\);/);
-  assert.match(progress, /\{page: "roster-moves"\}\);\n\s*\};/);
+  assert.match(progress, /\{page: "roster-moves", find: ids\}\);\n\s*\};/);   // PASS4-1214: the row points at its players
   assert.match(progress, /add\("must", "Match or pass", plural\(sheets, "offer sheet"\), \{page: "free-agency"\}\);/);
 });
 

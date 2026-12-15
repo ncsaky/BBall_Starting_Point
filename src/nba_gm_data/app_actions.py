@@ -89,6 +89,8 @@ from .save import (
     player_display_attribute_summary,
     RATING_SCALE,
     player_health_label,
+    player_deal_starts,
+    injury_timeline,
     player_option_table,
     player_salary_table,
     player_unavailable_for_rotation,
@@ -2812,7 +2814,9 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
                       **{key: 0 for key in ("minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers", "game_score")}}
             table_games[game_id] = {**missed, **recent_opponent(missed)}
     recent_game_table = sorted(table_games.values(), key=lambda row: (str(row.get("date") or ""), str(row.get("game_id") or "")))[-5:]
-    current_season = str(save.get("meta", {}).get("season") or CANONICAL_SEASON)
+    # The contract season counted today (Pass 4): from the day the offseason opens, the next one. The save's season label
+    # waits for October, so the card counted a finished season as one still to pay all summer.
+    current_season = str(active.get("meta", {}).get("active_season") or save.get("meta", {}).get("season") or CANONICAL_SEASON)
     start = season_start_year_for_app(current_season)
     salary_by_year = player_salary_table(active, player_id)
     option_by_year = player_option_table(active, player)
@@ -2871,6 +2875,7 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
         "recent_game_table": recent_game_table,
         "salary_seasons": [{"season": season, "salary_millions": salary_by_year.get(season),
                             "option": option_by_year.get(season)} for season in salary_seasons],
+        "deal_starts": player_deal_starts(active, player_id),   # where an extension begins (save.contract_deal_starts)
         "cap_by_year": cap_by_year,
     }
     # PLAYERS-AS-PEOPLE: a known public reputation (hand-set personalities only; the traits themselves stay hidden).
@@ -2967,7 +2972,8 @@ def current_injury(save: dict[str, Any], player_id: str) -> dict[str, Any] | Non
     games_left = None
     try:
         days = (date.fromisoformat(back) - date.fromisoformat(today)).days
-        games_left = max(1, round(days / 2.4))
+        # Pass 4: no games count in the summer (no team plays until opening night): the return date says it.
+        games_left = None if injury_timeline(back, today).get("schedule") == "unknown" else max(1, round(days / 2.4))
     except ValueError:
         back = ""
     label = str(event.get("diagnosis") or event.get("body_part") or "injury").strip()
@@ -5246,12 +5252,19 @@ def extension_agreement_entry(ctx: dict[str, Any], candidate: dict[str, Any], pl
 
 def apply_extension_agreement(root: Path, canonical: dict[str, Any], save_path: Path, save: dict[str, Any],
                               pending: dict[str, Any], current: str, candidate: dict[str, Any], player_id: str,
-                              aav_millions: float, years: int, team: dict[str, Any], *, dashboard: bool = True) -> dict[str, Any]:
-    """Write the agreement into the save and apply it (apply_contract_to_save), as every user extension is."""
+                              aav_millions: float, years: int, team: dict[str, Any], *, dashboard: bool = True,
+                              write: bool = True) -> dict[str, Any]:
+    """Write the agreement into the save and apply it (apply_contract_to_save), as every user extension is.
+    ``write=False`` (contract talks, pass 4): the agreement is applied to the save in hand by the same rule
+    (apply_contract_to_save_state) and nothing is written: the caller writes the save once, with the talks' own changes."""
     negotiation_id = pending["negotiation"]["id"]
     save.setdefault("pending_contract_negotiations", []).append(pending)
-    write_save(save_path, save)
-    applied = apply_contract_to_save(save_path, negotiation_id, date=current)
+    if write:
+        write_save(save_path, save)
+        applied = apply_contract_to_save(save_path, negotiation_id, date=current)
+    else:
+        from .contract_ai import apply_contract_to_save_state
+        applied = {**apply_contract_to_save_state(save, negotiation_id, date=current), "save": str(save_path)}
     if applied.get("status") != "applied":
         return {"status": "not_applied", "reason": applied.get("notes") or applied.get("status"), "apply_result": applied}
     return {
@@ -5505,9 +5518,10 @@ def contract_talks_fa_act(root: Path, canonical: dict[str, Any], save_path: Path
     record = contract_talks.complete_signing(signed_save, facts["team_id"], player_id, sign, today)
     write_save(save_path, signed_save)
     save = signed_save
+    # No team dashboard in the answer (pass 4): the page refreshes Home right after a signing, and building it here
+    # kept the signed page waiting about two seconds longer.
     return {"status": "signed", "kind": kind, "talks": contract_talks.public_talks(record, facts, today, signed_save),
-            "apply_result": signed.get("apply_result"), "cap_check": signed.get("cap_check"),
-            "dashboard": team_dashboard(root, canonical, save_path, str(ctx["team"].get("abbrev")))}
+            "apply_result": signed.get("apply_result"), "cap_check": signed.get("cap_check")}
 
 
 def contract_talks_quote_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -5653,18 +5667,21 @@ def contract_talks_act_action(root: Path, canonical: dict[str, Any], save_path: 
         # "stale": the window was drawn before the talks last moved; it draws them as they are now (PASS1-1213).
         return {"status": "stale" if isinstance(exc, contract_talks.TalksStale) else "blocked", "reason": str(exc),
                 "talks": contract_talks.public_talks(record, facts, today, save) if record else None}
-    write_save(save_path, save)
     sign = result.get("sign")
     if not sign:
+        write_save(save_path, save)
         return {"status": "ok", "talks": contract_talks.public_talks(result["record"], facts, today, save)}
     terms = sign["terms"]
-    fresh = ensure_league_save_defaults(load_save(save_path), canonical)
-    applied = apply_extension_agreement(root, canonical, save_path, fresh, sign["agreement"], today, candidate, player_id,
-                                        terms["aav"], terms["years"], team, dashboard=False)
+    # One save write for the whole signing (pass 4): his talks, the agreement and the signed talks record go into the
+    # save in hand and are written once. It was four writes (talks, agreement, contract, signed record), most of a
+    # ten-second answer, and four restore points for one move.
+    applied = apply_extension_agreement(root, canonical, save_path, save, sign["agreement"], today, candidate, player_id,
+                                        terms["aav"], terms["years"], team, dashboard=False, write=False)
     if applied.get("status") != "applied":
+        write_save(save_path, save)            # the talks' own changes stay, as when they were written first
         return {"status": "not_applied", "reason": applied.get("reason"), "apply_result": applied.get("apply_result"),
                 "talks": contract_talks.public_talks(result["record"], facts, today, save)}
-    signed_save = ensure_league_save_defaults(load_save(save_path), canonical)
+    signed_save = ensure_league_save_defaults(save, canonical)
     record = contract_talks.complete_signing(signed_save, facts["team_id"], player_id, sign, today)
     write_save(save_path, signed_save)
     return {
@@ -5672,7 +5689,7 @@ def contract_talks_act_action(root: Path, canonical: dict[str, Any], save_path: 
         "talks": contract_talks.public_talks(record, facts, today, signed_save),
         "apply_result": applied.get("apply_result"),
         "offer": applied.get("offer"),
-        "dashboard": team_dashboard(root, canonical, save_path, str(team.get("abbrev"))),
+        # No team dashboard (pass 4): the page refreshes Home right after; it cost the answer about two seconds.
     }
 
 
@@ -5792,6 +5809,7 @@ def roster_cutdown_payload(canonical: dict[str, Any], save_path: Path) -> dict[s
                 "health": player_health_label(health_by_player.get(player["id"]), save.get("state", {}).get("current_date")),
                 "salary_by_year": player_salary_table(active, player["id"]),
                 "option_by_year": player_option_table(active, player),
+                "deal_starts": player_deal_starts(active, player["id"]),
                 "can_waive": True,
                 "waiver": waiver,
                 "buyout": buyout_quote(active, save, player, team_id),
@@ -8187,7 +8205,8 @@ def playoff_health_row(health_state: dict[str, Any] | None, current_date: str | 
         "severity": label.get("severity") if out else None,
         "return_date": health_state.get("return_date") if out else None,
         "days_left": days_left if out else None,
-        "games_estimate": max(1, round(days_left / 2.4)) if out and days_left is not None else None,
+        "games_estimate": (max(1, round(days_left / 2.4)) if out and days_left is not None
+                           and label.get("schedule") != "unknown" else None),   # Pass 4: no count in the summer
         "games_missed": int(health_state.get("games_missed") or 0),
         "rust_penalty": rust.get("rust_penalty"),
         "rust_games": rust.get("rust_games"),
@@ -8854,6 +8873,12 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
         view["standing"] = None
     view["options"] = trade_talk_tiles(active, save, list(talk.get("options") or []), context)
     view["moves"] = talks.moves(talk)
+    chosen = talk.get("chosen") or talk.get("subject_id")
+    if talk.get("stage") in {"offer", "build"} and any(p != chosen for p in talk.get("options") or []):
+        # Pass 4: the other players a buyer named that are still worth talking about: a no about this one goes on
+        # about them (the GUI says so, and offers "End talks" for all of it).
+        view["others"] = [talks._name(active, p) for p in talks.targets_left(active, save, talk, str(user_id), today,
+                                                                              without=[chosen])]
     view["respond_by"] = ((offer.get("offer_context") or {}).get("final_offer") or {}).get("respond_by")
     package = talks.current_package(talk)
     if package is not None:
@@ -8936,6 +8961,13 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
             # PASS1-1213: the trade rules no longer allow the deal on the table (a payroll or roster changed since).
             issue = next(iter((fresh.get("legality") or {}).get("issues") or []), "")
             reason = f"It can't go through anymore. {talks.rule_words(issue) or 'It no longer passes the trade rules.'}"
+            # Pass 4: a buyer that named other players asks about them instead of ending the talk.
+            ask = talks.carry_on(active, save, offer, talk, talk.get("chosen") or talk.get("subject_id"), user_id, today)
+            if ask:
+                talk["thread"].append(talks._line("them", f"That deal {reason[3:]} {ask}", today))
+                write_save(save_path, save)
+                return {"status": "changed", "reason": reason, "talk": talk,
+                        "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
             return _offer_unavailable(canonical, save_path, save, offer, proposal_id, reason, user_id, today,
                                       active=active)
         partner_eval = next((e for e in fresh.get("evaluations") or [] if e.get("perspective_team_id") == partner), {})
@@ -8945,10 +8977,13 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         if (offer.get("offer_context") or {}).get("premium_for_off_market"):
             agreed = talks.premium_still_good(offer, fresh, partner)  # its deliberate premium (TRADE-TALKS-2)
         if (fresh.get("legality") or {}).get("status") != "legal" or not agreed or beaten:
-            talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table.",
-                                              today))
-            talks._close(talk, "changed")
-            close_group("rejected_by_user")
+            # Pass 4: a buyer that named other players asks about them instead of ending the talk.
+            ask = talks.carry_on(active, save, offer, talk, talk.get("chosen") or talk.get("subject_id"), user_id, today)
+            talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table."
+                                              + (f" {ask}" if ask else ""), today))
+            if not ask:
+                talks._close(talk, "changed")
+                close_group("rejected_by_user")
             write_save(save_path, save)
             return {"status": "changed", "talk": talk,
                     "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
@@ -9852,37 +9887,62 @@ def health_label(state: dict[str, Any] | None, current_date: str | None = None) 
         "return_date": state.get("return_date"),
         "days_left": display.get("days_left"),
         "games_missed": int(state.get("games_missed") or 0),
+        # Pass 4: whether a games count can be known (save.player_health_label), so no screen guesses one.
+        **{key: display[key] for key in ("games_left", "schedule", "beyond_schedule") if key in display},
     }
 
 
+def _pending_option(row: dict[str, Any]) -> str | None:
+    """The option kind of a contract season still to be decided (an exercised option is signed money)."""
+    from .offseason_decisions import OPTION_TYPES
+    kind = str(row.get("option_type") or "")
+    return kind if kind in OPTION_TYPES and not row.get("option_exercised") else None
+
+
 def block_contract_terms(contract: dict[str, Any] | None, active_season: str) -> list[dict[str, Any]]:
-    """Summarize remaining deals by actual extension boundaries, not annual raises."""
+    """Summarize remaining deals by actual extension boundaries, not annual raises.
+
+    The boundaries are where a later deal starts (save.contract_deal_starts), not the season it was signed in: an
+    extension signed in 2032-33 that starts in 2034-35 splits there (Pass 4: Acuff read as one $43.7M deal). Signed
+    seasons only: an option year still to be decided is someone's choice, not a signed year (user, 2026-12-06), and
+    `contract_summary` names it after the terms, as the screens do (contractSpan)."""
+    from .save import contract_deal_starts
     contract = contract or {}
     rows = sorted((row for row in contract.get("seasons", [])
-                   if str(row.get("season") or "") >= active_season and float(row.get("salary") or 0) > 0),
+                   if str(row.get("season") or "") >= active_season and float(row.get("salary") or 0) > 0
+                   and not _pending_option(row)),
                   key=lambda row: str(row.get("season") or ""))
+    starts = set(contract_deal_starts(contract))
     terms = []
-    signed = str(contract.get("signed_season") or "")
-    previous = None
     for row in rows:
-        extension = row.get("guarantee_status") == "extension"
-        boundary = previous is not None and (
-            extension != (previous.get("guarantee_status") == "extension")
-            or (signed and str(previous.get("season")) < signed <= str(row.get("season")))
-        )
-        if not terms or boundary:
+        if not terms or str(row.get("season") or "") in starts:
             terms.append({"salary": float(row["salary"]), "years": 1, "start_season": row["season"]})
         else:
             terms[-1]["years"] += 1
-        previous = row
     return terms
 
 
+_OPTION_NAMES = {"team_option": "team option", "player_option": "player option",
+                 "early_termination": "early termination option"}
+
+
 def contract_summary(contract: dict[str, Any] | None, active_season: str = "") -> str:
+    """"$43.7M × 1, $56.4M × 2 + player option": the signed terms, then the option years by name (contractSpan)."""
     if not contract:
         return ""
-    terms = block_contract_terms(contract, active_season or str(contract.get("_active_season") or ""))
-    return ", ".join(f"${term['salary'] / 1_000_000:.1f}M × {term['years']}" for term in terms)
+    season = active_season or str(contract.get("_active_season") or "")
+    terms = block_contract_terms(contract, season)
+    text = ", ".join(f"${term['salary'] / 1_000_000:.1f}M × {term['years']}" for term in terms)
+    options = [_OPTION_NAMES[kind] for row in sorted(contract.get("seasons", []), key=lambda row: str(row.get("season") or ""))
+               if str(row.get("season") or "") >= season and float(row.get("salary") or 0) > 0
+               and (kind := _pending_option(row))]
+    words = " + ".join(f"{options.count(name)} {name}s" if options.count(name) > 1 else name
+                       for name in dict.fromkeys(options))
+    if not text and options:
+        first = next(row for row in sorted(contract.get("seasons", []), key=lambda row: str(row.get("season") or ""))
+                     if str(row.get("season") or "") >= season and float(row.get("salary") or 0) > 0)
+        text = f"${float(first['salary']) / 1_000_000:.1f}M"
+    return f"{text} + {words}" if words else text
 
 
 def top_trait_snapshot(attrs: dict[str, Any]) -> str:

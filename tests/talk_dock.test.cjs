@@ -127,34 +127,45 @@ function realMarkup(patch) {
   sandbox.ContractTalks.mount(el, talks, {}, {real: true});
   return el.innerHTML;
 }
-const docked = (html) => [...html.matchAll(/data-dock="(main|more)"[^>]*>([^<]*)</g)].map((m) => `${m[1]}:${m[2]}`);
+// Phase 2 (pass 4): the talks' moves stand in their own pinned bar at the foot of the offer column (one main button,
+// "Make it final" beside it, the quieter moves under More), not in the app's action area: the talks page marks no
+// moves for the dock, so the sim buttons stay (an extension talk still hides them through data-ct-nosim).
+const pinned = (html) => {
+  const bar = html.slice(html.indexOf('data-ct-bar'));
+  const main = bar.match(/<button[^>]*class="ct-main cx-main"[^>]*data-ct-act="([a-zA-Z]+)"[^>]*data-ct-main( disabled)?[^>]*>([^<]*)</);
+  return {main: main ? `${main[1]}:${main[3]}${main[2] ? " (off)" : ""}` : null,
+    more: [...bar.matchAll(/role="menuitem" class="cx-item" [^>]*>([^<]*)</g)].map((m) => m[1]),
+    final: /data-ct-final/.test(bar), docked: /data-dock="/.test(html)};
+};
 const offerOf = (aav, years) => ({aav, years, promises: [], salary_path: "flat", option: "none"});
 
-test("before talks: the four opening choices are the moves, Ask is the main one", () => {
-  assert.deepEqual(docked(realMarkup({})), ["main:Ask what he wants", "more:Make an offer", "more:Final offer", "more:Wait for his call"]);
+test("before talks: one main move sends the offer; Ask and Wait stand under More (and beside his priorities); no dock", () => {
+  const html = realMarkup({});
+  assert.deepEqual(pinned(html), {main: "send:Send offer", more: ["Ask what he wants", "Wait for his call"], final: true, docked: false});
+  assert.match(html, /data-ct-open="ask"[^>]*>Ask what he wants</, "the Ask button sits beside what he has told you");
 });
 test("an open talk with his counter: send is the main move; take his, make it final and step away stand beside it", () => {
   const html = realMarkup({status: "open", stage: "open:1", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
-  const list = docked(html);
-  assert.equal(list.filter((x) => x.startsWith("main:")).length, 1);
+  const bar = pinned(html);
   // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
-  assert.ok(list.includes("main:Send new offer"));
-  assert.ok(list.some((x) => /^more:Take his/.test(x)));
-  assert.ok(list.includes("more:Make it final"));
-  assert.ok(list.includes("more:Step away"));
-  assert.ok(list.length <= 5);
+  assert.equal(bar.main, "send:Send new offer");
+  assert.ok(bar.more.some((x) => /^Take his/.test(x)));
+  assert.ok(bar.final, "Make it final beside the main button");
+  assert.ok(bar.more.includes("Step away"));
+  assert.ok(bar.more.length <= 4);
+  assert.match(html, /data-ct-useterms/, "Use his terms turns the form into his counter");
   assert.match(html, /data-ct-aav/, "the salary box stays in the page");
 });
-test("waiting: only step away; on hold: reopen; signed and over: none", () => {
+test("waiting: the main move rests and only step away is left; on hold: reopen; signed and over: none", () => {
   const waiting = realMarkup({status: "waiting", stage: "waiting", waiting: {until: "Oct 22", untilDate: "2026-10-22"}, lastOffer: offerOf(16.8, 3), moves: ["step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
-  assert.deepEqual(docked(waiting), ["more:Step away"]);
+  assert.deepEqual(pinned(waiting), {main: "send:Send offer (off)", more: ["Step away"], final: false, docked: false});
   const hold = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Jan 15", untilDate: "2027-01-15"}, moves: ["reopen"], thread: [{kind: "you", text: "Later.", offer: offerOf(16.8, 3)}]});
-  assert.deepEqual(docked(hold), ["main:Reopen talks"]);
-  assert.match(hold, /ct-move is-formless is-empty/, "nothing left in the column: it goes");
+  assert.equal(pinned(hold).main, "reopen:Reopen talks");
+  assert.match(hold, /cx-offer is-empty/, "nothing left in the offer column but the bar");
   const over = realMarkup({status: "over", ending: "over", moves: [], comeBack: []});
-  assert.deepEqual(docked(over), []);
+  assert.equal(pinned(over).main, null);
   const signed = realMarkup({status: "signed", moves: [], lastOffer: offerOf(18.5, 3), ending: "happy", outcome: {kind: "happy", headline: "EXTENSION SIGNED", line: "x", quote: "y", morale: {player: 0, locker: 0}, fuse: false}, deal: {rows: [{season: "28-29", salary: 18.5}], promises: []}});
-  assert.deepEqual(docked(signed), []);
+  assert.equal(pinned(signed).main, null);
 });
 
 test("the offer form keeps Enter: the salary box sends through the same send button", () => {
