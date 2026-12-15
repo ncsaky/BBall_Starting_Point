@@ -1,0 +1,71 @@
+/* trade-pocket.css: the Trade Room's Pocketed tab, the Pocket question, a restored deal's line and its gone assets
+   (trade-pocket.js, PASS6-PLAN), and the Redirect control on an incoming player's row (trade-help.js). Everything
+   sits on the trade room's dark glass: white ink, hairlines, the house table look (one line under the headings,
+   centred columns, the first field left). Token values only. */
+
+#modalRoot .modal-trade-room .tp-board { display: grid; align-content: start; gap: var(--gm-space-2, 8px); padding: var(--gm-space-2, 8px) var(--gm-space-3, 12px); min-height: 0; overflow: auto; height: 100%; box-sizing: border-box; }
+#modalRoot .modal-trade-room .tp-empty { margin: var(--gm-space-5, 24px) 0; text-align: center; font-size: var(--gm-size-row, 13px); color: var(--gm-ink-2, #d5e1ea); }
+#modalRoot .modal-trade-room .tp-foot { margin: 0; text-align: right; font-size: var(--gm-size-small, 11px); color: var(--gm-ink-3, #a8b9c7); font-variant-numeric: tabular-nums; }
+
+/* The list: centred columns, the deal's name on the left; rows medium height. */
+#modalRoot .modal-trade-room .tp-table { width: 100%; border-collapse: collapse; font-size: var(--gm-size-row, 13px); }
+#modalRoot .modal-trade-room .tp-table thead th { padding: 0 var(--gm-space-2, 8px) 5px; font-size: var(--gm-size-small, 11px); font-weight: var(--gm-weight-bold, 700); text-align: center; white-space: nowrap; border-bottom: 1.5px solid var(--gm-line-strong, rgba(255, 255, 255, .55)); }
+#modalRoot .modal-trade-room .tp-table thead th[data-tp-sort] { cursor: pointer; }
+#modalRoot#modalRoot .modal-trade-room .tp-table thead th.is-left { text-align: left !important; }
+#modalRoot#modalRoot .modal-trade-room .tp-table :is(thead th, td):first-child { text-align: left !important; padding-left: var(--gm-space-2, 8px); }
+#modalRoot .modal-trade-room .tp-arrow { margin-left: 4px; font-size: 8px; color: #fff; vertical-align: 1px; }
+#modalRoot .modal-trade-room .tp-table td { padding: 6px var(--gm-space-2, 8px); text-align: center; vertical-align: middle; border-bottom: 1px solid var(--gm-line-row, rgba(255, 255, 255, .12)); }
+#modalRoot .modal-trade-room .tp-table tbody tr { cursor: pointer; }
+#modalRoot#modalRoot .modal-trade-room .tp-table td:is(.tp-assets, .tp-why) { text-align: left !important; min-width: 120px; max-width: 260px; line-height: 1.3; }
+#modalRoot .modal-trade-room .tp-table td.tp-why { color: var(--gm-ink-2, #d5e1ea); }
+#modalRoot .modal-trade-room .tp-table td.tp-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#modalRoot#modalRoot .modal-trade-room .tp-name { padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; min-height: 0 !important; color: #fff !important; font: var(--gm-weight-semibold, 600) var(--gm-size-row, 13px)/1.3 var(--gm-font, inherit) !important; text-align: left; cursor: pointer; }
+#modalRoot#modalRoot .modal-trade-room .tp-name:hover { text-decoration: underline; }
+#modalRoot .modal-trade-room .tp-teams { white-space: nowrap; }
+#modalRoot .modal-trade-room .tp-team { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; }
+#modalRoot .modal-trade-room .tp-logo { width: 18px; height: 18px; object-fit: contain; }
+#modalRoot#modalRoot .modal-trade-room .tp-assets b { font-weight: var(--gm-weight-semibold, 600) !important; color: #fff; }
+#modalRoot .modal-trade-room s.tp-gone { color: var(--gm-bad, #ff9a9a); text-decoration-thickness: 1.5px; }
+#modalRoot .modal-trade-room .tp-actions { white-space: nowrap; }
+#modalRoot .modal-trade-room .tp-actions .tr-button { margin-right: var(--gm-space-2, 8px); }
+
+/* A status: a coloured mark and plain words (never a chip). */
+#modalRoot .modal-trade-room .tp-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: var(--gm-weight-regular, 400); color: #fff; }
+#modalRoot .modal-trade-room .tp-status > i { font-style: normal; font-weight: var(--gm-weight-bold, 700); }
+#modalRoot .modal-trade-room .tp-status.is-legal > i { color: var(--gm-good, #86e0a2); }
+#modalRoot .modal-trade-room .tp-status.is-waiting > i, #modalRoot .modal-trade-room .tp-status.is-changed > i { color: var(--gm-warn, #f2c46d); }
+#modalRoot .modal-trade-room .tp-status:is(.is-illegal, .is-moved, .is-retired) > i { color: var(--gm-bad, #ff9a9a); }
+
+#modalRoot .modal-trade-room .tp-remind { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
+#modalRoot .modal-trade-room .tp-sent { white-space: nowrap; color: var(--gm-ink-2, #d5e1ea); }
+#modalRoot#modalRoot .modal-trade-room .tp-remove { padding: 0 4px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink-2, #d5e1ea) !important; font-size: 18px; line-height: 1; cursor: pointer; min-height: 0 !important; }
+#modalRoot#modalRoot .modal-trade-room .tp-remove:hover { color: #fff !important; }
+
+/* Pocket: the question, on the conditions pop-up's own glass card. */
+#modalRoot .modal-trade-room .tp-card { width: min(460px, 92%) !important; }
+#modalRoot .modal-trade-room .tp-field { display: grid; gap: 6px; font-size: var(--gm-size-small, 11px); font-weight: var(--gm-weight-bold, 700); color: var(--gm-ink-2, #d5e1ea); }
+#modalRoot#modalRoot .modal-trade-room .tp-field input { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .22) !important; background: rgba(0, 0, 0, .22) !important; color: #fff !important; font: inherit; font-size: var(--gm-size-row, 13px); font-weight: var(--gm-weight-regular, 400); }
+#modalRoot#modalRoot .modal-trade-room .tp-field input::placeholder { color: var(--gm-ink-3, #a8b9c7); }
+#modalRoot .modal-trade-room .tp-check { display: inline-flex; align-items: center; gap: 8px; font-size: var(--gm-size-row, 13px); color: #fff; cursor: pointer; }
+
+/* The step bar's Pocket: a small text button beside the way on. */
+#modalRoot#modalRoot .modal-trade-room .tr-steps-onward .tp-pocket { margin-right: var(--gm-space-3, 12px); white-space: nowrap; }
+
+/* A restored (or just pocketed) deal: one line under the step bar. */
+html body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder:is(.tr-page-deal, .is-deal):has(> .tp-restored) { grid-template-rows: auto auto minmax(0, 1fr) !important; }
+#modalRoot .modal-trade-room .tp-restored { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 var(--gm-space-1, 4px); padding: 6px var(--gm-space-2, 8px); border-bottom: 1px solid var(--gm-line-row, rgba(255, 255, 255, .12)); font-size: var(--gm-size-row, 13px); color: #fff; }
+#modalRoot .modal-trade-room .tp-restored-name b { font-weight: var(--gm-weight-semibold, 600); }
+#modalRoot .modal-trade-room .tp-restored .tp-why { color: var(--gm-ink-2, #d5e1ea); }
+#modalRoot .modal-trade-room .tp-restored .tp-remove { margin-left: auto; }
+#modalRoot .modal-trade-room .tp-flag { display: inline-flex; align-items: baseline; gap: 6px; color: #fff; }
+#modalRoot .modal-trade-room .tp-flag > i { font-style: normal; font-weight: var(--gm-weight-bold, 700); color: var(--gm-warn, #f2c46d); }
+
+/* An asset that is gone since the deal was pocketed: on its team's side, struck through, with where it went. */
+#modalRoot .modal-trade-room .tr-tiles > li.tp-gone-tile { display: flex !important; align-items: center; gap: 10px; grid-column: 1 / -1; min-height: 34px; padding: 4px var(--gm-space-2, 8px); font-size: var(--gm-size-row, 13px); }
+#modalRoot .modal-trade-room .tp-gone-mark { color: var(--gm-bad, #ff9a9a); font-weight: var(--gm-weight-bold, 700); width: 20px; text-align: center; }
+#modalRoot .modal-trade-room .tp-gone-name { color: var(--gm-bad, #ff9a9a); font-weight: var(--gm-weight-semibold, 600); text-decoration-thickness: 1.5px; }
+#modalRoot .modal-trade-room .tp-gone-words { color: var(--gm-ink-2, #d5e1ea); }
+
+/* Redirect on an incoming player's row (trade-help.js): small text beside his name. */
+#modalRoot#modalRoot .modal-trade-room .tr-tile-top .th-redirect { margin-left: 8px; font-size: var(--gm-size-small, 11px) !important; white-space: nowrap; }
+#modalRoot#modalRoot .modal-trade-room .tr-terms-card.th-redirect-card { width: min(900px, 94%) !important; max-height: 86%; overflow: auto; scrollbar-width: thin; }

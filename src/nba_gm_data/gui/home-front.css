@@ -306,3 +306,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > b > small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); font-size: var(--gm-size-small, 11px); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > i > .front-ext { font-style: normal; font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible .front-move > i > .front-ext.is-quiet { font-weight: var(--gm-weight-semibold); }
+
+/* PASS6-PLAN: the month can be paged ahead (‹ ›, Today back); key dates carry a tag, a pocketed deal's reminder day a
+   "Deal" tag (or a dot beside another tag); days past the first stop a sim makes are dimmed, and their question says
+   where the sim stops and offers that day instead (home-front.js miniCalendar). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal > h2 { align-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-nav { display: inline-flex; align-items: center; gap: var(--gm-space-1); margin-left: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-nav > button { display: inline-flex !important; align-items: center; justify-content: center; height: 24px !important; min-height: 0 !important; padding: 0 var(--gm-space-2) !important; border-radius: var(--gm-radius-pill) !important; border: 1px solid var(--gm-line) !important; background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-nav > .front-cal-step { width: 26px; padding: 0 !important; font-size: var(--gm-size-row) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-nav > button:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-nav > button:disabled { opacity: .35; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-key { position: absolute; top: 1px; right: 2px; max-width: calc(100% - 18px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 4px; border-radius: 4px; background: var(--gm-glass-button, rgba(255, 255, 255, .18)); color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.1 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day.is-key { border-color: var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-key.is-pocket { background: color-mix(in srgb, var(--gm-good) 30%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-pocket { position: absolute; top: 5px; left: 20px; width: 6px; height: 6px; border-radius: 50%; background: var(--gm-good); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day.is-beyond { opacity: .5; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ask-card > b { max-width: 44ch; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ask-why { max-width: 40ch; text-align: center; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }

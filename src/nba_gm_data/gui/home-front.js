@@ -687,11 +687,74 @@
   // the month; each day big enough for its score; a played game opens its box score; smooth while simming).
   // The month is asked for once (its own request, not the week the sim keeps); games played since come from the
   // sim's calendar and the last games, so nothing is asked for while a sim runs.
-  const calendar = {key: "", asking: false, games: [], snap: null, ring: null};
+  const calendar = {key: "", asking: false, games: [], snap: null, ring: null,
+    // PASS6-PLAN: months ahead can be looked at (‹ ›, Today back). Their games are asked for once each; the stops a
+    // sim would make and the dates worth marking (deadline, season's end, lottery, draft, free agency, pocketed deals'
+    // reminders) come from trade_pocket_calendar, once a save and day. Nothing is asked for while a sim runs.
+    offset: 0, viewSave: "", months: new Map(), monthAsking: "", plan: null, planKey: "", planAsking: false};
   function monthOf(st) { return String(st?.home?.save?.current_date || "").slice(0, 7); }
+  function addMonths(month, count) {
+    const [year, mon] = month.split("-").map(Number);
+    const index = year * 12 + (mon - 1) + count;
+    return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`;
+  }
+  // The last month worth browsing: the latest marked date or stop (free agency opening, in a season), else six ahead.
+  function lastMonth(st) {
+    const dates = [...(calendar.plan?.marks || []), ...(calendar.plan?.stops || [])].map((row) => String(row.date || "").slice(0, 7)).filter(Boolean);
+    return dates.length ? dates.sort().at(-1) : addMonths(monthOf(st), 6);
+  }
+  // The month on show: this month, or one ahead while not simming (a sim always shows the month it is in).
+  function viewMonth(st) {
+    const month = monthOf(st);
+    if (!month) return month;
+    if (st.simulationRunning || calendar.viewSave !== (st.currentSave || "")) { calendar.offset = 0; calendar.viewSave = st.currentSave || ""; }
+    const last = lastMonth(st);
+    while (calendar.offset > 0 && addMonths(month, calendar.offset) > last) calendar.offset -= 1;
+    return addMonths(month, Math.max(0, calendar.offset));
+  }
+  function stepMonth(step) {
+    const st = app();
+    if (!st?.home?.save || st.simulationRunning) return;
+    const month = monthOf(st);
+    const next = step === 0 ? 0 : Math.max(0, calendar.offset + step);
+    if (next > 0 && addMonths(month, next) > lastMonth(st)) return;
+    calendar.viewSave = st.currentSave || "";
+    calendar.offset = next;
+    repaint();
+    refreshCalendar();
+  }
+  // What the plan says about one day: the mark to show, and why a sim through it would end early.
+  function planFor(date) {
+    const plan = calendar.plan;
+    if (!plan) return {mark: null, stop: null};
+    const marks = (plan.marks || []).filter((row) => row.date === date);
+    const first = plan.first_stop;
+    return {mark: marks.find((row) => row.kind !== "pocket") || marks[0] || null, pocket: marks.filter((row) => row.kind === "pocket"),
+      stop: first && date > first.date ? first : null};
+  }
+  const MARK_TAGS = {trade_deadline: "Deadline", season_end: "Last day", lottery: "Lottery", draft: "Draft", free_agency: "Free agency", rookie_options: "Options"};
+  // A pocketed deal was added, changed or removed: the marks are asked for again next time Home draws.
+  function planChanged() { calendar.planKey = ""; refreshCalendar(); }
+  function refreshPlan(st) {
+    const key = `${st.currentSave || ""}|${String(st.home?.save?.current_date || "").slice(0, 10)}`;
+    if (calendar.planKey === key || calendar.planAsking || st.simulationRunning) return;
+    calendar.planAsking = true;
+    Promise.resolve(call("action", "trade_pocket_calendar", call("savePayload"))).then((plan) => {
+      calendar.planKey = key;
+      calendar.plan = plan || null;
+      if (!app()?.simulationRunning) repaint();
+    }).catch(() => { calendar.planKey = key; }).finally(() => { calendar.planAsking = false; });
+  }
   const gameId = (game) => String(game.game_id || game.id || `${game.date}|${abbrevOf(game.home || game.home_team)}|${abbrevOf(game.away || game.away_team)}`);
   function monthGames(st, mine, month) {
     const byId = new Map();
+    if (month !== monthOf(st)) {   // a month ahead: its own list (nothing played in it yet)
+      for (const game of calendar.months.get(`${st.currentSave || ""}|${month}`) || []) {
+        const teams = [game.home || game.home_team, game.away || game.away_team].map(abbrevOf);
+        if (String(game.date || "").slice(0, 7) === month && teams.includes(mine)) byId.set(gameId(game), game);
+      }
+      return [...byId.values()];
+    }
     const add = (game) => {
       if (String(game.date || "").slice(0, 7) !== month) return;
       const teams = [game.home || game.home_team, game.away || game.away_team].map(abbrevOf);
@@ -719,7 +782,7 @@
     return {us, them, result: us > them ? "W" : "L"};
   }
   function miniCalendar(st, mine) {
-    const month = monthOf(st);
+    const month = viewMonth(st);
     const cells = call("monthCalendarCells", month) || [];
     if (!cells.length) return "";
     const today = String(st.home.save.current_date || "").slice(0, 10);
@@ -732,21 +795,44 @@
       const home = game && abbrevOf(game.home || game.home_team), away = game && abbrevOf(game.away || game.away_team);
       const rival = game ? (home === mine ? away : home) : "";
       const score = game && scoreFor(game, mine);
-      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${score ? (score.result === "W" ? " is-win" : " is-loss") : ""}${game ? " has-game" : ""}${cell.date === deadline ? " is-deadline" : ""}`;
+      const plan = planFor(cell.date);
+      const mark = cell.date !== deadline && plan.mark && plan.mark.kind !== "pocket" ? plan.mark : null;
+      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${score ? (score.result === "W" ? " is-win" : " is-loss") : ""}${game ? " has-game" : ""}${cell.date === deadline ? " is-deadline" : ""}${mark ? ` is-key is-${mark.kind}` : ""}${plan.stop && cell.date >= today ? " is-beyond" : ""}${plan.pocket?.length ? " has-pocket" : ""}`;
       const where = game ? (home === mine ? "vs" : "at") : "";
-      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}${cell.date === deadline ? `<em class="front-cal-deadline" title="Trade deadline: the last day to trade">Deadline</em>` : ""}`;
+      const keyTag = mark ? `<em class="front-cal-key" title="${esc(mark.label)}">${esc(MARK_TAGS[mark.kind] || mark.label)}</em>` : "";
+      // A pocketed deal's reminder day: a "Deal" tag, or a dot when the day already has a tag.
+      const pocketWords = (plan.pocket || []).map((row) => row.label).join(". ");
+      const pocketTag = !plan.pocket?.length ? "" : mark || cell.date === deadline
+        ? `<i class="front-cal-pocket" title="${esc(pocketWords)}" aria-label="${esc(pocketWords)}"></i>`
+        : `<em class="front-cal-key is-pocket" title="${esc(pocketWords)}">Deal</em>`;
+      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}${cell.date === deadline ? `<em class="front-cal-deadline" title="Trade deadline: the last day to trade">Deadline</em>` : ""}${keyTag}${pocketTag}`;
       const id = game && (game.game_id || game.id);
       if (id && score) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-front-box="${esc(id)}" title="${esc(`${where} ${rival}: ${score.result} ${score.us}–${score.them}. Open the box score`)}">${inner}</button>`;
       // A day still ahead offers to sim through it (user, 2026-12-07).
-      if (cell.date >= today && !st.simulationRunning) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-cal-ask="${cell.date}" title="${esc(`${rival ? `${where} ${rival}. ` : ""}Sim through this date`)}">${inner}</button>`;
+      if (cell.date >= today && !st.simulationRunning) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-cal-ask="${cell.date}" title="${esc(`${rival ? `${where} ${rival}. ` : ""}${plan.stop ? `The sim stops on ${shortDate(plan.stop.date)} first` : "Sim through this date"}`)}">${inner}</button>`;
       return `<span class="${cls}" data-cal-day="${cell.date}"${rival ? ` title="${esc(`${where} ${rival}`)}"` : ""}>${inner}</span>`;
     };
-    return `<section class="front-block front-cal"><h2><span>${esc(title)}</span></h2>
+    const now = monthOf(st);
+    const nav = st.simulationRunning ? "" : `<span class="front-cal-nav">${month !== now ? `<button type="button" class="front-cal-today" data-cal-step="0">Today</button>` : ""}<button type="button" class="front-cal-step" data-cal-step="-1" aria-label="Previous month"${month === now ? " disabled" : ""}>‹</button><button type="button" class="front-cal-step" data-cal-step="1" aria-label="Next month"${month >= lastMonth(st) ? " disabled" : ""}>›</button></span>`;
+    return `<section class="front-block front-cal${month !== now ? " is-ahead" : ""}"><h2><span>${esc(title)}</span>${nav}</h2>
       <div class="front-cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
   }
   function refreshCalendar(early = false) {
     const st = app();
     if (!st?.home?.save || st.simulationRunning || calendar.asking || typeof document === "undefined" || (!early && !document.querySelector(".front-cal"))) return;
+    refreshPlan(st);
+    const shown = viewMonth(st);
+    if (shown && shown !== monthOf(st)) {   // a month ahead, asked for once
+      const key = `${st.currentSave || ""}|${shown}`;
+      if (calendar.months.has(key) || calendar.monthAsking === key) return;
+      calendar.monthAsking = key;
+      const end = call("monthEndDate", `${shown}-01`) || `${shown}-31`;
+      Promise.resolve(call("action", "calendar", {...call("savePayload"), from_date: `${shown}-01`, through_date: end})).then((result) => {
+        calendar.months.set(key, result?.games || []);
+        if (!app()?.simulationRunning) repaint();
+      }).catch(() => {}).finally(() => { if (calendar.monthAsking === key) calendar.monthAsking = ""; });   // a failed ask is asked again next time
+      return;
+    }
     const month = monthOf(st);
     const key = `${st.currentSave || ""}|${month}`;
     if (!month || calendar.key === key) return;
@@ -880,10 +966,12 @@
     section.querySelector(".front-cal-ask")?.remove();
     const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"});
     const today = String(app()?.home?.save?.current_date || "").slice(0, 10);
+    const {stop, pocket} = planFor(date);
+    const to = stop ? stop.date : date;   // past a stop the sim can't go further in one go: offer the stop's day
     const ask = document.createElement("span");   // a span: the clear-glass sheet empties the backgrounds of divs
     ask.className = "front-cal-ask";
-    ask.innerHTML = `<span class="front-cal-ask-card" role="dialog" aria-label="Sim through ${esc(day)}"><b>Sim through ${esc(day)}?</b>
-      <span class="front-cal-ask-buttons"><button type="button" class="front-cal-ask-go" data-advance="next-game" data-advance-date="${esc(date)}">${date === today ? "Sim today" : `Sim through ${esc(shortDate(date))}`}</button>
+    ask.innerHTML = `<span class="front-cal-ask-card" role="dialog" aria-label="Sim through ${esc(day)}"><b>${stop ? esc(stop.text) : `Sim through ${esc(day)}?`}</b>${pocket?.length ? `<span class="front-cal-ask-why">${esc(pocket.map((row) => row.label).join(". "))}.</span>` : ""}
+      <span class="front-cal-ask-buttons"><button type="button" class="front-cal-ask-go" data-advance="next-game" data-advance-date="${esc(to)}">${to === today ? "Sim today" : `Sim through ${esc(shortDate(to))}`}</button>
       <button type="button" class="front-cal-ask-no" data-cal-ask-close>Cancel</button></span></span>`;
     ask.addEventListener("click", (event) => { if (event.target === ask) closeSimAsk(); });
     ask.querySelector(".front-cal-ask-go").addEventListener("click", () => setTimeout(closeSimAsk, 0));
@@ -1175,6 +1263,8 @@
         document.querySelector(`[data-box-team="${abbrev}"][data-box-sort="${key}"]`)?.focus({preventScroll: true});
         return;
       }
+      const step = hit("data-cal-step");
+      if (step) { if (!step.disabled) stepMonth(Number(step.dataset.calStep)); return; }
       const ask = hit("data-cal-ask");
       if (ask) { askSimThrough(ask); return; }
       if (hit("data-cal-ask-close")) { closeSimAsk(); return; }
@@ -1222,5 +1312,5 @@
   // still drawing (about half a second), not after (LOAD-SPEED). The same questions the drawn page asks; it then finds
   // them answered or on their way.
   function askEarly() { refreshMarket(true); refreshBox(true); refreshRatings(true); refreshCalendar(true); }
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({standings, markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly, takeMonth, keepSimGames, takeAnswers});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({standings, markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly, takeMonth, keepSimGames, takeAnswers, stepMonth, planChanged, calendarState: calendar});
 })();
