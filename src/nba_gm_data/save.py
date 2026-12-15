@@ -6808,6 +6808,26 @@ class PlayerRequestWaiting(ValueError):
     own sim stops until the user answers him or his agent."""
 
 
+class MarketDaysPending(ValueError):
+    """MARKET-GUARD (pass 4): the summer's market days are still to be played; a general advance never skips them."""
+
+
+MARKET_DAYS_PENDING_MESSAGE = ("Free agency is open: play the market days first (Sim to the next market day, or Sim to "
+                               "the end of free agency).")
+
+
+def market_days_pending(save: dict[str, Any]) -> bool:
+    """MARKET-GUARD (pass 4): this summer's market days (June 30 to July 4) have not all been played: the market state
+    is not this summer's, or is not completed. In 2033 one general advance went from market day 1 to September 1, so no
+    free agent ever answered a bid (Luka Doncic's $90.9M from the Lakers included) and the September roster fill signed
+    them for one season at up to $18M. Only league saves keep a market."""
+    if not is_league_save(save):
+        return False
+    state = save.get("free_agency_state") or {}
+    season = (save.get("meta") or {}).get("season") or CANONICAL_SEASON
+    return not (state.get("season") == season and state.get("status") == "completed")
+
+
 def refresh_user_roster_minimum(canonical: dict[str, Any], save: dict[str, Any]) -> None:
     team_id = (save.get("meta") or {}).get("user_team_id")
     if (save.get("meta") or {}).get("out_of_work"):
@@ -6870,6 +6890,12 @@ def guard_required_phase_actions(save: dict[str, Any], current: str, target: str
         re_signing_state = save.get("free_agency_state") or {}
         if phase == "re_signing" and re_signing_state.get("re_signing_status") != "completed":
             raise ValueError("Finish deciding who to keep before free agency opens.")
+    # MARKET-GUARD (pass 4): a general advance (next event, a date, a number of days) stops on market day 1 the way it
+    # stops at "decide who to keep": it may reach June 30, never pass it while market days are left. The market's own
+    # path (play.advance_free_agency_day / simulate_free_agency_to_end) moves the date through them.
+    if (target > current and target > free_agency_gate and current <= calendar["market_wave_ends"]
+            and market_days_pending(save)):
+        raise MarketDaysPending(MARKET_DAYS_PENDING_MESSAGE)
 
 
 def record_game_result(save: dict[str, Any], canonical: dict[str, Any], game: dict[str, Any], result: dict[str, Any]) -> None:
@@ -12041,6 +12067,20 @@ def own_first_round_slots(save: dict[str, Any]) -> dict[str, dict[str, int]]:
     return history
 
 
+def run_missed_last_call(canonical: dict[str, Any], save: dict[str, Any], current_season: str, seed: int) -> bool:
+    """MARKET-GUARD (pass 4), backup at the rollover: if this summer's market opened but never finished (a general
+    advance can no longer skip its days; an older path could), the market's last call runs before the roster fill, so
+    a regular takes the best real offer rather than a one-season fill deal. True when it ran."""
+    market = save.get("free_agency_state") or {}
+    if not (market.get("season") == current_season and market.get("status") != "completed"
+            and market.get("player_asks_millions")):
+        return False
+    from .play import free_agency_last_call_state
+    free_agency_last_call_state(canonical, save, seed)
+    market["status"] = "completed"
+    return True
+
+
 def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int,
                                        save_path: str | Path | None = None) -> dict[str, Any]:
     record_season(save)   # COACHES-FREE-AGENTS: who played where and who won, before this season's stats reset
@@ -12096,6 +12136,10 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     save["retired_player_ids"] = sorted(set(retired))
     clean_free_agency_state(save, current_season)
     free_agents = [player_id for player_id in free_agents if player_id not in set(save.get("retired_player_ids", []))]
+    if run_missed_last_call(canonical, save, current_season, seed):
+        free_agents = [pid for pid in free_agents if not (save.get("roster_overrides") or {}).get(pid)]
+    from .play import close_unanswered_bids
+    close_unanswered_bids(save)   # MARKET-CLOSE (pass 4): a summer that never reached "Free agency period closed"
     strategic_signed = strategic_free_agent_signings(canonical, save, free_agents, next_season, seed)
     signed = auto_fill_rosters(canonical, save, free_agents, next_season, seed)
     signed.update(strategic_signed)
@@ -12112,7 +12156,7 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
             save,
             "offseason_rosters",
             f"Offseason roster transitions: {len(expired)} free agents, {len(retired_this_offseason)} retirements, {len(league_exits)} players left the active league pool, {len(strategic_signed)} AI signings, {len(signed) - len(strategic_signed)} depth repairs.",
-            date_value=f"{season_start_year(next_season)}-09-01",
+            date_value=str((save.get("state") or {}).get("current_date") or f"{season_start_year(next_season)}-09-01"),
         )
     return {
         "expired_free_agents": len(expired),
@@ -12754,9 +12798,12 @@ def record_offseason_retirements(save: dict[str, Any], current_season: str, next
             "player_id": player_id, "name": player.get("name"), "position": player.get("position"),
             "age": round(float(player.get("display_age", player.get("age")) or 0.0), 1),
         })
+    # REAL-DATES (pass 4): the report is dated when it is first written (June 17, when the offseason opens), not a
+    # fixed July 1; a later addition (the rollover's retirements) keeps that date.
+    first = next((r.get("date") for r in save.get("retirement_reports", []) if r.get("id") == report_id), None)
     report = {
         "id": report_id, "season": current_season, "next_season": next_season,
-        "date": f"{season_start_year(next_season)}-07-01",
+        "date": first or str((save.get("state") or {}).get("current_date") or f"{season_start_year(next_season)}-07-01"),
         "retirements": sorted(rows.values(), key=lambda row: (-float(row.get("age") or 0), row.get("name") or "", row["player_id"])),
     }
     upsert_by_id(save, "retirement_reports", report)
@@ -13426,7 +13473,7 @@ def retain_expiring_player(save: dict[str, Any], player: dict[str, Any], team_id
         }
     )
     team = {"id": team_id, "abbrev": str(team_id).replace("team_", "").upper()}
-    maybe_add_major_free_agent_news(save, team, player, salary, next_season)
+    maybe_add_major_free_agent_news(save, team, player, salary, next_season, re_signing=True)
 
 
 def ensure_draft_processed(canonical: dict[str, Any], save: dict[str, Any], draft_year: str, seed: int) -> dict[str, Any]:
@@ -13667,11 +13714,13 @@ def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any
             }
             cap_ledger.commit(save, team["id"], player["id"], paid["payment"])
             signed.add(player["id"])
-            departed = departure(active, save, player, team["id"], aav_millions=salary / 1_000_000, years=1)
+            departed = departure(active, save, player, team["id"], aav_millions=salary / 1_000_000, years=1,
+                                 late_fill=True)
             save.setdefault("transaction_logs", []).append(
                 {
                     "id": stable_id("transaction_log", "ai_signing", next_season, team["id"], player["id"]),
-                    "date": f"{season_start_year(next_season)}-07-03",
+                    # REAL-DATES (pass 4): the day it happens (the rollover, September 30), not a fixed July 3.
+                    "date": str(save["state"]["current_date"]),
                     "transaction_type": "ai_free_agent_signing",
                     "proposal_id": stable_id("ai_signing", next_season, team["id"], player["id"]),
                     "status": "applied_to_save_ledger",
@@ -13692,25 +13741,32 @@ def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any
 
 
 def maybe_add_major_free_agent_news(save: dict[str, Any], team: dict[str, Any], player: dict[str, Any], salary: int,
-                                    next_season: str, *, departed: dict[str, Any] | None = None) -> None:
-    marker = f"{next_season}:{player['id']}:{team['id']}"
+                                    next_season: str, *, departed: dict[str, Any] | None = None,
+                                    re_signing: bool = False) -> None:
+    # HEADLINES (pass 4): June re-signings and signings with a new team each have their own five a summer, so the June
+    # 17 re-signings no longer use up the allowance before a star changes teams (2033: Flagg, Ament, Fears, Thompson and
+    # Sharpe re-signed in June; Doncic's move to Denver made no news).
+    kind = "re_signing" if re_signing else "signing"
+    marker = f"{next_season}:{kind}:{player['id']}:{team['id']}"
     posted = set(save.setdefault("major_free_agent_news_ids", []))
     if marker in posted:
         return
     if salary < 9_000_000 and display_minutes_projection(player) < 18:
         return
-    season_posted = [item for item in posted if item.startswith(f"{next_season}:")]
-    if len(season_posted) >= 5:
+    if sum(1 for item in posted if item.startswith(f"{next_season}:{kind}:")) >= 5:
         return
     headline = f"{player['name']} signs with {team['abbrev']} for ${salary / 1_000_000:.1f}M."
     if departed:
         headline = f"{headline[:-1]}, {departure_clause(departed)}."
-    add_news(save, "free_agent_signing", headline, date_value=f"{season_start_year(next_season)}-07-03")
+    # REAL-DATES (pass 4): dated the day it happens (June 17 for a June re-signing, September 30 for the rollover's
+    # signings), not a fixed July 3.
+    today = str((save.get("state") or {}).get("current_date") or f"{season_start_year(next_season)}-07-03")
+    add_news(save, "free_agent_signing", headline, date_value=today)
     add_league_event(
         save,
         "free_agent_signing",
         headline,
-        date_value=f"{season_start_year(next_season)}-07-03",
+        date_value=today,
         team_ids=[team.get("id")],
         player_ids=[player.get("id")],
         importance=0.72 if salary > MAJOR_FREE_AGENT_AAV_THRESHOLD else 0.5,
@@ -14160,15 +14216,18 @@ def auto_fill_rosters(canonical: dict[str, Any], save: dict[str, Any], free_agen
             roster.append(candidate)
             # COACHES-FREE-AGENTS: a late minimum deal elsewhere also says whom he left; an icon's move makes news.
             departed = departure(active, save, candidate, team["id"],
-                                 aav_millions=float(payment["salary"]) / 1_000_000, years=1)
+                                 aav_millions=float(payment["salary"]) / 1_000_000, years=1, late_fill=True)
+            # REAL-DATES (pass 4): the day the repair happens (the market's end, the rollover, a day in the season),
+            # not a fixed September 1.
+            today = str((save.get("state") or {}).get("current_date") or f"{season_start_year(next_season)}-09-01")
             if departed and departed["icon"]:
                 add_news(save, "free_agent_signing",
                          f"{team['abbrev']} signs {candidate['name']}, {departure_clause(departed)}.",
-                         date_value=f"{season_start_year(next_season)}-09-01")
+                         date_value=today)
             save.setdefault("transaction_logs", []).append(
                 {
                     "id": stable_id("transaction_log", "auto_depth", next_season, team["id"], candidate["id"]),
-                    "date": f"{season_start_year(next_season)}-09-01",
+                    "date": today,
                     "transaction_type": "auto_depth_signing",
                     "proposal_id": stable_id("auto_depth", next_season, team["id"], candidate["id"]),
                     "status": "applied_to_save_ledger",

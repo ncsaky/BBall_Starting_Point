@@ -68,6 +68,9 @@ CHASE_POINTS = {               # (profile) -> {contender level: points}; level 2
 CONTENDER_WIN_PCT = 0.60
 
 MUCH_MORE_MONEY = 1.15         # first-year salary against his old team's best offer
+# REASONS (pass 4): a late roster fill (September) that pays well under his old team's best offer this summer.
+FAR_LESS_MONEY = 0.75
+FAR_LESS_MIN_GAP_MILLIONS = 2.0
 BIGGER_ROLE_MINUTES = 5.0
 BENCHED_MINUTES = 15.0         # played under this last season and gets BIGGER_ROLE_MINUTES+3 more: a poor fit
 # Motives strong enough to take a loyal player away from a live offer by the team he is tied to.
@@ -363,9 +366,11 @@ def _best_offer(save: dict[str, Any], player_id: str, team_id: str) -> dict[str,
 
 def departure(active: dict[str, Any] | None, save: dict[str, Any], player: dict[str, Any], new_team_id: str | None,
               *, aav_millions: float, years: int, new_minutes: float | None = None,
-              own_offer: dict[str, Any] | None = None) -> dict[str, Any] | None:
+              own_offer: dict[str, Any] | None = None, late_fill: bool = False) -> dict[str, Any] | None:
     """Why this signing takes him away from the team he was a free agent from (None when it doesn't).
-    ``own_offer``: that team's offer, when the caller holds it (else its best one recorded this summer)."""
+    ``own_offer``: that team's offer, when the caller holds it (else its best one recorded this summer).
+    ``late_fill``: the September roster fills (save.strategic_free_agent_signings, auto_fill_rosters), where the player
+    takes what is left; only they can give the "for far less" reason, so the market's loyalty test is unchanged."""
     origin = origin_team(save, player.get("id"))
     if not origin or not new_team_id or origin == new_team_id:
         return None
@@ -379,7 +384,13 @@ def departure(active: dict[str, Any] | None, save: dict[str, Any], player: dict[
     last_minutes = (float(games.get("minutes") or 0.0) / int(games["games"])) if games.get("games") else None
     aav = float(aav_millions or 0.0)
 
-    if profile and level_new > level_old:
+    if (late_fill and own_money is not None and aav <= own_money * FAR_LESS_MONEY
+            and own_money - aav >= FAR_LESS_MIN_GAP_MILLIONS):
+        # REASONS (pass 4): Doncic signed with Denver for $18.0M in the 2033 rollover while the Lakers' $90.9M offer
+        # was on record; "for a fresh start" (the fall-through) said he chose it. He took what was left.
+        key = "late_fill_far_less"
+        reason = f"after the market, for far less than {old}'s ${own_money:.1f}M offer"
+    elif profile and level_new > level_old:
         key = "ring_chase"
         reason = "chasing one more championship" if profile == "another_ring" else "chasing his first championship"
     elif own is None:
