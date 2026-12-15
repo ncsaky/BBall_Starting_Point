@@ -499,6 +499,8 @@ def new_talk(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
             talk["thread"].append(_line("them", f"We can do better on {_name(active, subject)} than last time.", today))
             return talk
         talk["options"] += alternatives(active, save, partner, user_id, row, target, today)
+        if len(talk["options"]) > 1:  # Pass 4: their names, for words said without a league (``prune_stale_offers``)
+            talk["names"] = {p: _name(active, p) for p in talk["options"]}
         names = _names(active, talk["options"])
         talk["thread"].append(_line("them", f"{abbrev} is looking for {words}. Would you move {names}?", today))
     elif _opens_closed(active, offer, talk, abbrev, today):
@@ -1337,6 +1339,54 @@ def _close(talk: dict[str, Any], outcome: str) -> None:
     talk.update(stage="over", outcome=outcome)
 
 
+# ------------------------------------------------------------------------------------------------ one player ruled out
+# Pass 4 (C5, docs/agents/tasks/pass4-1214-T.md): a buyer asks about several of your players ("Would you move A, B or
+# C?"). When the discussion about one of them fails (you turn down its price or say not right now or untouchable for
+# him, its deal on the table falls through, or he leaves your roster), that one player leaves the talk and the team
+# asks about the others still worth talking about, instead of the whole talk ending. On the user's Washington career
+# two of the five talks a buyer lost this way had other players left (Milwaukee, Oct 8 2033: VanDijk and Jakučionis
+# after Fall II's price; Phoenix, Feb 2 2034: González after Jakučionis's). What you said about the player is kept
+# (a refused price, not right now, untouchable), and so is what walking away after asking for more cost you.
+# Ending the whole talk is its own move ("End talks": ``walk_away`` with ``all``), as are the opener's no's for
+# everyone it named and the team's own endings (it walked out over pressing or lowballs, the talk lapsed).
+
+
+def targets_left(active: dict[str, Any], save: dict[str, Any], talk: dict[str, Any], user_id: str, today: str,
+                 without: Any = ()) -> list[str]:
+    """The players a buyer asked about that are still worth talking about: not ruled out in this talk, still on your
+    roster, not ruled out for this team or the league, and tradeable today (the trade rules' holds)."""
+    if talk.get("kind") != "buy" or talk.get("origin") == "premium":
+        return []
+    gone = set(without) | set(talk.get("struck") or [])
+    rest = [p for p in talk.get("options") or [] if p not in gone]
+    if not rest:
+        return []
+    tx, held = _tx(), _unmovable(active, today)
+    return [p for p in rest if p not in held and (tx.player_by_id(active, p) or {}).get("team_id") == user_id
+            and not not_available(save, talk["partner_id"], p, today)]
+
+
+def _back_to_the_others(offer: dict[str, Any], talk: dict[str, Any], ruled_out: list[str], rest: list[str]) -> None:
+    talk["struck"] = list(dict.fromkeys([*(talk.get("struck") or []), *[p for p in ruled_out if p]]))
+    talk["options"] = list(rest)
+    _new_round(offer, talk)
+    talk.update(stage="opener", chosen=None, ladder=[], step=0, asks_left=0, final=False, table=None)
+    talk.pop("priced", None)
+
+
+def carry_on(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+             ruled_out: Any, user_id: str, today: str) -> str | None:
+    """One player ruled out of a buyer's talk about several: the talk goes back to its question about the players
+    still worth talking about (``targets_left``). Returns the question ("Would you move B or C?") for the caller to
+    put after its own words, or None when no one is left (the caller ends the talk as before)."""
+    ruled = [ruled_out] if isinstance(ruled_out, str) or ruled_out is None else list(ruled_out)
+    rest = targets_left(active, save, talk, user_id, today, without=ruled)
+    if not rest:
+        return None
+    _back_to_the_others(offer, talk, ruled, rest)
+    return f"Would you move {_names(active, rest)}?"
+
+
 def _ask_more(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
               user_id: str, today: str) -> None:
     """One ask for more. Within its comfort: a step toward its best, or now and then a hold. After its last offer:
@@ -1679,7 +1729,10 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
     if (is_shopping_call(offer) or is_user_call(offer)) and move in {"ask_more", "anything_else", "make_offer"}:
         talk["min_price"] = shop_min_price(save, offer, talk.get("chosen") or talk["subject_id"])
     if move in {"ask_about", "best_offer"}:
+        named = player_id
         player_id = player_id or talk.get("chosen") or talk["subject_id"]
+        if not named and player_id not in talk["options"] and talk["options"]:
+            player_id = talk["options"][0]  # "its best offer" after the player it first asked about was ruled out
         if player_id not in talk["options"]:
             raise TalkError("That player is not part of these talks.")
         if move == "best_offer":
@@ -1708,8 +1761,14 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         ids = list(talk["options"]) if talk["stage"] == "opener" else [talk.get("chosen") or talk["subject_id"]]
         remember_not_available(save, partner, ids, today)
         talk["thread"].append(_line("you", "Not right now.", today))
-        talk["thread"].append(_line("them", "Understood. We'll check back in a couple of months.", today))
-        _close(talk, "not_now")
+        # Pass 4: not right now for the one player it priced; the others it named are still worth talking about.
+        ask = carry_on(active, save, offer, talk, ids, user_id, today) if talk["stage"] != "opener" else None
+        if ask:
+            talk["thread"].append(_line("them", f"Understood. We'll check back on {_name(active, ids[0])} in a couple "
+                                                f"of months. {ask}", today))
+        else:
+            talk["thread"].append(_line("them", "Understood. We'll check back in a couple of months.", today))
+            _close(talk, "not_now")
     elif move == "not_available" and talk["kind"] in {"sell", "multi"}:
         if talk["kind"] == "multi":
             remember_refused_deal(save, offer, today)
@@ -1728,14 +1787,12 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         verb = "is" if len(ids) == 1 else "are"
         talk["thread"].append(_line("you", f"{names} {verb} off the market." if league_wide
                                     else f"{names} {verb} not available.", today))
-        talk["options"] = [p for p in talk["options"] if p not in ids]
-        talk["struck"] += ids
-        if talk["options"]:
-            _new_round(offer, talk)
-            talk.update(stage="opener", chosen=None, ladder=[], step=0, asks_left=0, final=False)
-            talk["thread"].append(_line("them", f"Understood. Would you move {_names(active, talk['options'])}?",
-                                        today))
+        ask = carry_on(active, save, offer, talk, ids, user_id, today)  # the others still worth talking about
+        if ask:
+            talk["thread"].append(_line("them", f"Understood. {ask}", today))
         else:
+            talk["options"] = [p for p in talk["options"] if p not in ids]
+            talk["struck"] = list(talk.get("struck") or []) + ids
             talk["thread"].append(_line("them", "Understood." if league_wide
                                         else "Understood. We won't ask again for a while.", today))
             _close(talk, "not_available")
@@ -1745,15 +1802,27 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         if talk["kind"] == "multi":
             remember_refused_deal(save, offer, today)
         remember_refused_price(save, talk, today)
-        if refused_price(save, partner, talk.get("chosen") or talk["subject_id"], today):
+        ruled = talk.get("chosen") or talk["subject_id"]
+        # Pass 4: turning down its price for one of the players it named leaves the others in the talk; "End talks"
+        # (``all``, or any walk away before a price) ends all of it.
+        whole = bool(payload.get("all")) or talk["stage"] != "offer"
+        refused = talk["stage"] != "opener" and refused_price(save, partner, ruled, today) is not None
+        ask = None if whole else carry_on(active, save, offer, talk, ruled, user_id, today)
+        if refused and not (whole and payload.get("all")):
             talk["thread"].append(_line("you", "That's not enough for him." if talk["kind"] == "buy"
                                         else "That's too much for him.", today))
-            talk["thread"].append(_line("them", "Understood. We'll call if we can do better.", today))
         else:
             talk["thread"].append(_line("you", "We'll pass.", today))
-            talk["thread"].append(_line("them", f"Understood. {abbrev} will keep looking." if talk["kind"] == "buy"
-                                        else "Understood. Call us if that changes.", today))
-        _close(talk, "walked_away")
+        if ask:
+            lead = f"Understood. We'll call if we can do better on {_name(active, ruled)}." if refused else "Understood."
+            talk["thread"].append(_line("them", f"{lead} {ask}", today))
+        else:
+            if refused and not payload.get("all"):
+                talk["thread"].append(_line("them", "Understood. We'll call if we can do better.", today))
+            else:
+                talk["thread"].append(_line("them", f"Understood. {abbrev} will keep looking." if talk["kind"] == "buy"
+                                            else "Understood. Call us if that changes.", today))
+            _close(talk, "walked_away")
     else:
         raise TalkError(f"Unknown move: {move}")
     if talk.get("stage") != "over":
@@ -1789,7 +1858,9 @@ def moves(talk: dict[str, Any]) -> list[str]:
     that is pressing (trade_standing.py), and the GUI says so."""
     stage = talk.get("stage")
     if stage == "opener":
-        return ["ask_about", "not_available", "best_offer"] + (["not_now"] if talk.get("kind") == "buy" else [])
+        out = ["ask_about", "not_available", "best_offer"] + (["not_now"] if talk.get("kind") == "buy" else [])
+        # Pass 4: back to the question after one player was ruled out: a plain way to end the whole talk too.
+        return out + (["walk_away"] if talk.get("kind") == "buy" and talk.get("struck") else [])
     if stage == "build":  # TALKS-YOU-CALL: your call, before a price is on the table
         if talk.get("origin") == "call" or talk.get("kind") not in TALK_KINDS:
             return ["make_offer", "walk_away"] if talk.get("priced") else ["make_offer", "ask_about", "walk_away"]
@@ -2031,6 +2102,12 @@ def open_shopping_talks(save: dict[str, Any], today: str, values: dict[str, floa
              and e.get("seller_id") not in humans and f"{e.get('player_id')}|{e.get('started')}" not in called
              and not not_available(save, e.get("seller_id"), e.get("player_id"), today)
              and not _refused_lately(save, e, today)]
+    if fresh:
+        # Pass 4: no call about a player who can't be traded today (Denver called about Luka Dončić on Dec 3 2033;
+        # his signing held him until Dec 30, so every offer the call invited was refused by the trade rules).
+        tx = _tx()
+        held = tx.recently_signed_player_ids(save, today) | tx.recently_traded_player_ids(save, today)
+        fresh = [e for e in fresh if e.get("player_id") not in held]
     stances: dict[str, dict[str, Any]] = {}
     if fresh and active_fn is not None:
         active = active_fn()
@@ -2090,9 +2167,18 @@ CALL_REASON_WORDS = {
     "icon": "{name} is the face of this franchise. He's not available.",
     "cornerstone": "{name} is a franchise cornerstone. He's not available.",
     "core": "{name} is part of what we're building. He's not available.",
-    "signed": "We just signed {name}. He's not available.",
-    "traded": "We just traded for {name}. He's not available.",
+    # Trade rules, not a stance: said with the day he can be traded (Pass 4).
+    "signed": "We just signed {name}. He can't be traded until {until}.",
+    "traded": "We just traded for {name}. He can't be traded until {until}.",
+    "claimed": "We just claimed {name} off waivers. He can't be traded until {until}.",
 }
+HOLD_REASONS = ("signed", "traded", "claimed")   # call refusals that end on a date (the trade rules' holds)
+
+
+def _hold_until(active: dict[str, Any], player_id: str, today: str) -> str | None:
+    """The first day a player the trade rules hold (just signed, traded or claimed) can be traded, or None."""
+    from .trade_near_legal import tradable_from
+    return tradable_from(active, player_id, today)
 
 
 def _days_between(a: str, b: str) -> int:
@@ -2126,7 +2212,8 @@ def call_answer(active: dict[str, Any], save: dict[str, Any], partner: str, play
     if player_id in tx.recently_signed_player_ids(active, today):
         return "not_available", "signed"
     if player_id in tx.recently_traded_player_ids(active, today):
-        return "not_available", "traded"
+        hold = tx.recent_trade_hold_until(active, player_id, today)
+        return "not_available", "claimed" if hold and hold[0] == "claimed" else "traded"
     shopping = _shopping_entry(save, player_id)
     shopped = shopping.get("status") in {"shopping", "bidding"} and shopping.get("seller_id") == partner
     try:
@@ -2209,6 +2296,8 @@ def place_call(active: dict[str, Any], save: dict[str, Any], partner: str, playe
     talk["thread"].append(_line("you", f"Would you move {name}?", today))
     key = f"{partner}|{player_id}"
     refused = _refusals(save).get(key)
+    if refused and refused.get("reason") in HOLD_REASONS and not _hold_until(active, player_id, today):
+        refused = None   # it said no because of a trade rule that has since run out: a fresh call
     if refused and _days_between(refused["date"], today) <= REPEAT_CALL_DAYS:
         # It told you already: a shorter answer, and it costs you a little with that GM.
         before = standing_mark(save, partner, today)
@@ -2224,7 +2313,11 @@ def place_call(active: dict[str, Any], save: dict[str, Any], partner: str, playe
     answer, detail = call_answer(active, save, partner, player_id, today)
     if answer == "not_available":
         _refusals(save)[key] = {"date": _day(today), "reason": detail}
-        talk["thread"].append(_line("them", CALL_REASON_WORDS[detail].format(name=name), today))
+        until = _hold_until(active, player_id, today) if detail in HOLD_REASONS else None
+        words = CALL_REASON_WORDS[detail].format(name=name, until=tx.trade_hold_date_words(until))
+        if detail in HOLD_REASONS and not until:
+            words = words.split(" He can't", 1)[0] + " He can't be traded yet."
+        talk["thread"].append(_line("them", words, today))
         _close(talk, "not_available")
         return None, talk
     talk["stage"] = "build"
@@ -2502,7 +2595,9 @@ def rule_words(issue: str) -> str:
         return f"It would leave {team or 'a team'} with too few or too many players."
     if "stepien" in low:
         return "It would leave a team without a first-round pick in back-to-back years."
-    if "signed recently" in low or "acquired by trade" in low or "traded within" in low:
+    # PASS4-1214 review: the waiver-claim hold (transactions.traded_hold_issue) names its own reason and date too.
+    if ("signed recently" in low or "acquired by trade" in low or "traded within" in low
+            or "claimed off waivers recently" in low):
         return text
     return ""
 
@@ -2640,13 +2735,18 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
              today: str) -> str:
     """Look at one waiting talk again. Returns what happened: 'off' (its pieces moved: over), 'agreed' (its own
     check now accepts your package), 'still_no' (it thought it over: no), 'new_position' (a new price), 'moved_on'
-    (nothing on its ladder any more: over), or 'quiet' (nothing new: no call)."""
+    (nothing on its ladder any more: over), 'others' (Pass 4: either of those, but a buyer that named other players
+    asks about them instead), or 'quiet' (nothing new: no call)."""
     talk = offer["talk"]
     partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
     talk["checked"] = _day(today)
     name = _name(active, talk.get("chosen") or talk["subject_id"])
     if _off_the_table(active, save, offer, talk, user_id, today):
-        talk["thread"].append(_line("them", "Things have changed on our end. That deal is off the table.", today))
+        lead = "Things have changed on our end. That deal is off the table."
+        ask = carry_on(active, save, offer, talk, talk.get("chosen") or talk["subject_id"], user_id, today)
+        if ask:  # Pass 4: a buyer that asked about others too asks about them
+            return _called(talk, offer, today, f"{lead} {ask}", "others")
+        talk["thread"].append(_line("them", lead, today))
         _close(talk, "changed")
         return "off"
     needed = _needed_price(save, offer, talk, today)
@@ -2711,6 +2811,9 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
             if thinking:
                 return _called(talk, offer, today, "We've thought it over. It's still a no.", "still_no")
             return "quiet"
+        ask = carry_on(active, save, offer, talk, wanted, user_id, today)
+        if ask:  # Pass 4: nothing on its ladder for him any more, but the others it named are still worth asking about
+            return _called(talk, offer, today, f"{lead} We can't make it work on {name} anymore. {ask}", "others")
         talk["thread"].append(_line("them", f"{lead} We can't make it work on {name} anymore.", today))
         _close(talk, "they_moved_on")
         return "moved_on"
@@ -3137,8 +3240,41 @@ def prune_stale_offers(save: dict[str, Any], today: str, names: dict[str, str] |
         if moved is None and options and len(gone) == len(options):
             moved = options[0]
         if moved is not None:
+            his = bool(talk) and moved[0].get("kind") == "player" and moved[0].get("id") == (
+                talk.get("chosen") or talk.get("subject_id"))
+            ask = _carry_on_saved(save, offer, talk, user_id, today) if talk else None
+            if ask:  # Pass 4: the deal about one player is off; a buyer that named others asks about them
+                lead = (f"With {_saved_name(talk, offer, moved[0]['id'])} gone, that deal is off." if his
+                        else "Things have changed on our end. That deal is off the table.")
+                talk["thread"].append(_line("them", f"{lead} {ask}", today))
+                talk["called_back"] = context["callback_date"] = _day(today)
+                continue
             closed += close_unavailable(save, offer, gone_words(save, moved[0], moved[1], user_id, names), today, user_id)
     return closed
+
+
+def _saved_name(talk: dict[str, Any], offer: dict[str, Any], player_id: str) -> str:
+    """A player's name without a league: as the talk stored it when it opened, else from the offer or his id."""
+    return str((talk.get("names") or {}).get(player_id) or _label_of(offer, player_id))
+
+
+def _carry_on_saved(save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], user_id: str | None,
+                    today: str) -> str | None:
+    """``carry_on`` without a league (``prune_stale_offers``): the deal about the player on the table is off (he or a
+    piece of it moved); the others the buyer named that are still yours by the save's own records, and not ruled out
+    for this team, stay in the talk."""
+    if (talk.get("kind") != "buy" or talk.get("origin") == "premium" or talk.get("stage") not in {"offer", "build"}
+            or not user_id):
+        return None
+    ruled = talk.get("chosen") or talk.get("subject_id")
+    gone = {ruled, *(talk.get("struck") or [])}
+    rest = [p for p in talk.get("options") or [] if p not in gone
+            and not moved_in_save(save, {"kind": "player", "id": p}, user_id)
+            and not not_available(save, talk.get("partner_id"), p, today)]
+    if not rest:
+        return None
+    _back_to_the_others(offer, talk, [ruled], rest)
+    return f"Would you move {_name_list([_saved_name(talk, offer, p) for p in rest])}?"
 
 
 def lapse_idle_talks(save: dict[str, Any], today: str) -> int:

@@ -12,7 +12,8 @@ const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
 // The minutes-plan helpers the chart shares with the rest of the page (app-dashboard-blocks.js).
 const planHelpers = (() => {
   const src = read('app-dashboard-blocks.js');
-  return ['rotationPlanMinutes', 'rotationOffPlan', 'playerShutDown'].map((name) => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+  return ['rotationPlanMinutes', 'rotationOffPlan', 'playerShutDown', 'contractLabel', 'contractSeasonNow', 'contractDealStarts', 'contractSpan']
+    .map((name) => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
 })();
 
 const player = (id, extra = {}) => ({id, name: `Player ${id}`, position: 'SF', age: 27.4, height_inches: 80, is_starting_five: false,
@@ -99,7 +100,7 @@ test('a contract line is plain text unless something can be done about it: then 
     yours: [{player_id: 'c', kind: 'rookie_option', status: 'pending', season: '2027-28', salary_millions: 6.1, deadline: '2026-11-02'}]}}}});
   assert.deepEqual([...html.matchAll(/data-depth-deal="(\w)"/g)].map((match) => match[1]).sort(), ['b', 'c'], 'only a pending option or an extension makes the text a button');
   assert.match(html, /<button type="button" class="depth-deal is-waiting" data-depth-deal="c"/, 'a waiting option is marked');
-  assert.match(html, /<b>\$12M<\/b><small>× 1<\/small><\/span>/, 'a deal with nothing to decide stays text');
+  assert.match(html, /<b title="26-27 \$12M">\$12M<\/b><small>× 1<\/small><\/span>/, 'a deal with nothing to decide stays text');
   assert.doesNotMatch(html, /class="depth-extend"/, 'no pill button on a second line any more');
   const css = read('home-depth.css'), js = read('home-depth.js');
   assert.match(js, /data-depth-option="keep"[\s\S]*data-depth-option="decline"[\s\S]*data-depth-extend=/, 'the card holds Keep him, Decline and Extend');

@@ -41,6 +41,8 @@
     return src ? `<img class="tt-logo" src="${attr(src)}" alt="" />` : "";
   }
 
+  const orList = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
+
   function lastName(tile) {
     const name = String(tile?.name || tile?.label || "him");
     const parts = name.split(" ");
@@ -84,10 +86,13 @@
     if (talk.kind === "multi") return [button("Not interested", "not_available", {title: "Turn this deal down."})];
     if (talk.kind === "buy") {
       if (talk.origin === "premium") return [button("Not interested", "not_now", {title: "This team stops asking about him for two months."})];
-      if (moves.has("not_available")) out.push(button(opener && tiles.length > 1 ? "All untouchable" : "Untouchable", "not_available", {...UNTOUCHABLE, all: opener}));
-      if (moves.has("not_now")) out.push(button("Not right now", "not_now", {title: "This team asks again in about two months."}));
-      if (moves.has("walk_away")) out.push(priced ? button("Offer too low", "walk_away", {title: "You'd trade him, but not for this. This team only comes back with a clearly better offer."})
-        : button("End talks", "walk_away", {title: "End these talks. Nothing is remembered."}));
+      // Pass 4: a no about the player on the table leaves the others it named in the talk; "End talks" ends all of it.
+      const others = opener ? [] : (talk.others || []);
+      const rest = others.length ? ` They'll ask about ${orList(others)} instead.` : "";
+      if (moves.has("not_available")) out.push(button(opener && tiles.length > 1 ? "All untouchable" : "Untouchable", "not_available", {...UNTOUCHABLE, all: opener, title: UNTOUCHABLE.title + rest}));
+      if (moves.has("not_now")) out.push(button("Not right now", "not_now", {title: `This team asks again in about two months.${rest}`}));
+      if (moves.has("walk_away") && priced) out.push(button("Offer too low", "walk_away", {title: `You'd trade him, but not for this. This team only comes back with a clearly better offer.${rest}`}));
+      if (moves.has("walk_away") && (!priced || others.length)) out.push(button("End talks", "walk_away", {all: priced, title: priced ? "End these talks, about all of them." : "End these talks. Nothing is remembered."}));
       return out;
     }
     if (moves.has("not_available")) out.push(button("Not interested", "not_available", {title: "This team stops offering him to you for two months."}));

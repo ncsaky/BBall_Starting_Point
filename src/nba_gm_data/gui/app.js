@@ -497,7 +497,18 @@ function wireEvents() {
         'offseason-next':()=>advance({ next_event: true }),
       };
       const run = handlers[command.dataset.phaseCommand];
-      if (run) Promise.resolve().then(run).catch(error=>showToast(error.message || String(error),true));
+      if (!run) return;
+      // One phase step at a time (PASS4-1214): "Leave the draft" takes seconds, and a second press while it worked
+      // queued a second general advance that went from market day 1 straight to September (Washington, 2033).
+      // Skipping the lottery reveal is the one command meant to act while another (the reveal) is running.
+      const concurrent = command.dataset.phaseCommand === 'lottery-skip';
+      if (!concurrent && state.phaseCommandBusy) return;
+      if (!concurrent) { state.phaseCommandBusy = true; command.setAttribute('aria-busy', 'true'); }
+      Promise.resolve().then(run).catch(error=>showToast(error.message || String(error),true)).finally(()=>{
+        if (concurrent) return;
+        state.phaseCommandBusy = false;
+        document.querySelectorAll('[data-phase-command][aria-busy="true"]').forEach((node)=>node.removeAttribute('aria-busy'));
+      });
       return;
     }
     if (event.target.closest("[data-trade-deadline-open]")) return showTradeDeadlinePrompt();

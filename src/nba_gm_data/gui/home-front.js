@@ -93,14 +93,14 @@
     const cap = dash.cap_summary || {};
     const money = (value) => `$${Math.abs(Number(value)).toFixed(1)}M`;
     const has = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
-    const figure = (label, big, foot, tone = "") => `<button type="button" class="front-game front-figure" data-front-go="payroll"><small>${label}</small><span class="front-score">${big}</span><span class="front-versus ${tone}">${foot}</span></button>`;
+    const figure = (label, big, foot, tone = "", go = "payroll", title = "") => `<button type="button" class="front-game front-figure" data-front-go="${go}"${title ? ` title="${title}"` : ""}><small>${label}</small><span class="front-score">${big}</span><span class="front-versus ${tone}">${foot}</span></button>`;
     const blocks = [];
     if (has(cap.salary_total_millions)) blocks.push(figure("Payroll", money(cap.salary_total_millions), has(cap.tax_space_millions) ? `${money(cap.tax_space_millions)} ${Number(cap.tax_space_millions) >= 0 ? "under" : "over"} the tax line` : "", Number(cap.tax_space_millions) < 0 ? "front-loss" : ""));
-    if (has(cap.cap_room_millions)) blocks.push(figure("Cap room", Number(cap.cap_room_millions) > 0 ? money(cap.cap_room_millions) : "None", has(cap.hard_cap_space_millions) ? `${money(cap.hard_cap_space_millions)} ${Number(cap.hard_cap_space_millions) >= 0 ? "under" : "over"} the hard cap` : ""));
+    if (has(cap.cap_room_millions)) blocks.push(figure("Cap room", Number(cap.cap_room_millions) > 0 ? money(cap.cap_room_millions) : "None", has(cap.hard_cap_space_millions) ? `${money(cap.hard_cap_space_millions)} ${Number(cap.hard_cap_space_millions) >= 0 ? "under" : "over"} the hard cap` : "", "", "capspace", "Free agency: who you can sign with it"));
     const roster = (dash.rotation || []).length;
     const open = Number(cap.ledger?.empty_roster_spots);
     // The game's open-spot figure counts places under the minimum of twelve, so none of those is not a full roster.
-    if (roster) blocks.push(figure("Roster", `${roster} players`, !Number.isFinite(open) ? "" : open > 0 ? `${open} open spot${open === 1 ? "" : "s"}` : roster >= 15 ? "Full" : "of 15 places"));
+    if (roster) blocks.push(figure("Roster", `${roster} players`, !Number.isFinite(open) ? "" : open > 0 ? `${open} open spot${open === 1 ? "" : "s"}` : roster >= 15 ? "Full" : "of 15 places", "", "roster-screen", "Your depth chart"));
     return `<header class="front-hero is-offseason">${blocks.join("")}${strip}</header>`;
   }
 
@@ -115,8 +115,10 @@
     const dash = st?.data?.statusDashboard || {};
     const rows = (dash.rotation || []).filter((row) => row.extension_eligible);
     if (!rows.length) return "";
-    // Signed seasons only: option years are a choice still (user, 2026-12-06).
-    const left = (row) => Object.entries(row.salary_by_year || {}).filter(([season, value]) => Number(value) > 0 && !row.option_by_year?.[season]).length;
+    // Signed seasons only: option years are a choice still (user, 2026-12-06). Seasons already paid don't count (Pass 4:
+    // all summer the finished season was still "a year left").
+    const from = String(st?.home?.save?.contract_season || st?.home?.save?.season || "");
+    const left = (row) => Object.entries(row.salary_by_year || {}).filter(([season, value]) => Number(value) > 0 && !row.option_by_year?.[season] && (!from || season >= from)).length;
     return `<section class="front-block front-eligible"><h2><button type="button" data-front-go="contracts">Can be extended</button></h2>
       <div class="front-list front-movelist">${rows.slice(0, 10).map((row) => `<button type="button" class="front-move" data-front-player="${esc(row.id)}">
         <span class="front-face">${row.headshot_url ? `<img src="${esc(row.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</span>
@@ -1156,6 +1158,10 @@
       if (go?.dataset.frontGo === "standings") call("openStandingsModal");
       else if (go?.dataset.frontGo === "storylines") call("openStorylinesModal");
       else if (go?.dataset.frontGo === "office") globalThis.HomeDesk?.jump?.("team");   // the meters: your staff is on the Roster screen
+      // Your job's three figures: each goes where its number is worked on, and leaves you a way back (pass 4).
+      else if (go?.dataset.frontGo === "payroll") { if (globalThis.HomeDepth?.openPayroll) globalThis.HomeDepth.openPayroll(); else globalThis.CardPages?.go?.("payroll"); }
+      else if (go?.dataset.frontGo === "capspace") globalThis.CardPages?.go?.("free-agency");
+      else if (go?.dataset.frontGo === "roster-screen") globalThis.HomeDesk?.jumpWithBack?.("team", "Your job");
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;

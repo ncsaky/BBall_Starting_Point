@@ -33,7 +33,8 @@ test('every exception and route has one plain sentence, and the trade matching r
 
 test('signing, talks, the cap sheet and the trade room all read the shared exception words', () => {
   const fa = read('app-free-agency.js');
-  assert.match(fa, /<dt>Paid with<\/dt><dd><strong>[^<]*<\/strong>\$\{globalThis\.ExceptionHelp\?\.get\(quote\.route\)/, 'the way he is paid, and what it allows');
+  // Pass 4, phase 2: the signing page's "By year" line names the way he is paid; what it allows is its hover text.
+  assert.match(fa, /const what = globalThis\.ExceptionHelp\?\.get\(quote\.route\)\?\.what \|\| "";\s*const about = \[`Paid with \$\{quote\.label \|\| "the best legal way"\}\$\{what \? `: \$\{what\}` : ""\}`/, 'the way he is paid, and what it allows');
   assert.match(fa, /freeAgencyRouteHelp\(draft\.route, preview\.quote\)/, 'the route picker explains the chosen way');
   assert.match(fa, /<th scope="row" title="\$\{escapeAttr\(globalThis\.ExceptionHelp\?\.title\(key\)/, 'exception rows on the cap sheet');
   assert.match(read('contract-talks.js'), /data-ct-routehelp/, 'contract talks: one line under How you pay');

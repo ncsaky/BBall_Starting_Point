@@ -1073,5 +1073,5 @@
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
-  window.SeasonSlideshow = Object.freeze({present, close, move, isOpen: () => show.open, current: () => (show.open ? {kind: show.data?.kind, season: show.data?.season, index: show.index} : null), RENDER, curvedRadar, withTitleSlide});
+  window.SeasonSlideshow = Object.freeze({present, close, move, isOpen: () => show.open, redrawIfOn: (key) => { if (show.open && show.data?.slides?.[show.index]?.key === key) render(0); }, current: () => (show.open ? {kind: show.data?.kind, season: show.data?.season, index: show.index} : null), RENDER, curvedRadar, withTitleSlide});
 })();

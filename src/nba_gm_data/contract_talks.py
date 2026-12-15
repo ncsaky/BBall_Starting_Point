@@ -382,7 +382,11 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     for key in ("money", "role", "winning", "security", "loyalty", "market", "patience", "fit"):
         priorities.setdefault(key, 55.0)
     seasons = list(candidate.get("current_contract_seasons") or [])
-    current_season = f"{season_start_year(today)}-{str(season_start_year(today) + 1)[-2:]}"
+    # The contract season the game counts in today: it moves on June 17 (offseason_calendar.contract_season), before
+    # the calendar's July 1, so a season just finished is not his salary now or one of his years left (pass 4, from
+    # worker K's review). The same as the calendar's season on every other day.
+    from .offseason_calendar import contract_season
+    current_season = contract_season(save, today)
     paid = [r for r in seasons if float(r.get("salary") or 0.0) > 0]
     salary_now = next((float(r.get("salary") or 0.0) / 1e6 for r in paid if str(r.get("season")) == current_season),
                       (float(paid[0].get("salary") or 0.0) / 1e6) if paid else 0.0)
@@ -2038,6 +2042,10 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "ask": ({"aav": round_up(float(stated["worth"])), "years": int(stated["years"]), "salary_path": path, "option": "none",
                  "promises": [], "salaries": _salaries(record, facts, round_up(float(stated["worth"])), int(stated["years"]), path)}
                 if stated else None),
+        # A free agent's market ask, the one the free-agent table shows (pass 4, phase 3): "His ask" before he states
+        # what he wants from you. Extensions have no public ask; asking him is how you learn it.
+        "marketAsk": ({"aav": round(float(facts["ask"]), 1), "years": int(facts.get("preferred_years") or 1)}
+                      if record.get("kind") in FREE_AGENT_KINDS and float(facts.get("ask") or 0.0) > 0 else None),
         "counter": ({**_terms_view(record, facts, counter["terms"], counter["aav"]), "until": day_label(counter["until"]),
                      "untilDate": counter["until"], "since": day_label(counter.get("date")), "sinceDate": counter.get("date")}
                     if counter and status == "open" else None),
@@ -2277,6 +2285,35 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
     if record.get("kind") == "re_signing" and closes_today:
         return {"text": "Your turn", "tone": "accent"}, "The window closes today. The top of the range will sign him."
     return {"text": "Your turn", "tone": "accent"}, "The top of the range will sign him."
+
+
+def roster_status(save: dict[str, Any], team_id: str, player_id: str, today: str) -> dict[str, Any] | None:
+    """Where talks with one of your players stand, for Home's roster rows and the depth chart's contract line (Pass 4):
+    read from the stored talks only, so it costs nothing to send with every row.
+    - {"state": "talks", "title": ...}: talks are under way (open, or waiting for his answer);
+    - {"state": "closed", "word": ..., "title": ...}: he won't talk now (on hold to a date, talks ended, or he waits
+      for free agency); the word is short ("On hold", "Talks over", "Won't extend") to fit a depth chart card, and
+      the date or reason is in the hover;
+    - {"state": "paused", "title": ...}: you stepped away; you can reopen any day (a note in the hover, no mark);
+    - None: no talks this season, not begun, or signed (the contract line shows the deal itself)."""
+    record = current_record(save, team_id, player_id, today)
+    if not record:
+        return None
+    status, hold = record.get("status"), record.get("hold") or {}
+    if status in {"open", "waiting"}:
+        return {"state": "talks", "title": "Talks under way: waiting for his answer" if status == "waiting" else "Talks under way"}
+    if status == "on-hold" and hold.get("reason") == "stepped_away":
+        return {"state": "paused", "title": "You stepped away from talks. You can reopen them any day."}
+    # A hold he put on lapses on its date (daily_update and the reopen check), so it holds only while the date is ahead.
+    if status == "on-hold" and str(hold.get("until") or "") > today:
+        return {"state": "closed", "word": "On hold",
+                "title": f"Talks are on hold. You can talk again on {day_label(hold['until'])}."}
+    if status == "over":
+        return {"state": "closed", "word": "Talks over",
+                "title": ENDING_WORDS.get(str(record.get("ending") or ""), "He ended talks. He'll look at free agency.")}
+    if status == "before" and record.get("waits_for_free_agency"):
+        return {"state": "closed", "word": "Won't extend", "title": str(record.get("waits_text") or WAITS_TEXT)}
+    return None
 
 
 def preview_record(save: dict[str, Any], facts: dict[str, Any], today: str) -> dict[str, Any]:

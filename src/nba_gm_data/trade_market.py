@@ -715,6 +715,14 @@ class SearchMarket:
         return day.isoformat()
 
     # --- the record ------------------------------------------------------------------------------------------
+    def held_today(self) -> set[str]:
+        """Players the trade rules hold today (just signed, traded or claimed off waivers). A team does not start
+        shopping one of them: every bid would be refused by the rules until his date (Pass 4: Denver shopped Luka
+        Dončić from Dec 3 2033, Golden State Dylan Harper, while their signings held them to Dec 30; K's report in
+        docs/agents/tasks/pass4-1214-K.md). Shopping starts on the first market day he can be traded."""
+        from .transactions import recently_signed_player_ids, recently_traded_player_ids
+        return recently_signed_player_ids(self.canonical, self.date) | recently_traded_player_ids(self.canonical, self.date)
+
     def updates(self) -> dict[str, Any]:
         rows = []
         for key, seen in sorted(self.observed.items()):
@@ -732,9 +740,12 @@ class SearchMarket:
                   "kind": (d.get("tag") or {}).get("kind")}
                  for key, d in sorted(self.deals.items())]
         shopping = []
+        held = self.held_today() if self.interest else set()
         for pid, buyers in sorted(self.interest.items()):
             row = self.rows.get(pid) or {}
             reasons = self.reasons.get(pid) or []
+            if pid in held:
+                continue  # Pass 4: shopping starts on the day the trade rules let him go (see ``held_today``)
             if (len(buyers) >= SHOP_MIN_BUYERS and reasons
                     and float(row.get("market") or row.get("value") or 0.0) >= SHOP_VALUE):
                 shopping.append({"player_id": pid, "player_name": row.get("name"), "seller_id": self.sellers[pid],
@@ -1235,6 +1246,7 @@ def refresh_ledger(save: dict[str, Any], active: dict[str, Any], today: str) -> 
         elif neg.get("status") in {"open", "final_offer"} and neg.get("last_date") and (
                 day - date.fromisoformat(neg["last_date"])).days > NEGOTIATION_MAX_AGE:
             neg["status"] = "lapsed"
+    lapse_held_shopping(book, active, today)
     for entry in (book.get("shopping") or {}).values():
         if entry.get("status") in TERMINAL_SHOPPING:
             continue
@@ -1247,6 +1259,23 @@ def refresh_ledger(save: dict[str, Any], active: dict[str, Any], today: str) -> 
             season_stats["agreed_cancelled"] = int(season_stats.get("agreed_cancelled") or 0) + 1
         elif entry.get("decide_by") and today > entry["decide_by"] and not summer_hold(entry, day):
             entry["status"] = "lapsed"
+
+
+def lapse_held_shopping(book: dict[str, Any], active: dict[str, Any], today: str) -> int:
+    """Pass 4: a player shopped while the trade rules hold him (an older save: shopping now starts only on the day he
+    can be traded, ``SearchMarket.held_today``) leaves the market until then; no bid for him could go through. Returns
+    how many entries lapsed."""
+    waiting = [e for e in (book.get("shopping") or {}).values() if e.get("status") == "shopping" and not e.get("bids")]
+    if not waiting:
+        return 0
+    from .transactions import recently_signed_player_ids, recently_traded_player_ids
+    held = recently_signed_player_ids(active, today) | recently_traded_player_ids(active, today)
+    lapsed = 0
+    for entry in waiting:
+        if entry.get("player_id") in held:
+            entry.update(status="lapsed", lapsed_date=today, lapse_reason="held by the trade rules")
+            lapsed += 1
+    return lapsed
 
 
 def summer_hold(entry: dict[str, Any], day: date) -> bool:

@@ -5610,9 +5610,9 @@ class DataFoundationTests(unittest.TestCase):
             active = canonical_with_save(self.plain, load_save(save_path))
             locked = evaluate_trade(active, "GSW", "WAS", [{"kind": "player", "value": "Gui Santos"}], [], seed=1, date="2026-07-02")
             self.assertEqual(locked["legality"]["status"], "illegal")
-            self.assertTrue(any("cannot be traded until Dec. 1" in issue for issue in locked["legality"]["issues"]))
+            self.assertTrue(any("cannot be traded until Dec 1." in issue for issue in locked["legality"]["issues"]))
             unlocked = evaluate_trade(active, "GSW", "WAS", [{"kind": "player", "value": "Gui Santos"}], [], seed=1, date="2026-12-01")
-            self.assertFalse(any("cannot be traded until Dec. 1" in issue for issue in unlocked["legality"]["issues"]))
+            self.assertFalse(any("cannot be traded until Dec 1." in issue for issue in unlocked["legality"]["issues"]))
 
         with tempfile.TemporaryDirectory() as tmp:
             save_path = Path(tmp) / "rejected_apply_save.json"

@@ -655,7 +655,10 @@ function offseasonPayrollMarkup(stop) {
   const dash = state.data.dashboard || {};
   const rows = rosterRows(dash);
   if (!rows.length || typeof summaryContractChart !== "function") return "";
-  const first = Number(String(state.home?.save?.season || "").slice(0, 4)) + (stop === "decide_who_to_keep" ? 1 : 0);
+  // Pass 4: from the contract season (next season's deals count from June 17), so the market stop and the rest of the
+  // summer start at next season too; it began at the season just finished after "decide who to keep" closed.
+  const first = Number(String(state.home?.save?.contract_season || "").slice(0, 4))
+    || Number(String(state.home?.save?.season || "").slice(0, 4)) + (stop === "decide_who_to_keep" ? 1 : 0);
   if (!first) return "";
   const seasons = [0, 1, 2, 3].map((year) => `${first + year}-${String(first + year + 1).slice(2)}`);
   return `<aside class="set-roster-outlook offseason-payroll"><h4>${escapeHtml(userTeam())} payroll, next four seasons</h4><div class="set-roster-chart">${summaryContractChart(rows, seasons, dash)}</div></aside>`;
@@ -790,22 +793,174 @@ async function afterOffseasonDecision(result, okText) {
   globalThis.HomeDepth?.flashChanged?.(before);
 }
 
+/* offseason-queue:start (Pass 4, Q) */
+// The June decisions (two-way and ordinary qualifying offers, options) go to the server one at a time, in the order they
+// were clicked. Each distinct click counts once; the same decision clicked again while it is pending does nothing; the
+// row clicked says "Sending..." at once and nothing else on the page moves; Home is drawn again only when the line is
+// empty, in place and at the same scroll position. A failure names the player it was for and leaves the others alone.
+function createOffseasonQueue(deps) {
+  const live = new Map();      // key -> entry, from the click until its answer is in
+  const sentSinceDraw = [];
+  let tail = Promise.resolve();
+  let count = 0;
+  async function run(entry) {
+    try {
+      const result = await deps.send(entry.spec);
+      if (!result || result.status === "blocked") { entry.state = "failed"; deps.fail?.(entry.spec, result?.reason); }
+      else { entry.state = "sent"; entry.result = result; deps.ok?.(entry.spec, result); sentSinceDraw.push(entry); }
+    } catch (error) {
+      entry.state = "failed";
+      deps.fail?.(entry.spec, error?.message || String(error));
+    }
+    live.delete(entry.key);
+    count -= 1;
+    deps.mark?.(entry);
+    if (count === 0 && sentSinceDraw.length) {
+      const batch = sentSinceDraw.splice(0);
+      try { await deps.refresh?.(batch); } catch (error) { deps.refreshFailed?.(error); }
+    }
+    return entry.state === "sent" ? entry.result : null;
+  }
+  function enqueue(spec) {
+    const key = `${spec.kind}:${spec.playerId}:${spec.choice}`;
+    if (live.has(key)) return live.get(key).done;
+    const entry = {spec, key, state: "sending", result: null, done: null};
+    live.set(key, entry);
+    count += 1;
+    deps.mark?.(entry);
+    entry.done = tail = tail.then(() => run(entry));
+    return entry.done;
+  }
+  return {enqueue, live: () => [...live.values()], busy: () => count > 0 || sentSinceDraw.length > 0};
+}
+/* offseason-queue:end */
+
+// The buttons of one decision's row: all the decision buttons beside the one clicked, and the clicked one.
+function offseasonDecisionButtons(spec) {
+  if (typeof document === "undefined" || !document.querySelectorAll) return {all: [], clicked: []};
+  const id = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(String(spec.playerId)) : String(spec.playerId).replace(/["\\]/g, "\\$&");
+  const attr = {qo: "data-offseason-qo", twqo: "data-offseason-twqo", option: "data-offseason-option"}[spec.kind];
+  const all = [...document.querySelectorAll(`.depth [${attr}][data-player-id="${id}"]`)];
+  return {all, clicked: all.filter((node) => node.getAttribute(attr) === spec.attrValue)};
+}
+
+function markOffseasonDecision(entry) {
+  const {all, clicked} = offseasonDecisionButtons(entry.spec);
+  for (const node of all) {
+    if (node.dataset.queueWas === undefined && entry.state !== "failed") node.dataset.queueWas = node.textContent;
+    if (entry.state === "failed") {
+      if (node.dataset.queueWas !== undefined) { node.textContent = node.dataset.queueWas; delete node.dataset.queueWas; }
+      node.disabled = false; node.removeAttribute("aria-busy"); delete node.dataset.sending;
+    } else {
+      node.disabled = true; node.dataset.sending = entry.state;
+      if (clicked.includes(node)) { node.textContent = entry.state === "sent" ? "Sent" : "Sending…"; node.setAttribute("aria-busy", entry.state === "sending" ? "true" : "false"); }
+    }
+  }
+}
+
+// Put "Sending…" back on anything still waiting after the chart has been drawn again.
+function remarkOffseasonDecisions() {
+  for (const entry of offseasonQueue.live()) markOffseasonDecision(entry);
+}
+
+function scrollSnapshot() {
+  const spots = [];
+  if (typeof document === "undefined" || !document.querySelectorAll) return spots;
+  const nodes = [document.scrollingElement, ...document.querySelectorAll(".pages-full-holder, .depth-body, .pages-shell, #content, main")].filter(Boolean);
+  for (const node of nodes) if (node.scrollTop || node.scrollLeft) spots.push([node, node.scrollTop, node.scrollLeft]);
+  return spots;
+}
+function restoreScroll(spots) {
+  for (const [node, top, left] of spots) {
+    if (!node.isConnected) continue;
+    if (node.scrollTop !== top) node.scrollTop = top;
+    if (node.scrollLeft !== left) node.scrollLeft = left;
+  }
+}
+
+// After the last write: bring the room and the roster up to date and redraw the chart where it stands. A decision made
+// from anywhere else (the option page) takes the full redraw it always did.
+async function refreshAfterOffseasonQueue(batch) {
+  const save = state.currentSave;
+  const team = state.dashboardTeam || userTeam();
+  const setRoster = Boolean(state.data.setRoster) && batch.some((entry) => entry.result?.checklist?.stop === "set_the_roster");
+  const before = globalThis.HomeDepth?.snapshot?.();
+  const full = batch.some((entry) => !entry.spec.quiet) || typeof globalThis.HomeDepth?.refresh !== "function";
+  const [room, dash] = await Promise.all([
+    setRoster ? null : action("free_agency_room", {...savePayload(), team: userTeam(), seed: 7}),
+    action("team_dashboard", {...savePayload(), team}),
+  ]);
+  if (state.currentSave !== save) return;
+  if (full) {
+    if (setRoster) {
+      state.data.dashboard = dash;
+      if (team === userTeam()) state.data.statusDashboard = dash;
+      renderDashboard();
+    } else await refreshDashboardAfterPhaseMutation("freeagency", room);
+    globalThis.HomeDepth?.flashChanged?.(before);
+    return;
+  }
+  if (room) state.data.freeagency = room;
+  state.data.dashboard = dash;
+  if (team === userTeam()) state.data.statusDashboard = dash;
+  const here = state.view === "dashboard" && (globalThis.CardPages?.current?.() ?? "home") === "home";
+  const spots = here ? scrollSnapshot() : [];
+  globalThis.HomeDepth.refresh();
+  remarkOffseasonDecisions();
+  globalThis.CardPages?.refreshProgress?.();
+  if (here) {
+    restoreScroll(spots);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => restoreScroll(spots));
+    globalThis.HomeDepth?.flashChanged?.(before);
+  }
+}
+
+const offseasonQueue = createOffseasonQueue({
+  send: (spec) => action(spec.route, spec.payload),
+  mark: markOffseasonDecision,
+  ok(spec, result) {
+    showToast(`${spec.name}: ${typeof spec.okText === "function" ? spec.okText(result) : spec.okText}`);
+    // The to-do list and the rows read the new answer at once; the rest of the room follows in the one redraw.
+    if (result.checklist?.stop === "set_the_roster" && state.data.setRoster) state.data.setRoster = result.checklist;
+    else if (result.checklist && state.data.freeagency?.offseason_checklist) state.data.freeagency.offseason_checklist = result.checklist;
+  },
+  fail: (spec, reason) => showToast(`${spec.name}: ${reason || "that decision could not be made."}`, true),
+  refresh: refreshAfterOffseasonQueue,
+  refreshFailed: () => showToast("The page could not be refreshed. Reload it to see the latest.", true),
+});
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("beforeunload", (event) => { if (offseasonQueue.busy()) { event.preventDefault(); event.returnValue = ""; } });
+}
+
+function queueOffseasonDecision(kind, attrValue, playerId, choice, route, payload, okText, name) {
+  const spec = {kind, attrValue, playerId: String(playerId), choice, route, payload, okText, name: name || "He"};
+  spec.quiet = offseasonDecisionButtons(spec).clicked.length > 0;
+  return offseasonQueue.enqueue(spec);
+}
+
+function offseasonPlayerName(playerId) {
+  const item = [...(state.data.freeagency?.offseason_checklist?.items || []), ...(state.data.setRoster?.items || [])]
+    .find((row) => String(row.player_id) === String(playerId));
+  return item?.name || offseasonRosterRow(playerId)?.name || "Player";
+}
+
 // A two-way qualifying offer (one more two-way season) for a two-way player whose contract ended, or none.
 async function decideTwoWayQualifyingOffer(playerId, tender) {
-  const result = await action("two_way_qualifying_offer", { ...savePayload(), team: userTeam(), player_id: playerId, tender });
-  await afterOffseasonDecision(result, result?.status === "tendered" ? "Two-way qualifying offer sent" : "No two-way offer");
+  return queueOffseasonDecision("twqo", tender ? "tender" : "none", playerId, tender ? "tender" : "none", "two_way_qualifying_offer",
+    {...savePayload(), team: userTeam(), player_id: playerId, tender},
+    (result) => (result?.status === "tendered" ? "two-way qualifying offer sent" : "no two-way offer"), offseasonPlayerName(playerId));
 }
 
 async function decideOffseasonOption(playerId, exercise) {
   const item = [...(state.data.freeagency?.offseason_checklist?.items || []), ...(state.data.setRoster?.items || [])]
     .find((row) => String(row.player_id) === String(playerId));
   if (!exercise && !await askConfirm(`Decline ${item?.name || "his"} option? ${item?.kind === "rookie_option" ? "His deal ends after next season and he becomes an unrestricted free agent." : "He becomes a free agent now; you keep his Bird rights."}`)) return;
-  const result = await action("decide_option", { ...savePayload(), team: userTeam(), player_id: playerId, exercise });
-  await afterOffseasonDecision(result, `${item?.name || "Option"}: ${exercise ? "kept" : "declined"}.`);
+  return queueOffseasonDecision("option", exercise ? "exercise" : "decline", playerId, exercise ? "exercise" : "decline", "decide_option",
+    {...savePayload(), team: userTeam(), player_id: playerId, exercise}, exercise ? "option kept." : "option declined.", item?.name || "Option");
 }
 
 async function decideQualifyingOffer(playerId, choice) {
-  const payload = { ...savePayload(), team: userTeam(), player_id: playerId };
+  const payload = {...savePayload(), team: userTeam(), player_id: playerId};
   if (choice === "withdraw") {
     if (!await askConfirm("Withdraw the qualifying offer? Through July 13 you keep his Bird rights; after that you give up his rights too.")) return;
     payload.withdraw = true;
@@ -813,7 +968,7 @@ async function decideQualifyingOffer(playerId, choice) {
     payload.tender = choice !== "none";
     payload.maximum = choice === "maximum";
   }
-  const result = await action("qualifying_offer", payload);
-  await afterOffseasonDecision(result, result?.qualifying_offer?.reason || "Qualifying offer updated.");
+  return queueOffseasonDecision("qo", choice, playerId, choice, "qualifying_offer", payload,
+    (result) => result?.qualifying_offer?.reason || "qualifying offer updated.", offseasonPlayerName(playerId));
 }
 

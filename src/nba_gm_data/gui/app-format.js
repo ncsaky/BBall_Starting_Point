@@ -50,7 +50,8 @@ function gradeClass(value, high = 70, low = 50) {
 }
 
 function contractSeasons(rows) {
-  const active = String(state.home?.save?.season || "");
+  // The contract season counted today (Pass 4): from June 17 the next one, while the season label waits for October.
+  const active = String(state.home?.save?.contract_season || state.home?.save?.season || "");
   const start = Number(active.split("-")[0]);
   if (Number.isFinite(start) && start > 1900) {
     return Array.from({ length: 4 }, (_, offset) => `${start + offset}-${String(start + offset + 1).slice(-2)}`);

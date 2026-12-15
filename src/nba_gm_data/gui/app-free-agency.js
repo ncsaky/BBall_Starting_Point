@@ -570,6 +570,33 @@ function freeAgencyCapSeasons(room = {}) {
     .slice(0, 5);
 }
 
+// Why an offer he turns down falls short, in the engine's own terms (play.user_offer_verdict, the rule his signing
+// uses): his interest in your offer (salary against his ask, years against the length he prefers, your team) must
+// reach today's bar and beat the best rival bid. In the market his bar starts high and drops each market day
+// (free_agency_accept_threshold), so on the first days an offer at his ask can fall short: he holds out. Pass 4,
+// phase 3: Bogoljub Marković at his own ask read "Not enough today"; the words now say which of these it is, and
+// never the figure that signs him.
+function freeAgencyShortfall(player, room, aav, terms, guaranteed, effect) {
+  const ask = Number(player?.ask_millions);
+  const rule = player?.offer_rule || {};
+  const reason = terms?.verdict || "";
+  const gtd = guaranteed ? "" : " (non-guaranteed)";
+  const atAsk = Number.isFinite(ask) && aav >= ask - 1e-9;
+  const rival = rule.best_rival;
+  // Without the quote's reason, the binding one is whichever is higher: today's bar or the best rival's interest.
+  const rivalBinds = Boolean(rival) && Number(rival.interest) >= Number(rule.bar);
+  if (reason === "prefers_rival_bid" || (!reason && atAsk && rivalBinds)) {
+    return { tone: "no", headline: "Another bid leads", detail: `${rival?.team_abbrev || "A rival"}'s bid interests him more today${gtd}. More money, or the length he prefers, can beat it.${effect}` };
+  }
+  if (!atAsk) return { tone: "no", headline: "Below his ask", detail: `He wants more from you on these terms${gtd}.${effect}` };
+  if (rule.mode === "market") {
+    const day = Number(room?.state?.day) || 1, last = Number(room?.state?.day_count) || 5;
+    const when = day >= last ? "On the last market day he still holds out for more" : `It's market day ${day} of ${last}: early in free agency he holds out for his best offer, and each market day he asks less of an offer`;
+    return { tone: "no", headline: "Holding out", detail: `${when}${gtd}. More money, or the length he prefers, can sign him sooner.${effect}` };
+  }
+  return { tone: "no", headline: "Not enough", detail: `At his ask he still wants more from you${gtd}: more money, or the length he prefers.${effect}` };
+}
+
 function freeAgencyAcceptFloor(player, years, key = "guaranteed") {
   const table = player?.accept_floor_by_years?.[key];
   const raw = table && Object.prototype.hasOwnProperty.call(table, String(years)) ? table[String(years)] : player?.accept_floor_offer_millions?.[key];
@@ -627,7 +654,7 @@ function freeAgencyOfferPreview(player, room = {}, draft = {}) {
     else if (!cap.ok) verdict = { tone: "blocked", headline: sheetQuote && !sheetQuote.legal ? "Not a legal offer sheet" : "Blocked by the cap", detail: cap.message };
     else if (!signs) verdict = { tone: "no", headline: "He won't sign this sheet", detail: sheetQuote?.player_reason || `He wants at least ${money(sheetTerms.want_millions)} a year now.` };
     else verdict = { tone: "yes", headline: "He signs the offer sheet", detail: `${player.restricted?.team_abbrev || "His team"} then has until the end of the next day to match. ${cap.message || ""}`.trim() };
-    return { aav, years, maxYears, minYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires: false, accepts: signs && cap.ok, ratio, seasons, verdict,
+    return { playerId: player?.id, aav, years, maxYears, minYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires: false, accepts: signs && cap.ok, ratio, seasons, verdict,
       canSubmit: cap.ok && !sheetTerms.blocked_reason, offerSheet: sheetTerms };
   }
   const effect = terms?.effect ? ` ${terms.effect}` : "";
@@ -639,9 +666,10 @@ function freeAgencyOfferPreview(player, room = {}, draft = {}) {
     ? { tone: "no", headline: "He turns this down", detail: "He plans to retire before the season starts; he will not sign a new contract." }
     : { tone: "no", headline: "He turns this down", detail: `He plans to retire after ${safe} season${safe === 1 ? "" : "s"}. Offer ${safe} year${safe === 1 ? "" : "s"} or fewer.` };
   else if (!accepts && !Number.isFinite(floor)) verdict = { tone: "no", headline: "He turns this down", detail: `No salary wins him from you today${player?.offer_rule?.best_rival ? `: ${player.offer_rule.best_rival.team_abbrev || "a rival"}'s bid interests him more` : ""}. His bar drops each day.` };
-  else if (!accepts) verdict = { tone: "no", headline: "He turns this down", detail: `He signs with you from ${money(floorOffer)} in the first year on these terms${guaranteed ? "" : " (non-guaranteed)"}. You are ${money(Math.max(0, floorOffer - aav))} short.${effect}` };
-  else verdict = { tone: "yes", headline: "He signs", detail: `${money(aav)} in the first year meets the ${money(floorOffer)} he needs from you on these terms${guaranteed ? "" : " without a guarantee"}.${effect}${cap.message ? ` ${cap.message}` : ""}` };
-  return { aav, years, maxYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires, accepts, ratio, seasons, verdict, terms,
+  // Pass 4, phase 2: the words never give the salary that signs him (the page says "about" his ask and one word).
+  else if (!accepts) verdict = freeAgencyShortfall(player, room, aav, terms, guaranteed, effect);
+  else verdict = { tone: "yes", headline: "He signs", detail: `He signs on these terms${guaranteed ? "" : " without a guarantee"}.${effect}${cap.message ? ` ${cap.message}` : ""}` };
+  return { playerId: player?.id, ask: Number(player?.ask_millions), aav, years, maxYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires, accepts, ratio, seasons, verdict, terms,
     canSubmit: cap.ok && !player?.signing_blocked_reason && !optionProblem };
 }
 
@@ -663,8 +691,10 @@ function freeAgencyMaxYears(player, rules = {}) {
 
 // One place to negotiate (user, 2026-11-27): a free agent is signed on his own page, the first tab, laid out like
 // the contract extension page. There is no offer builder beside the market or the checklist any more.
-const FREE_AGENCY_SIGNING_VIEWS = [["pay", "How it's paid"], ["bids", "Rival bids"], ["cap", "Your cap sheet"], ["other", "Other ways"]];
-const FREE_AGENCY_SIGNING_TITLES = {pay: "How It's Paid", bids: "Rival Bids", cap: "Your Cap Sheet", other: "Other Ways To Add Him"};
+// Pass 4, phase 2: the offer form is the "pay" view; Cap sheet and Other ways open in its place. Rival bids moved to
+// the left column ("Also interested").
+const FREE_AGENCY_SIGNING_VIEWS = [["pay", "Your offer"], ["cap", "Your cap sheet"], ["other", "Other ways"]];
+const FREE_AGENCY_SIGNING_TITLES = {pay: "Your Offer", cap: "Your Cap Sheet", other: "Other Ways To Add Him"};
 
 function freeAgencySigningTitle(player, room = state.data.freeagency || {}) {
   return player?.offer_sheet ? "Offer Sheet" : freeAgencyRoomState(room).exclusive ? "Re-signing Offer" : "Contract Offer";
@@ -675,20 +705,33 @@ function freeAgencySigningPage(room, player) {
   return `<section class="player-card-page player-card-page--extension player-card-page--signing" data-player-page="0" data-page-title="${title}" aria-label="${title}">${freeAgencySigningLayout(room, player.id)}</section>`;
 }
 
-// What he asks for. The "signs with you from" figure follows the length you choose.
+// What he asks for, beside your offer (pass 4, phase 2: the signing page in the talks layout). "About" his ask, never
+// the exact salary that signs him: the verdict word says whether this offer does.
 function freeAgencyFloorMarkup(player, preview) {
-  const floor = freeAgencyAcceptFloor(player, preview.years, "guaranteed");
-  const loose = freeAgencyAcceptFloor(player, preview.years, "non_guaranteed");
-  const term = `${preview.years} year${preview.years === 1 ? "" : "s"}`;
-  const words = Number.isFinite(floor)
-    ? `${term}, guaranteed: ${money(floor)}; without a guarantee: ${Number.isFinite(loose) ? money(loose) : "no salary"}. Your offer is judged by the same rule as rival bids.`
-    : `No salary beats the best rival bid for ${term}. His bar drops each day.`;
-  return `<div title="${escapeAttr(words)}"><dt>Signs with you from <i class="ext-info" aria-hidden="true">i</i></dt><dd><strong>${Number.isFinite(floor) ? money(floor) : "Not today"}</strong><span class="ext-hint">${escapeHtml(words)}</span></dd></div>`;
+  const room = state.data.freeagency || {};
+  const minimum = freeAgencyPlayerMinimum(player, room);
+  const ask = Number(player.ask_millions);
+  const near = Number.isFinite(ask) && ask <= minimum + 1.0;
+  const service = player.legal?.years_of_service;
+  const raise = Number(preview.quote?.raise_pct);
+  const shape = preview.quote?.ok ? (raise > 0 ? `Rising ${raise}%` : raise < 0 ? `Declining ${-raise}%` : "Flat") : "";
+  const terms = [shape, preview.guaranteed ? "" : "Non-guaranteed"].filter(Boolean).join(" · ");
+  const gap = preview.verdict.tone === "yes" ? (preview.offerSheet ? "he signs the sheet" : "he signs at once") : freeAgencyVerdictWord(preview).toLowerCase();
+  const nearWords = near ? `near his minimum (${money(minimum)}${service != null ? `, ${service} year${Number(service) === 1 ? "" : "s"} in the league` : ""})` : "";
+  return `<div class="ct-table">
+      <div class="ct-side is-you"><span class="ct-who">Your offer</span><b class="ct-fig">${escapeHtml(money(preview.aav))} × ${escapeHtml(preview.years)}</b>${terms ? `<span class="ct-terms">${escapeHtml(terms)}</span>` : ""}</div>
+      <div class="ct-gap"><span>${escapeHtml(gap)}</span></div>
+      <div class="ct-side is-him"><span class="ct-who">He asks for about</span><b class="ct-fig">${Number.isFinite(ask) ? escapeHtml(money(ask)) : "—"}</b>${nearWords ? `<span class="ct-terms">${escapeHtml(nearWords)}</span>` : ""}</div>
+    </div>`;
 }
 
+// The signing page (pass 4, phase 2), in the same two columns as the contract talks: where it stands on the left (his
+// ask beside your offer, the other teams interested, your earlier offers, his fit), your offer on the right with one
+// bar under it that holds the verdict word and the one button. Cap sheet and Other ways open in the offer column.
+// Every hook the free-agency wiring uses (data-fa-*, data-signing-*) is kept.
 function freeAgencySigningLayout(room, playerId) {
   const player = (room.candidates || []).find((candidate) => String(candidate.id) === String(playerId)) || null;
-  if (!player) return `<div class="extension-page-layout" data-free-agency-builder data-fa-builder-player=""><p class="extension-analysis-empty">He is no longer a free agent.</p></div>`;
+  if (!player) return `<div class="ct ct2 cx-sign" data-free-agency-builder data-fa-builder-player=""><p class="extension-analysis-empty">He is no longer a free agent.</p></div>`;
   const { exclusive, open } = freeAgencyRoomState(room);
   const draft = freeAgencyOfferDraft(player, room);
   const preview = freeAgencyOfferPreview(player, room, draft);
@@ -699,16 +742,24 @@ function freeAgencySigningLayout(room, playerId) {
   const legal = clipboardLegalActions().has("free_agent_signings");
   const shortlisted = state.freeAgentShortlistIds.includes(player.id);
   const safe = preview.safe;
+  const ask = Number(player.ask_millions);
+  const near = Number.isFinite(ask) && ask <= minimum + 1.0;
+  const chip = (attrs, label, cls = "") => `<button type="button" class="ui-command cx-chip${cls ? ` ${cls}` : ""}" ${attrs}>${escapeHtml(label)}</button>`;
   const radio = (name, value, label, checked, disabled = false, title = "") => `<button type="button" role="radio" aria-checked="${checked}" class="${checked ? "is-active" : ""}" data-fa-offer-${name}="${escapeAttr(value)}" tabindex="${checked ? 0 : -1}"${disabled ? " disabled" : ""}${title ? ` title="${escapeAttr(title)}"` : ""}>${escapeHtml(label)}</button>`;
-  const info = `<i class="ext-info" aria-hidden="true">i</i>`;
+  const group = (labelled, buttons, n, extra = "") => `<div class="ct-long cx-seg cx-radios" role="radiogroup" ${labelled} style="--n:${n}"${extra}>${buttons}</div>`;
   const limit = `${money(minimum)} his minimum (${player.legal?.years_of_service ?? "?"} years in the league) to ${money(maximum)}, the most a legal way to pay lets you offer${Number(player.legal?.max_millions) > maximum + 0.05 ? ` (his maximum is ${money(player.legal.max_millions)})` : ""}.${player.bird_rights ? ` ${player.bird_rights.text}` : ""}`;
-  const guaranteeWords = preview.guaranteed ? "Every season is owed in full, even if you release him." : `Each season becomes guaranteed on ${room.offer_rules?.non_guaranteed_until || "January 10"}; release him before then and you owe nothing. He asks more for this.`;
-  const routeWords = "Bird rights, cap room, the minimum, the mid-level or the bi-annual. The engine picks the first legal one unless you choose.";
+  const guaranteeWords = `Guaranteed: every season is owed in full, even if you release him. Non-guaranteed: each season becomes guaranteed on ${room.offer_rules?.non_guaranteed_until || "January 10"}; release him before then and you owe nothing. He asks more for that.`;
   const pct = Number(preview.terms?.max_raise ? Math.round(preview.terms.max_raise * 100) : (player.bird_rights && ["full", "early"].includes(player.bird_rights.level) ? 8 : 5));
   const path = draft.path || "rising";
   const option = draft.option || "none";
   const pathButtons = ["rising", "flat", "declining"].map((value) => radio("path", value, CONTRACT_PATH_LABELS[value], path === value, Boolean(sheet) && value === "declining", sheet && value === "declining" ? "Offer sheets rise or stay flat" : contractShapeTitle(value, pct))).join("");
-  const optionButtons = ["none", "player", "team"].map((value) => radio("option", value, CONTRACT_OPTION_LABELS[value], option === value, Boolean(sheet) && value !== "none", sheet && value !== "none" ? "Offer sheets in this game carry no option" : contractOptionTitle(value))).join("");
+  const optionButtons = ["none", "player", "team"].map((value) => radio("option", value, { none: "No option", player: "Player", team: "Team" }[value], option === value, Boolean(sheet) && value !== "none", sheet && value !== "none" ? "Offer sheets in this game carry no option" : contractOptionTitle(value))).join("");
+  // Pass 4, phase 3: the same controls as contract talks, a Paid as select, a Fully guaranteed box and an option
+  // select. The page's wiring (app-clipboard.js) listens to the radio buttons above, which stay in the page, hidden;
+  // each control presses its matching button (wireFreeAgencyProxies), so the draft, quote and verdict follow as before.
+  const pathSelect = `<select data-fa-proxy="path" aria-label="Salary path">${["rising", "flat", "declining"].map((value) => `<option value="${value}" title="${escapeAttr(sheet && value === "declining" ? "Offer sheets rise or stay flat" : contractShapeTitle(value, pct))}"${path === value ? " selected" : ""}${sheet && value === "declining" ? " disabled" : ""}>${CONTRACT_PATH_LABELS[value]}</option>`).join("")}</select>`;
+  const optionSelect = `<select data-fa-proxy="option" aria-label="Option on the last season">${["none", "player", "team"].map((value) => `<option value="${value}" title="${escapeAttr(sheet && value !== "none" ? "Offer sheets in this game carry no option" : contractOptionTitle(value))}"${option === value ? " selected" : ""}${sheet && value !== "none" ? " disabled" : ""}>${{ none: "No option", player: "Player option", team: "Team option" }[value]}</option>`).join("")}</select>`;
+  const yearButtons = [1, 2, 3, 4, 5].map((years) => radio("years", years, String(years), preview.years === years, years > preview.maxYears || years < (preview.minYears || 1), sheet && (years > preview.maxYears || years < preview.minYears) ? `An offer sheet runs ${preview.minYears} to ${preview.maxYears} seasons` : years > preview.maxYears ? "Only a team with full Bird rights can offer a fifth year" : years > safe ? `He plans to retire after ${safe} season${safe === 1 ? "" : "s"}; he refuses ${years} years` : "")).join("");
   const bids = (room.active_offers || [])
     .filter((offer) => String(offer.player_id || "") === String(player.id))
     .sort((a, b) => Number(b.interest_score || 0) - Number(a.interest_score || 0) || Number(b.aav_millions || 0) - Number(a.aav_millions || 0));
@@ -716,62 +767,64 @@ function freeAgencySigningLayout(room, playerId) {
   const history = (room.user_offer_history || []).filter((row) => String(row.player_id) === String(player.id));
   const lastResult = state.freeAgentOfferResults?.[`${state.currentSave || ""}:${player.id}`];
   const other = freeAgencyOtherDealsMarkup(player, room);
-  const views = FREE_AGENCY_SIGNING_VIEWS.filter(([key]) => key !== "other" || other);
-  const view = views.some(([key]) => key === state.freeAgentSigningView) ? state.freeAgentSigningView : "pay";
-  const count = { bids: exclusive ? 0 : bids.length, other: freeAgencyOtherWaysCount(player) };
-  const bidsMarkup = `<div class="fa-builder-bids">${exclusive
-        ? `<p class="fa-muted">Exclusive window: no other team may bid until free agency opens.</p>`
-        : bids.length ? `<ol>${bids.map((offer, index) => {
-          const team = teamLabel(offer.team_id || offer.team_abbrev || "");
-          const logo = teamLogoSrc(team);
-          const interest = Number(offer.interest_score || 0);
-          const ready = Number.isFinite(bar) && interest >= bar;
-          return `<li class="${index === 0 ? "is-leading" : ""}">${globalThis.ContractTalks?.rivalMarkup?.(team, globalThis.ContractTalks.interestLevel(interest, bar), () => logo) || escapeHtml(team)}<small>${index === 0 ? (ready ? "Leading · ready to sign" : "Leading") : `Day ${escapeHtml(offer.day || 1)}`}</small></li>`;
-        }).join("")}</ol><p class="fa-muted">He settles rival bids at the end of each day: the best bid signs once its interest reaches today's bar. Your offer is judged the same way, on the spot: it must reach that bar and beat the leading bid.</p>` : `<p class="fa-muted">No rival bids yet.</p>`}</div>
-      ${history.length || lastResult ? `<div class="fa-builder-history"><h4>Your Offers To Him</h4><ol>${[
-        ...(lastResult ? [lastResult] : []),
-        ...history.filter((row) => !lastResult || row.date !== lastResult.date || Number(row.aav_millions) !== Number(lastResult.aav_millions)),
-      ].slice(0, 4).map((row) => `<li><span>${escapeHtml(String(row.date || "").slice(5))}</span><strong>${money(row.aav_millions)} × ${escapeHtml(row.years || 1)}${row.guaranteed === false ? " non-gtd" : ""}</strong><em class="${row.accepted ? "is-yes" : "is-no"}">${escapeHtml(row.accepted ? "Signed" : row.decision === "retirement_risk" ? "Declined: retiring" : row.decision === "blocked" ? "Blocked" : `Declined${row.needed_millions ? ` · needed ${money(row.needed_millions)}` : ""}`)}</em></li>`).join("")}</ol></div>` : ""}
-`;
-  const body = { pay: `${sheet ? freeAgencyOfferSheetMarkup(player, draft, preview) : ""}<div data-fa-slot="pay">${freeAgencyPayMarkup(preview, sheet?.blocked_reason)}</div>`, bids: bidsMarkup, cap: freeAgencyCapSheetMarkup(room), other };
-  return `<div class="extension-page-layout" data-free-agency-builder data-fa-builder-player="${escapeAttr(player.id)}" aria-label="Contract offer for ${escapeAttr(player.name)}">
-      <div class="fa-panel fa-builder ext-builder">
-        <div class="fa-builder-scroll">
-          <section class="approved-card-panel fa-builder-market"><header>What He Wants${exclusive ? "" : `<button type="button" class="ui-command fa-star signing-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(player.id)}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>`}</header><dl>
-            <div title="His market ask per season: what rival teams bid against. It moves each day."><dt>Market ask ${info}</dt><dd><strong>${money(player.ask_millions)}</strong>${freeAgencyAskChange(player.ask_change_millions)}</dd></div>
-            <div class="signing-floor" data-fa-slot="floor">${freeAgencyFloorMarkup(player, preview)}</div>
-            <div title="${safe >= 5 ? "The league maximum" : "He plans to retire after that"}"><dt>Longest deal ${info}</dt><dd><strong>${safe >= 5 ? "5 years" : safe < 1 ? "None" : `${safe} year${safe === 1 ? "" : "s"}`}</strong></dd></div>
-          </dl>${typeof freeAgencyFitSlot === "function" && !exclusive ? freeAgencyFitSlot(player) : ""}</section>
-          <section class="approved-card-panel fa-builder-offer"><header>Your Offer</header>
-            <div class="fa-offer-field fa-offer-salary" title="${escapeAttr(limit)}">
-              <label for="faOfferAav"><small>Salary per season ${info}</small></label>
-              <span class="money-input"><b>$</b><input id="faOfferAav" type="number" inputmode="decimal" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-aav aria-describedby="faOfferAavHelp"><b>M</b></span>
-              <div class="salary-track"><input type="range" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-range aria-label="Salary per season, in millions" />
-                ${salaryMarksMarkup([
-                  ...(Number.isFinite(preview.floorOffer) ? [{ label: "His price", value: preview.floorOffer, attr: "data-fa-offer-set", title: `What he signs for from you: ${money(preview.floorOffer)}` }] : []),
-                  { label: "Market ask", value: Number(player.ask_millions), attr: "data-fa-offer-set", title: `His market ask: ${money(player.ask_millions)}` },
-                  { label: "Minimum", value: minimum, attr: "data-fa-offer-set", title: `His minimum: ${money(minimum)}` },
-                ])}</div>
-              <small id="faOfferAavHelp" class="ext-hint">${escapeHtml(limit)}</small>
-            </div>
-            <div class="fa-offer-pair"><div class="fa-offer-field"><small id="faOfferYearsLabel">Years</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferYearsLabel">${[1, 2, 3, 4, 5].map((years) => radio("years", years, String(years), preview.years === years, years > preview.maxYears || years < (preview.minYears || 1), sheet && (years > preview.maxYears || years < preview.minYears) ? `An offer sheet runs ${preview.minYears} to ${preview.maxYears} seasons` : years > preview.maxYears ? "Only a team with full Bird rights can offer a fifth year" : years > safe ? `He plans to retire after ${safe} season${safe === 1 ? "" : "s"}; he refuses ${years} years` : "")).join("")}</div></div>
-              <div class="fa-offer-field" title="${escapeAttr(guaranteeWords)}"><small id="faOfferGuaranteeLabel">Guarantee ${info}</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferGuaranteeLabel">${radio("guarantee", "true", "Guaranteed", preview.guaranteed)}${radio("guarantee", "false", "Non-guaranteed", !preview.guaranteed, Boolean(sheet), sheet ? "Offer sheets are fully guaranteed" : "")}</div>
-                <p class="fa-offer-note ext-hint">${escapeHtml(guaranteeWords)}</p></div></div>
-            <div class="fa-offer-pair"><div class="fa-offer-field"><small id="faOfferPathLabel">Salary path</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferPathLabel" data-fa-path-group>${pathButtons}</div></div>
-              <div class="fa-offer-field"><small id="faOfferOptionLabel">Option on the last season</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferOptionLabel" data-fa-option-group>${optionButtons}</div></div></div>
-            <div class="fa-offer-field signing-route" title="${escapeAttr(routeWords)}"><label for="faOfferRoute"><small>How you pay ${info}</small></label><select id="faOfferRoute" data-fa-offer-route aria-describedby="faOfferRouteHelp"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" title="${escapeAttr(globalThis.ExceptionHelp?.title(row.route) || "")}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select><p id="faOfferRouteHelp" class="fa-offer-note ext-hint">${escapeHtml(freeAgencyRouteHelp(draft.route, preview.quote) || routeWords)}</p></div>
-            <p class="fa-offer-note fa-offer-options ext-hint" data-fa-offer-shape>${escapeHtml(freeAgencyShapeNote(preview, draft))}</p>
-          </section>
+  const otherCount = freeAgencyOtherWaysCount(player);
+  const view = ["cap", "other"].includes(state.freeAgentSigningView) && (state.freeAgentSigningView !== "other" || other) ? state.freeAgentSigningView : "pay";
+  const rivals = exclusive
+    ? `<p class="cx-none">No other team may bid yet</p>`
+    : bids.length ? `<ol class="cx-rivals">${bids.slice(0, 5).map((offer, index) => {
+        const team = teamLabel(offer.team_id || offer.team_abbrev || "");
+        const logo = teamLogoSrc(team);
+        const ready = Number.isFinite(bar) && Number(offer.interest_score || 0) >= bar;
+        return `<li>${globalThis.ContractTalks?.rivalMarkup?.(team, globalThis.ContractTalks.interestLevel(Number(offer.interest_score || 0), bar), () => logo) || escapeHtml(team)}<small>${index === 0 ? (ready ? "Leading · ready to sign" : "Leading") : `Day ${escapeHtml(offer.day || 1)}`}</small></li>`;
+      }).join("")}</ol>${bids.length > 5 ? `<p class="cx-none">${bids.length - 5} more</p>` : ""}`
+    : `<p class="cx-none">None yet</p>`;
+  const offers = [...(lastResult ? [lastResult] : []), ...history.filter((row) => !lastResult || row.date !== lastResult.date || Number(row.aav_millions) !== Number(lastResult.aav_millions))].slice(0, 4);
+  const offersMarkup = offers.length ? `<div class="cx-block"><h4 class="cx-head">Your offers</h4><ol class="cx-history">${offers.map((row) => `<li><span>${escapeHtml(String(row.date || "").slice(5))}</span><b>${money(row.aav_millions)} × ${escapeHtml(row.years || 1)}${row.guaranteed === false ? " non-gtd" : ""}</b><em class="${row.accepted ? "is-yes" : "is-no"}">${escapeHtml(row.accepted ? "Signed" : row.decision === "retirement_risk" ? "Declined: retiring" : row.decision === "blocked" ? "Blocked" : "Declined")}</em></li>`).join("")}</ol></div>` : "";
+  const head = sheet ? {text: "Offer sheet", tone: "accent"}
+    : player.signing_blocked_reason ? {text: "Can't sign him now", tone: "bad"}
+    : near ? {text: "He asks for about his minimum", tone: "good"}
+    : {text: exclusive ? "Your rights" : "Ready to sign", tone: "accent"};
+  const star = exclusive ? "" : `<button type="button" class="ui-command cx-chip fa-star signing-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(player.id)}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>`;
+  const back = `<div class="cx-wide-head">${chip('data-signing-tab="pay"', "Back to the offer")}</div>`;
+  const routeSelect = `<select id="faOfferRoute" data-fa-offer-route aria-label="How you pay" title="${escapeAttr(freeAgencyRouteHelp(draft.route, preview.quote) || "Bird rights, cap room, the minimum, the mid-level or the bi-annual. The game picks the first legal one unless you choose.")}"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" title="${escapeAttr(globalThis.ExceptionHelp?.title(row.route) || "")}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select>`;
+  return `<div class="ct ct2 cx-sign" data-free-agency-builder data-fa-builder-player="${escapeAttr(player.id)}" aria-label="Contract offer for ${escapeAttr(player.name)}">
+      <section class="ct-col cx-stand" aria-label="Where it stands">
+        <div class="cx-title"><h4 class="ct-h">Where it stands</h4></div>
+        <div class="cx-stand-body" data-ct-scroll>
+          <div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${head.tone}"><i aria-hidden="true"></i>${escapeHtml(head.text)}</h3>${star}</div>
+            ${player.signing_blocked_reason ? `<p class="ct-state-sub">${escapeHtml(player.signing_blocked_reason)}</p>` : ""}
+            <div data-fa-slot="floor">${freeAgencyFloorMarkup(player, preview)}</div></div>
+          <div class="cx-block"><h4 class="cx-head">Also interested</h4>${rivals}</div>
+          ${offersMarkup}
+          ${typeof freeAgencyFitSlot === "function" && !exclusive ? `<div class="cx-block">${freeAgencyFitSlot(player)}</div>` : ""}
         </div>
-        <div data-fa-slot="verdict">${freeAgencyVerdictMarkup(preview)}</div>
-        <footer class="fa-builder-foot" data-fa-offer-foot>${freeAgencyOfferFootMarkup(player, preview, { legal, open, exclusive })}</footer>
-      </div>
-      <div class="extension-page-impact" data-signing-open="${view}">
-        <section class="approved-card-panel fa-offer-cap ext-cap" data-fa-slot="cap">${freeAgencyCapTableMarkup(preview)}</section>
-        <section class="approved-card-panel extension-analysis signing-more"><header><span data-signing-title>${FREE_AGENCY_SIGNING_TITLES[view]}</span><div class="extension-analysis-tabs" role="tablist" aria-label="More about this offer">${views.map(([key, label]) => `<button type="button" role="tab" data-signing-tab="${key}" aria-selected="${key === view}">${label}${count[key] ? ` · ${count[key]}` : ""}</button>`).join("")}</div></header>
-          ${views.map(([key]) => `<div class="signing-view" data-signing-view="${key}"${key === view ? "" : " hidden"}>${body[key]}</div>`).join("")}
-        </section>
-      </div>
+      </section>
+      <section class="ct-col cx-offer" data-signing-open="${view}" aria-label="Your offer">
+        <div class="cx-title"><h4 class="ct-h">Your offer</h4></div>
+        <div class="cx-offer-body" data-ct-scroll data-signing-view="pay"${view === "pay" ? "" : " hidden"}>
+          <div class="cx-form">
+            ${sheet ? `<div class="cx-row cx-sheetrow"><span class="cx-label">Offer sheet</span><div class="cx-field">${freeAgencyOfferSheetMarkup(player, draft, preview)}</div></div>` : ""}
+            <div class="cx-row cx-salary"><label class="cx-label" for="faOfferAav">Salary</label><div class="cx-field" title="${escapeAttr(limit)}">
+              <div class="cx-salary-line"><span class="ct-box"><b>$</b><input id="faOfferAav" type="number" inputmode="decimal" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-aav><b>M</b></span></div>
+              <div class="salary-track"><input type="range" tabindex="-1" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-range aria-label="Salary per season, in millions" />
+                ${salaryMarksMarkup([
+                  ...(Number.isFinite(ask) ? [{ label: "His ask", value: ask, attr: "data-fa-offer-set", title: `About what he asks for: ${money(ask)}` }] : []),
+                  { label: "Minimum", value: minimum, attr: "data-fa-offer-set", title: `His minimum: ${money(minimum)}` },
+                ])}</div></div></div>
+            <div class="cx-row"><span class="cx-label" id="faOfferYearsLabel">Years</span><div class="cx-field cx-years">${group('aria-labelledby="faOfferYearsLabel"', yearButtons, 5)}
+              <label class="cx-check" title="${escapeAttr(guaranteeWords)}"><input type="checkbox" data-fa-proxy="guarantee"${preview.guaranteed ? " checked" : ""}${sheet ? ' disabled title="Offer sheets are fully guaranteed"' : ""}><span>Fully guaranteed</span></label></div></div>
+            <div class="cx-row"><span class="cx-label">Paid as</span><div class="cx-field cx-paid">${pathSelect}<span class="cx-route">${routeSelect}</span></div></div>
+            <div class="cx-row"><span class="cx-label">Option</span><div class="cx-field cx-paid">${optionSelect}</div></div>
+            <div class="cx-proxies" hidden>${group('aria-label="Salary path"', pathButtons, 3, " data-fa-path-group")}${group('aria-label="Guarantee"', `${radio("guarantee", "true", "Guaranteed", preview.guaranteed)}${radio("guarantee", "false", "Non-guaranteed", !preview.guaranteed, Boolean(sheet))}`, 2)}${group('aria-label="Option on the last season"', optionButtons, 3, " data-fa-option-group")}</div>
+            <div class="cx-row"><span class="cx-label">By year</span><div class="cx-field ct-sched" data-fa-slot="pay">${freeAgencyPayMarkup(preview, sheet?.blocked_reason)}</div></div>
+            <div class="cx-row cx-payrow"><span class="cx-label">Payroll</span><div class="cx-field has-links"><div class="cx-payroll" data-fa-slot="cap">${freeAgencyCapTableMarkup(preview)}</div>
+              <div class="cx-links">${chip('data-signing-tab="cap"', "Cap sheet")}${other ? chip('data-signing-tab="other" title="Other ways to add him"', otherCount > 0 ? `Other ways · ${otherCount}` : "Other ways") : ""}</div></div></div>
+          </div>
+        </div>
+        <div class="cx-wide signing-view" data-ct-scroll data-signing-view="cap"${view === "cap" ? "" : " hidden"}>${back}${freeAgencyCapSheetMarkup(room)}</div>
+        ${other ? `<div class="cx-wide signing-view" data-ct-scroll data-signing-view="other"${view === "other" ? "" : " hidden"}>${back}${other}</div>` : ""}
+        <div class="cx-bar"><div data-fa-slot="verdict">${freeAgencyVerdictMarkup(preview)}</div><span class="cx-gap"></span><div class="cx-foot" data-fa-offer-foot>${freeAgencyOfferFootMarkup(player, preview, { legal, open, exclusive })}</div></div>
+      </section>
     </div>`;
 }
 
@@ -927,51 +980,67 @@ function freeAgencyOfferSheetMarkup(player, draft, preview) {
     </div>`;
 }
 
-function freeAgencyVerdictMarkup(preview) {
-  const verdict = preview.verdict;
-  const meter = clampNumber(preview.ratio * 100, 0, 150);
-  // A no within a tenth of his price is amber and says so, as on the extension page. It is still a no.
-  const close = verdict.tone === "no" && !preview.offerSheet && Number(preview.ratio) >= 0.9 && Number(preview.ratio) < 1;
-  return `<section class="approved-card-panel fa-offer-verdict ext-verdict fa-verdict-${verdict.tone}${close ? " is-close" : ""}" role="status" aria-live="polite">
-      <header>Will He Sign?</header>
-      <div class="fa-verdict-line" title="${escapeAttr(verdict.detail)}"><strong>${escapeHtml(close ? "Close, but he says no" : verdict.headline)}</strong> <i class="ext-info" aria-hidden="true">i</i><span class="ext-hint">${escapeHtml(verdict.detail)}</span></div>
-      ${Number.isFinite(preview.floor) ? `<div class="fa-verdict-meter" title="Your salary against the salary he needs from you (100% signs)"><i><b style="width:${meter / 1.5}%"></b><u style="left:${100 / 1.5}%"></u></i><em>${Math.round(preview.ratio * 100)}% of his price</em></div>` : ""}
-    </section>`;
+// The verdict as one word or two (pass 4, phase 2): never the salary that signs him and never a percentage of it.
+// The signing page's selects and checkbox press the hidden radio button they stand for (see freeAgencySigningLayout).
+// One listener for the whole page, so a page drawn again needs no new wiring.
+function wireFreeAgencyProxies(root = globalThis.document) {
+  if (!root?.addEventListener || root.__faProxies) return;
+  root.__faProxies = true;
+  root.addEventListener("change", (event) => {
+    const control = event.target?.closest?.("[data-fa-proxy]");
+    const panel = control?.closest?.("[data-free-agency-builder]");
+    if (!panel) return;
+    const kind = control.dataset.faProxy;
+    const value = kind === "guarantee" ? String(control.checked) : control.value;
+    const button = [...panel.querySelectorAll(`[data-fa-offer-${kind}]`)].find((b) => b.getAttribute(`data-fa-offer-${kind}`) === value);
+    if (button && !button.disabled) button.click();
+  });
+}
+wireFreeAgencyProxies();
+
+function freeAgencyVerdictWord(preview) {
+  const verdict = preview.verdict || {};
+  if (verdict.tone === "yes") return preview.offerSheet ? "He signs the sheet" : "He signs";
+  if (verdict.tone === "pending") return "Checking…";
+  if (verdict.tone === "blocked") return ["Blocked by the cap", "Not a legal offer sheet"].includes(verdict.headline) ? "Can't pay this" : verdict.headline === "Option not allowed" ? "Option not allowed" : "Can't sign him now";
+  if (preview.retires) return "Too many years";
+  if (!preview.offerSheet && !Number.isFinite(preview.floor)) return "Not today";
+  // Below his ask, at his ask but holding out early in the market, a rival's bid ahead, or short for another reason
+  // (freeAgencyShortfall): its headline is already one or two words.
+  return ["Below his ask", "Holding out", "Another bid leads", "Not enough"].includes(verdict.headline) ? verdict.headline : "Below his ask";
 }
 
+function freeAgencyVerdictMarkup(preview) {
+  const tone = { yes: "is-good", no: "is-warn", blocked: "is-bad" }[preview.verdict.tone] || "";
+  return `<span class="ct-land cx-verdict ${tone}" role="status" aria-live="polite" title="${escapeAttr(preview.verdict.detail || "")}"><i aria-hidden="true"></i><b>${escapeHtml(freeAgencyVerdictWord(preview))}</b></span>`;
+}
+
+// The team's four-year payroll with this offer in it: the game's own segmented chart (as on Home and the cap pages),
+// drawn by the contract talks code so both pages show the same thing. Its seasons are signed salaries and dead money,
+// the payroll the tax and apron checks use; cap holds are not in the bars, so his own hold is never counted beside his
+// new salary. The season-by-season cap room, holds and exceptions are on the Cap sheet.
 function freeAgencyCapTableMarkup(preview) {
-  const rows = preview.seasons.map((row, index) => {
-    const tone = row.apronRoom < 0 ? "is-hard" : row.taxRoom < 0 ? "is-tax" : "";
-    return `<tr class="${row.salary ? "has-offer" : ""} ${tone}">
-      <th scope="row"${index === 0 ? ` title="The signing is checked against this season; its cap payroll includes ${escapeAttr(money(row.holds))} of cap holds"` : ""}>${escapeHtml(shortSeasonLabel(row.season))}${index === 0 ? "*" : ""}</th>
-      <td>${money(row.payroll)}</td>
-      <td>${row.salary ? `+${money(row.charge)}` : `<span class="fa-muted">—</span>`}</td>
-      <td><strong>${money(row.after)}</strong></td>
-      <td class="${row.capRoom < 0 ? "is-negative" : ""}">${signedMoney(row.capRoom)}</td>
-      <td class="${row.taxRoom < 0 ? "is-negative" : ""}">${signedMoney(row.taxRoom)}</td>
-      <td class="${row.apronRoom < 0 ? "is-negative" : ""}">${signedMoney(row.apronRoom)}</td>
-    </tr>`;
-  }).join("");
-  return `<header>Cap Position With This Offer <i class="ext-info" aria-hidden="true" title="${escapeAttr(`${preview.seasons[0] ? shortSeasonLabel(preview.seasons[0].season) : "Next season"} payroll counts cap holds for your unsigned free agents and a minimum charge for each empty spot below 12; later seasons count signed contracts only.`)}">i</i></header>
-      <table class="fa-cap-table ext-cap-table" aria-label="Payroll by season with this offer">
-        <colgroup><col style="width:12%"><col style="width:15%"><col style="width:13%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
-        <thead><tr><th scope="col">Season</th><th scope="col" title="Cap payroll: signed salaries, dead money and, this season, cap holds and empty-spot charges">Payroll</th><th scope="col" title="What this contract counts on the cap that season">Offer</th><th scope="col" title="Tax payroll after this offer (signed salaries and dead money)">After</th><th scope="col" title="Cap room after this offer">Cap room</th><th scope="col" title="Room under the luxury tax after this offer">Tax room</th><th scope="col" title="Room under the first apron after this offer">1st apron</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="7" class="fa-empty">No cap seasons available.</td></tr>`}</tbody>
-      </table>
-      <p class="fa-muted ext-hint">* ${escapeHtml(preview.seasons[0] ? shortSeasonLabel(preview.seasons[0].season) : "Next season")} payroll counts cap holds for your unsigned free agents and a minimum charge for each empty spot below 12; later seasons count signed contracts only.</p>`;
+  const quote = preview.quote?.ok ? preview.quote : null;
+  const start = String((state.data.freeagency || {}).signing_season || preview.seasons?.[0]?.season || "");
+  return globalThis.ContractTalks?.payrollChart?.({
+    playerId: preview.playerId, startSeason: start, years: preview.years, aav: preview.aav,
+    schedule: quote?.schedule || null, option: preview.terms?.option || "none",
+  }) || `<p class="cx-none">The payroll chart appears once your team's books are loaded.</p>`;
 }
 
 function freeAgencyPayMarkup(preview, said = "") {
   const quote = preview.quote;
-  const paidWith = !quote ? `<p class="fa-muted fa-pay-pending">Checking how you can pay…</p>` : quote.ok
-    ? `<dl class="fa-pay-terms">
-        <div><dt>Paid with</dt><dd><strong>${escapeHtml(quote.label || "")}</strong>${globalThis.ExceptionHelp?.get(quote.route) ? `<span class="xh-what">${escapeHtml(globalThis.ExceptionHelp.get(quote.route).what)}</span>` : ""}</dd></div>
-        <div><dt>Salary by year</dt><dd>${quote.schedule.map((row) => `<span title="${escapeAttr(row.cap_charge_millions !== row.salary_millions ? `Counts ${money(row.cap_charge_millions)} on the cap: the league pays the rest of a veteran's one-year minimum` : "")}">${escapeHtml(shortSeasonLabel(row.season))} ${money(row.salary_millions)}</span>`).join(" · ")}<small>${escapeHtml(money(quote.total_millions))} total${Number(quote.raise_pct) > 0 ? `, ${quote.raise_pct}% raises` : Number(quote.raise_pct) < 0 ? `, ${-quote.raise_pct}% decreases` : ", flat"}${preview.terms?.option && preview.terms.option !== "none" ? `, ${CONTRACT_OPTION_LABELS[preview.terms.option].toLowerCase()} on ${escapeHtml(shortSeasonLabel(quote.schedule[quote.schedule.length - 1]?.season || ""))}` : ""}</small></dd></div>
-        ${quote.locks ? `<div><dt>Locks in</dt><dd class="${quote.hard_cap ? "fa-pay-lock" : ""}">${escapeHtml(quote.locks)}</dd></div>` : ""}
-        <div><dt>Tradable from</dt><dd>${escapeHtml(formatWrittenDate(quote.trade_eligible_date) || quote.trade_eligible_date || "—")}</dd></div>
-      </dl>`
-    : freeAgencyBlockedMarkup(quote, said);
-  return paidWith;
+  if (!quote) return `<p class="fa-muted fa-pay-pending">Checking how you can pay…</p>`;
+  if (!quote.ok) return freeAgencyBlockedMarkup(quote, said);
+  const shape = Number(quote.raise_pct) > 0 ? `${quote.raise_pct}% raises` : Number(quote.raise_pct) < 0 ? `${-quote.raise_pct}% decreases` : "flat";
+  const option = preview.terms?.option && preview.terms.option !== "none" ? `, ${CONTRACT_OPTION_LABELS[preview.terms.option].toLowerCase()} on ${shortSeasonLabel(quote.schedule[quote.schedule.length - 1]?.season || "")}` : "";
+  const what = globalThis.ExceptionHelp?.get(quote.route)?.what || "";
+  const about = [`Paid with ${quote.label || "the best legal way"}${what ? `: ${what}` : ""}`, `${money(quote.total_millions)} total, ${shape}${option}`, quote.locks || "", quote.trade_eligible_date ? `Tradable from ${formatWrittenDate(quote.trade_eligible_date) || quote.trade_eligible_date}` : ""].filter(Boolean).map((part) => String(part).replace(/\.\s*$/, "")).join(". ") + ".";
+  const seasons = quote.schedule.map((row) => `<span title="${escapeAttr(row.cap_charge_millions !== row.salary_millions ? `Counts ${money(row.cap_charge_millions)} on the cap: the league pays the rest of a veteran's one-year minimum` : "")}"><em>${escapeHtml(shortSeasonLabel(row.season))}</em> <b>${escapeHtml(money(row.salary_millions))}</b></span>`).join("");
+  // How it is paid is an "i" beside the salaries, as in contract talks (pass 4, phase 3: the route's name on a second
+  // line was cut off at 1280 x 720); a hard cap stays a word, because it binds the rest of your season.
+  const info = globalThis.ContractTalks?.infoMark?.([[null, about]], "fa-pay-info") || `<span class="fa-paid-with">${escapeHtml(quote.label || "")}</span>`;
+  return `<div class="ct-sched-line fa-pay-line">${seasons}${quote.hard_cap ? `<span class="fa-paid-with is-lock">Hard cap</span>` : ""}${info}</div>`;
 }
 
 // No legal way to pay: the headline once, then one line per way. The game's message repeats every way's reason after
@@ -1024,13 +1093,14 @@ function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
   </section>`;
 }
 
+// The one main button: Sign him (Re-sign him in your window), Sign offer sheet, or Make offer when this offer is below
+// what signs him (he answers at once). The deal in figures is its tooltip; the By year row shows it.
 function freeAgencyOfferFootMarkup(player, preview, { legal = true, open = true, exclusive = false } = {}) {
   const reason = !legal || !open ? (exclusive ? "" : "Signings are closed right now.") : "";
   const disabled = !legal || !open || !preview.canSubmit;
-  const label = preview.offerSheet ? "Sign Offer Sheet" : preview.accepts ? `${exclusive ? "Re-sign" : "Sign"} for ${money(preview.aav)} × ${preview.years}` : "Make Offer";
-  const paid = preview.quote?.ok ? `paid with ${preview.quote.label}` : preview.quote ? "no legal way to pay" : "checking how you pay";
-  return `<div><strong>${escapeHtml(money(preview.aav))} first year × ${escapeHtml(preview.years)} yr${preview.years === 1 ? "" : "s"} · ${escapeHtml(money(preview.total))} total</strong><span>${escapeHtml(reason || `${preview.guaranteed ? "Guaranteed" : "Non-guaranteed"} · ${paid} · ${preview.verdict.headline.toLowerCase()}`)}</span></div>
-    <button type="button" class="ui-command fa-submit extension-submit${preview.accepts && !disabled ? " is-ready" : ""}" data-fa-submit-offer="${escapeAttr(player.id)}" ${disabled ? "disabled" : ""}>${escapeHtml(label)}</button>`;
+  const label = preview.offerSheet ? "Sign offer sheet" : preview.accepts ? (exclusive ? "Re-sign him" : "Sign him") : "Make offer";
+  const deal = `${money(preview.aav)} first year × ${preview.years} yr${preview.years === 1 ? "" : "s"} · ${money(preview.total)} total · ${preview.guaranteed ? "guaranteed" : "non-guaranteed"}`;
+  return `${reason ? `<span class="cx-closed">${escapeHtml(reason)}</span>` : ""}<button type="button" class="ct-main cx-main fa-submit${preview.accepts && !disabled ? " is-ready" : ""}" data-fa-submit-offer="${escapeAttr(player.id)}" title="${escapeAttr(deal)}" ${disabled ? "disabled" : ""}>${escapeHtml(label)}</button>`;
 }
 
 // ---- Signing wire --------------------------------------------------------------------------------------------------

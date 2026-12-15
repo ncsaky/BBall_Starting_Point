@@ -39,30 +39,36 @@ for (const [state, hook] of Object.entries(hooks)) {
   });
 }
 
-test("every open state has a headed calendar strip and a mood scale; before has the brief; signed has the deal", () => {
+// Phase 2 (pass 4): the calendar strip became the status line's date ("Oct 31 deadline", "Answer by Oct 22") with a Key
+// dates table before talks start, and the patience meter is one of three labelled meters at the foot of the column.
+// The range chart ("What he'd sign for") is gone: his range is on the salary track and the Years control marks the
+// lengths he won't take and the one he prefers.
+test("every open state shows its date in the status line and the patience meter; before has the dates and lengths; signed has the deal", () => {
   for (const state of Object.keys(hooks)) {
     const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
     if (/^signed/.test(state)) {
       // A signed deal has nothing left to wait for: no patience meter or dates, the morale bars take their place.
-      assert.ok(!/class="ct-cal"/.test(html) && !/His patience/.test(html), `${state} has no calendar or patience`);
+      assert.ok(!/class="cx-when"/.test(html) && !/His patience/.test(html), `${state} has no dates or patience`);
       assert.match(html, /Morale/, `${state} morale`);
       continue;
     }
-    assert.match(html, /class="ct-cal"/, `${state} calendar`);
-    assert.match(html, /class="ct-mood/, `${state} mood`);
+    assert.match(html, /class="cx-when"/, `${state} date`);
+    assert.match(html, /class="cx-meter cx-patience"/, `${state} patience meter`);
     assert.match(html, /His patience/, `${state} patience heading`);
-    assert.match(html, /Key dates/, `${state} dates heading`);
   }
   const before = load("?talksdemo=1&talks=before").pageMarkup(detail);
-  assert.match(before, /What he'd sign for/);
-  assert.match(before, /Not interested/);
-  assert.match(before, /Prefers/);
-  assert.ok(!/\$\d+M<\/span><\/span><\/span>/.test(before.split("Who else wants him")[1] || ""), "no dollar figure for other teams");
+  assert.match(before, /Key dates/);
+  assert.match(before, /data-ct-range/, "his range is on the salary track");
+  assert.match(before, /title="(Not interested|Longer than the rules allow)"/);
+  assert.match(before, /title="His preferred length"/);
+  const others = (before.split('class="cx-meter cx-others"')[1] || "").split("</div>")[0];
+  assert.ok(others && !/\$\d/.test(others), "no dollar figure for other teams");
   assert.match(before, /Strong/);
   for (const state of Object.keys(hooks)) {
     const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
     assert.ok(!/Starting role|30\+ minutes/.test(html), `${state} has no old promises`);
-    if (!/^signed/.test(state)) assert.match(html, /His patience/);
+    if (/^signed/.test(state)) continue;   // Phase 2: once signed, the morale bars stand where the status was
+    assert.match(html, /His patience/);
     assert.match(html, /Relationship/);
   }
   assert.match(load("?talksdemo=1&talks=signed-happy").pageMarkup(detail), /ct-deal-row/);
@@ -103,7 +109,7 @@ test("real mode: the server's before object renders (chart, reasons, no team dol
   const html = renderReal({});
   assert.match(html, /data-ct-open="ask"/);
   assert.match(html, /Longer than the rules allow/);
-  assert.match(html, /What he'd sign for/);
+  assert.match(html, /data-ct-range/, "his range is drawn on the salary track (the range chart is gone, phase 2)");
   assert.ok(!/Starting role|30\+ minutes/.test(html));
 });
 test("real mode: waiting shows the answer date and no wait button", () => {
@@ -112,7 +118,8 @@ test("real mode: waiting shows the answer date and no wait button", () => {
   assert.match(html, /Answer by Oct 22/);
   assert.match(html, /Waiting for his answer/);
   assert.ok(!/data-ct-act="nextDay"/.test(html), "no wait button in real mode");
-  assert.ok(!/data-ct-act="send"/.test(html));
+  // Phase 2: the one main button stays in its place and rests while he decides.
+  assert.match(html, /data-ct-act="send" data-ct-main disabled/);
 });
 test("real mode: a counter shows 'Good until' and the take button", () => {
   const html = renderReal({status: "open", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3),
@@ -142,7 +149,9 @@ test("real mode: over the limit names the rule and blocks opening", () => {
   const html = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}, limitNote: note});
   assert.match(html, /He wants more than you can pay/);
   assert.match(html, /140% of the league&#39;s average salary/);
-  assert.match(html, /data-ct-open="ask" disabled/);
+  // Phase 2: no way to open is offered (Ask and Wait are not drawn) and the main button rests.
+  assert.ok(!/data-ct-open=/.test(html));
+  assert.match(html, /data-ct-act="send" data-ct-main disabled/);
 });
 // UI note Dec 11 (Noah Penda, Oct 3 2027): his first season may pay at most $22.44M and the top of every range was above
 // it, so the page said "You can't afford his number" and would not open, though he signs at $22.4M for two or three
@@ -220,11 +229,14 @@ test("promise confirm line and the message after a broken promise", async () => 
   await sb.ContractTalks.afterTrade({status: "applied"});
   assert.equal(said, "");
 });
-test("every open length over what the team can pay disables the four opening buttons; the legend hides without dots", () => {
+test("every open length over what the team can pay leaves no way to open and rests the main button; the legend hides without dots", () => {
+  // Phase 2: the four opening buttons became one main button (Send offer, "Make it final" beside it) and Ask / Wait.
   const over = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}});
-  for (const key of ["ask", "offer", "final", "wait"]) assert.match(over, new RegExp(`data-ct-open="${key}" disabled`));
+  assert.ok(!/data-ct-open=/.test(over));
+  assert.match(over, /data-ct-act="send" data-ct-main disabled/);
   const fine = renderReal({});
-  assert.ok(!/data-ct-open="ask" disabled/.test(fine));
+  assert.match(fine, /data-ct-open="ask">/);
+  assert.match(fine, /data-ct-act="send" data-ct-main>/);
   assert.ok(!/ct-legend/.test(fine), "no comparable dots, no legend");
 });
 test("a Broken relationship reads in the bad tone", () => {
@@ -291,22 +303,27 @@ function renderFA(patch, opts = {}) {
   sandbox.ContractTalks.mount(el, talks, {}, {real: true, panels: opts.panels === undefined ? {candidate: {id: "x"}, offer_rules: {}} : opts.panels, payment: {quote: {routes: [{route: "bird", short: "Bird rights", ok: true, reason: ""}, {route: "cap_room", short: "Cap room", ok: false, reason: "Not enough cap room."}]}}});
   return {html: el.innerHTML, sandbox};
 }
-test("re-signing: the kind shows and the picker is Offer | Paid | Cap | Other", () => {
+// Phase 2: the kind line ("Re-signing · your window, to Jun 29") is gone (the header says "your rights to Jun 29");
+// "Other teams" says when they may bid. Paid as is a row of the one form; Cap sheet and Other ways are two buttons.
+test("re-signing: other teams wait for his window; Paid as is a row, Cap sheet and Other ways are buttons", () => {
   const {html: first} = renderFA({});
-  assert.match(first, /data-ct-open="ask"/, "before talks the four opening choices show");
+  assert.match(first, /data-ct-open="ask"/, "before talks Ask and Wait show");
   const {html} = renderFA({status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"]});
-  assert.match(html, /Re-signing/);
-  for (const k of ["offer", "paid", "cap", "other"]) assert.match(html, new RegExp(`data-ct-tab="${k}"`));
-  assert.ok(!/data-ct-tab="analysis"/.test(html));
+  assert.match(html, /Bid from|After your window/);
+  for (const k of ["cap", "other"]) assert.match(html, new RegExp(`data-ct-tab="${k}"`));
+  assert.ok(!/data-ct-tab="(analysis|paid|offer)"/.test(html));
   assert.match(html, /data-ct-route/);
   assert.match(html, /Not enough cap room/);
-  assert.match(html, /data-ct-path="rising"/);
-  assert.match(html, /data-ct-guar="false"/);
+  assert.match(html, /data-ct-pathsel[\s\S]*?value="rising" selected/);
+  assert.match(html, /data-ct-guarcheck/);
 });
 test("free agent: not today shows the dim rows and the status headline, and still lets him send an offer", () => {
   const byYears = [1, 2, 3, 4].map((y) => ({years: y, low: null, high: null, state: "not_today", reason: "Too early."})).concat([{years: 5, low: null, high: null, state: "no", reason: "Longer than the rules allow"}]);
   const {html} = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", notToday: "It is too early.", brief: Object.assign({}, FA_BEFORE.brief, {byYears}), market: {day: 1, dayCount: 5, waveEnds: "Jul 4", waveEndsDate: "2027-07-04"}, moves: ["offer", "final_offer", "step_away", "leave_on_table"], lastOffer: {aav: 6.2, years: 1, promises: [], salary_path: "rising", option: "none"}});
-  assert.match(html, /Not today/);
+  // Phase 2: the lengths he won't decide on today are dimmed on the Years control (the range chart's dim rows are
+  // gone) and the verdict says so.
+  assert.match(html, /class="is-later"[^>]*title="Not today: Too early\."/);
+  assert.match(html, /<b>Not today<\/b>/);
   assert.match(html, /He won&#39;t choose today/);
   assert.match(html, /Day 1 of 5/);
   assert.match(html, /data-ct-act="leave"/);
@@ -315,15 +332,14 @@ test("free agent: not today shows the dim rows and the status headline, and stil
 test("free agent: a counter says today only, a standing bid dims the builder and offers Withdraw", () => {
   const counter = {aav: 9.1, years: 3, promises: [], salary_path: "rising", option: "none", until: "Jun 30", untilDate: "2027-06-30"};
   const c = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", date: "2027-06-30", headline: {text: "His counter is on the table", tone: "accent"}, counter, moves: ["offer", "accept_counter", "final_offer", "step_away", "leave_on_table"]});
-  assert.match(c.html, /Today only/);
-  assert.match(c.html, /today only<\/span>/);
+  assert.match(c.html, /Today only<\/span>/);
   const bid = {aav: 8.4, years: 3, promises: [], salary_path: "rising", option: "none", since: "Jun 30", sinceDate: "2027-06-30"};
   const b = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", standingBid: bid, headline: {text: "Your offer is on the table", tone: "accent"}, moves: ["offer", "step_away", "withdraw"]});
   assert.match(b.html, /Your offer is on the table/);
   assert.match(b.html, /since Jun 30/);
   assert.match(b.html, /data-ct-act="withdraw"/);
   assert.match(b.html, /is-waiting/);
-  assert.ok(!/data-ct-act="send"/.test(b.html));
+  assert.match(b.html, /data-ct-act="send" data-ct-main disabled/, "the main button rests while your offer stands");
 });
 test("free agent endings: signed elsewhere, tests the market, signed banner", () => {
   const gone = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "over", ending: "signed_elsewhere", signedWith: {id: "team_mia", abbrev: "MIA", name: "Miami Heat"}, headline: {text: "He signed with Miami Heat", tone: "bad"}, moves: []});
@@ -343,9 +359,10 @@ test("rivals show an interest level and never a salary or a score", () => {
   assert.match(html, /MIA/);
   assert.match(html, /Strong/);
   // A real offer far short of what he would take reads "Low", under "Other offers" (UI notes Dec 11: "Watching" read
-  // as no offer at all).
+  // as no offer at all). Phase 2: the meter shows the strongest offer and how many more; each one is in its hover.
   assert.match(html, /Other offers/);
-  assert.match(html, /<b>CHI<\/b>[\s\S]*<em>Low<\/em>/);
+  assert.match(html, /<b>MIA<\/b><span>Strong<\/span><span>\+1<\/span>/);
+  assert.match(html, /title="MIA: Strong, CHI: Low"/);
   assert.ok(!/\$[0-9]+(\.[0-9])?M<\/(span|b)>\s*<\/span>\s*<\/span>\s*<\/span>.*MIA/.test(html));
   const sb = freshModule();
   const m = sb.ContractTalks.rivalMarkup("MIA", sb.ContractTalks.interestLevel(70, 60), () => "");
