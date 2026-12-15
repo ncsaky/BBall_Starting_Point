@@ -193,35 +193,47 @@ test('a free agent with no named link gets one muted line, and no request while 
   assert.equal(calls2.length, 0);
 });
 
-test('the Trade Room reads the incoming players on the roster after the deal', async () => {
+// PASS 6 (Dec 15): the Trade Room's "Fit with your team" shows the five now and the five after the deal (trade-fit.js),
+// place by place, with the projected role of each player who moves and the Fit map one click away.
+test('the Trade Room shows the five now and after the deal, from the map\'s own read', async () => {
   const calls = [];
-  const answer = {players: {okongwu: {name: 'Onyeka Okongwu', short: 'Okongwu', roles: [{key: 'rim_d', text: 'Protects the rim'}]}, luka: {name: 'Luka Dončić', short: 'Dončić'}},
-    kinds: KINDS, pairs: [{a: 'okongwu', b: 'luka', kind: 'screens', cat: 0, side: 'off', strength: .5, text: 'Okongwu sets about 5 in 10 of Dončić\'s ball screens.', read_in: 'five', with: []}]};
+  const plan = (starts, minutes, text) => ({starts, minutes, text});
+  const answer = {kinds: KINDS, pairs: [],
+    players: {okongwu: {name: 'Onyeka Okongwu', short: 'Okongwu', minutes: 28, plan: plan(true, 28, 'Starts, about 28 min')},
+      kessler: {name: 'Walker Kessler', short: 'Kessler', leaving: true, minutes: 30, plan: plan(true, 30, 'Leaves in the deal')},
+      luka: {name: 'Luka Dončić', short: 'Dončić', minutes: 34, plan: plan(true, 34, 'Starts, about 34 min')}},
+    five: {ids: ['luka', 'okongwu'], links: [{a: 'okongwu', b: 'luka', kind: 'screens', cat: 0, side: 'off', text: 'Okongwu sets about 5 in 10 of Dončić\'s ball screens.'}], change: [{text: 'Okongwu for Kessler: more spacing.'}]},
+    base_five: {ids: ['luka', 'kessler'], links: []},
+    before: {luka: {name: 'Luka Dončić', plan: plan(true, 37, 'Starts, about 37 min')}, kessler: {name: 'Walker Kessler', plan: plan(true, 30, 'Starts, about 30 min')}},
+    projection: {label: 'Projected after the move', why: 'The next game day.', move: true}};
   const scope = tradeScope(calls, [OWN, answer]);
   vm.runInContext(read('fit-map.js'), scope);
+  vm.runInContext(read('trade-fit.js'), scope);
   await scope.loadTradeFit();
   const request = scope.tradeFitRequest();
   assert.equal(scope.tradeFitMapHtml(request), '', 'nothing until the answer is in');
   await new Promise((resolve) => setTimeout(resolve, 5));
   const fit = calls.find((call) => call[0] === 'lineup_fit');
-  assert.ok(fit, 'asks the five-on-the-floor read');
+  assert.ok(fit, 'asks the map\'s read of the move');
   assert.deepEqual([...fit[1].without], ['kessler']);
   assert.deepEqual([...fit[1].adding], ['okongwu']);
-  assert.deepEqual([...fit[1].focus], ['okongwu']);
   const html = scope.tradeFitMapHtml(request);
-  assert.match(html, /On the floor after the deal/);
-  assert.match(html, /<b>Onyeka Okongwu<\/b>/);
-  assert.match(html, /Protects the rim/);
-  assert.match(html, /fx-move-mate">Dončić/);
+  assert.doesNotMatch(html, /On the floor after the deal/);
+  assert.match(html, /Five on the floor/);
+  assert.match(html, /fx-trade-place is-changed[^]*Kessler[^]*→[^]*Okongwu[^]*Starts, about 28 min/, 'the newcomer takes the place of the starter who leaves, with his projected role');
+  assert.match(html, /Dončić<\/b><\/span><small>Starts, about 34 min<em>was 37<\/em>/, 'a starter who stays shows the minutes he had');
+  assert.match(html, /Projected after the move, everyone available/);
+  assert.match(html, /Okongwu for Kessler: more spacing\./);
+  assert.match(html, /Links gained/);
+  assert.match(html, /data-fx-trade="[^"]*okongwu/, 'the Fit map button carries the deal');
 });
 
 // Codex's input audit (Dec 15): a bench preview says first what it changes against your own five (three-point threat
 // against creation, who carries more of the shots), and a second swap is still compared with your five.
 test('the fit map shows a preview\'s changes against your own five, only in a preview', () => {
   const map = read('fit-map.js');
-  const panel = map.slice(map.indexOf('function panel('), map.indexOf('function paint('));
-  assert.match(panel, /const moved = M\.swapped && M\.side !== "def" \? now\(\)\?\.change \|\| \[\] : \[\];/);
-  assert.match(panel, /Compared with your five/);
+  const panel = map.slice(map.indexOf('function fivePanel('), map.indexOf('function bothPanel('));
+  assert.match(panel, /Compared with \$\{/);
   assert.ok(panel.indexOf('${changes}') < panel.indexOf('${list.map('), 'the changes come before the five\'s own notes');
   assert.match(read('home-depth.js'), /fetch: \(five\) => globalThis\.FitMap\.load\(\{five, ids: shown\.ids, minutes: shown\.minutes, base: shown\.five\}\)/);
 });

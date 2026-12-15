@@ -2,7 +2,8 @@
 
 Every link comes from one of the game's own rules for the five on the floor and names both players; a bench swap reads
 a different five; the pick-and-roll link only names a handler who draws traps clearly more often than most; a newcomer
-gets no minutes of his own; the read stores nothing; and the default five is the GM's own five.
+gets the coach's projected minutes (PASS 6), and after a move the five now and the five after are each read on their
+own; the read stores nothing; and the default five is the GM's own five.
 """
 from __future__ import annotations
 
@@ -91,20 +92,108 @@ class FitMapTests(unittest.TestCase):
             if row["kind"] == "roll":
                 self.assertGreaterEqual(row["n"], FM.GATE["roll_show"] * typical - 1e-3, row)
 
-    def test_a_newcomer_gets_no_minutes_and_only_his_pairs_are_asked(self):
+    def outsider(self, position: str | None = None) -> str:
         from nba_gm_data.save import load_save
         save = load_save(Path(self.save_path))
         team = save["meta"]["user_team_id"]
-        other = next(p for p in self.canonical["players"] if p.get("team_id") and p.get("team_id") != team
-                     and float(p.get("minutes_projection") or 0) > 20)
-        pid = str(other["id"])
+        pool = [p for p in self.canonical["players"] if p.get("team_id") and p.get("team_id") != team
+                and float(p.get("minutes_projection") or 0) > 20]
+        same = [p for p in pool if position and str(p.get("position") or "") == position]
+        return str(max(same or pool, key=lambda p: float(p.get("minutes_projection") or 0))["id"])
+
+    def test_a_newcomer_gets_the_coachs_minutes_and_only_his_pairs_are_asked(self):
+        """PASS 6: a player added to the roster gets the minutes the game will give him there (the coach's own minutes
+        for him, from arrivals_view), never none and never his old team's; the GM's five is unchanged."""
+        from nba_gm_data.save import canonical_with_save, load_save
+        pid = self.outsider()
         read = self.call("lineup_fit", {"adding": [pid], "focus": [pid], "swaps": False})
-        self.assertEqual(read["players"][pid]["minutes"], 0.0)
+        save = load_save(Path(self.save_path))
+        active = canonical_with_save(self.canonical, save)
+        after = aa._fit_projection(active, save, save["meta"]["user_team_id"], (), [pid])
+        self.assertGreater(read["players"][pid]["minutes"], 0.0)
+        self.assertAlmostEqual(read["players"][pid]["minutes"], round(after["minutes"][pid], 1))
         self.assertEqual(read["adding"], [pid])
         self.assertEqual(read["swaps"], {})
         for row in read["pairs"]:
             self.assertIn(pid, (row["a"], row["b"]))
-        self.assertNotIn(pid, read["five"]["ids"])
+        # The five is the one the game would play after the move: the GM's own five stays; the coach's five (this new
+        # career has none of the GM's) may take him in.
+        self.assertEqual(read["five"]["ids"], after["five"])
+        self.assertTrue(read["projection"]["move"])
+
+    # ---- PASS 6: the five now against the five after a move, each read on its own.
+    def trade_read(self):
+        if not hasattr(type(self), "_trade"):
+            leaving = self.read["five"]["ids"][0]
+            pid = self.outsider(str(self.read["players"][leaving].get("position") or ""))
+            type(self)._trade = (leaving, pid, self.call("lineup_fit", {"without": [leaving], "adding": [pid]}))
+        return type(self)._trade
+
+    def test_an_arriving_starter_has_a_projected_role_never_zero(self):
+        leaving, pid, read = self.trade_read()
+        self.assertIn(pid, read["five"]["ids"], "the newcomer fills the place the departing starter leaves")
+        plan = read["players"][pid]["plan"]
+        self.assertTrue(plan["starts"])
+        self.assertGreater(plan["minutes"], 0.0)
+        self.assertRegex(plan["text"], r"^Starts, about \d+ min$")
+        for other, row in read["players"].items():
+            self.assertRegex(row["plan"]["text"], r"^(Starts, about \d+ min|Bench, about \d+ min|Out of the rotation|Leaves in the deal)$")
+        self.assertEqual(read["players"][leaving]["plan"]["text"], "Leaves in the deal")
+        self.assertTrue(read["players"][leaving]["leaving"])
+        self.assertIn(leaving, read["before"])
+        self.assertNotIn(pid, read["before"])
+        self.assertTrue(read["projection"]["label"])
+
+    def test_each_five_is_read_on_its_own(self):
+        leaving, pid, read = self.trade_read()
+        now, after = read["base_five"], read["five"]
+        self.assertIn(leaving, now["ids"])
+        self.assertNotIn(pid, now["ids"])
+        self.assertIn(pid, after["ids"])
+        self.assertNotIn(leaving, after["ids"])
+        self.assertEqual(len(set(now["ids"]) & set(after["ids"])), 4, "the two fives share the four who stay")
+        for five in (now, after):
+            for row in five["links"]:
+                self.assertTrue({row["a"], row["b"]} <= set(five["ids"]), row)
+        # The player who leaves is read in the five now only: never in a pair, a swap or the bench after the move.
+        for row in read["pairs"]:
+            self.assertNotIn(leaving, (row["a"], row["b"]))
+        for key, five in read["swaps"].items():
+            self.assertNotIn(leaving, five["ids"])
+        # A bench preview after the move is compared with the five now (the GM's own).
+        self.assertIn("change", after)
+
+    def test_a_pair_can_have_several_links_each_its_own_kind(self):
+        pairs = {}
+        for row in [*self.read["pairs"], *self.read["five"]["links"]]:
+            pairs.setdefault((min(row["a"], row["b"]), max(row["a"], row["b"]), row.get("read_in")), []).append(row["kind"])
+        for key, kinds in pairs.items():
+            self.assertEqual(len(kinds), len(set(kinds)), key)
+        self.assertTrue(any(len(kinds) > 1 for kinds in pairs.values()), "some pair has more than one link")
+
+    def test_numbers_only_inside_a_named_five(self):
+        """Ball-screen and shot-share numbers are said only for the five on show (named on the panel); a pair read in
+        its most likely five says it in words, since those fives differ pair by pair and the numbers would not add up."""
+        for row in self.read["five"]["links"]:
+            if row["kind"] in ("screens", "share"):
+                self.assertRegex(row["text"], r"\d+ in 10", row)
+        likely = [row for row in self.read["pairs"] if row.get("read_in") == "likely"]
+        self.assertTrue(likely)
+        for row in likely:
+            if row["kind"] in ("screens", "share"):   # a handler's own traps ("roll") are his, in any five
+                self.assertNotRegex(row["text"], r"\d+ in 10", row)
+
+    def test_an_asked_five_is_read_against_an_asked_base(self):
+        """The map's own fetch: a preview five after the move, compared with the five now."""
+        leaving, pid, read = self.trade_read()
+        after = list(read["five"]["ids"])
+        bench = next(i for i, row in read["players"].items() if i not in after and not row.get("leaving"))
+        ask = [bench if i == after[-1] else i for i in after]
+        again = self.call("lineup_fit", {"without": [leaving], "adding": [pid], "five": ask, "base": read["base_five"]["ids"]})
+        self.assertEqual(again["five"]["ids"], ask)
+        self.assertEqual(again["base_five"]["ids"], read["base_five"]["ids"])
+        self.assertEqual(again["players"][pid]["plan"]["minutes"], read["players"][pid]["plan"]["minutes"],
+                         "a preview moves players in or out of the five, never their minutes")
 
     def test_roles_are_short_and_say_what_they_compare_with(self):
         for pid, player in self.read["players"].items():
