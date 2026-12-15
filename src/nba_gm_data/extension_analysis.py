@@ -284,6 +284,9 @@ def comparable_contracts(active: dict[str, Any], player: dict[str, Any], current
     close = [r["annual_salary"] for r in rows if r["close"]]
     return {"position_group": group, "overall": round(his_ovr, 1), "age": round(his_age), "start_season": start_season,
             "comparables": rows, "close_count": len(close), "close_median": round(median(close), 2) if close else None,
+            # The plot's uncertainty region: the middle half of the plotted deals within 4 OVR (needs three; fewer say nothing).
+            "close_low": round(sorted(close)[len(close) // 4], 2) if len(close) >= 3 else None,
+            "close_high": round(sorted(close)[(3 * len(close)) // 4 if len(close) > 3 else -1], 2) if len(close) >= 3 else None,
             "basis": [f"{group}, age {round(his_age) - 3} to {round(his_age) + 3}, no rookie-scale deals.",
                       "Contracts signed in the last three seasons; current OVR (signing-day ratings are not kept).",
                       f"Each point is the mean of the newest deal's remaining salaries, adjusted to the {start_season} cap.",

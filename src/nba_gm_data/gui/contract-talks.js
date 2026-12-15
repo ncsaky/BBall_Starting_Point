@@ -1198,14 +1198,32 @@
     const pts = rows.map((r, i) => {
       const label = esc(`${r.name}, ${r.team || ""}, age ${r.age}, ${r.overall} OVR, ${money(r.annual_salary)} a season, ${r.years_left} left`);
       const x = X(r.overall).toFixed(1);
-      if (r.annual_salary > yMax) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${x} ${T - 1} l4.5 7 h-9 z" tabindex="0" data-o3-pt="${i}" aria-label="${label}"/>`;
-      return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${x}" cy="${Y(r.annual_salary).toFixed(1)}" r="4.2" tabindex="0" data-o3-pt="${i}" aria-label="${label}"/>`;
+      if (r.annual_salary > yMax) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${x} ${T - 1} l4.5 7 h-9 z" tabindex="0" role="button" data-o3-pt="${i}" aria-label="${label}. Opens his card."/>`;
+      return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${x}" cy="${Y(r.annual_salary).toFixed(1)}" r="4.2" tabindex="0" role="button" data-o3-pt="${i}" aria-label="${label}. Opens his card."/>`;
     }).join("");
     const gx = X(his).toFixed(1);
     const guide = `<line class="o3-guide" x1="${gx}" x2="${gx}" y1="${T}" y2="${H - B}"/><text class="o3-guide-lab" x="${(Number(gx) + 5).toFixed(1)}" y="${T + 8}">${esc(lastName(t.player?.name))} ${esc(his.toFixed(1))}</text>`;
     const ceil = c ? `<line class="o3-ceil" x1="${L}" x2="${W - R}" y1="${Y(c.top).toFixed(1)}" y2="${Y(c.top).toFixed(1)}"/><text class="o3-ceil-lab" x="${W - R - 2}" y="${(Y(c.top) - 4).toFixed(1)}">Largest legal ${esc(money(c.top))}</text>` : "";
-    const qs = marks.filter((m) => m.v > 0).map((m) => `<g class="o3-q is-${m.k}"><circle cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="5.5"/><text x="${(Number(gx) - 9).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`).join("");
-    return `<svg class="o3-plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="Signed contracts of players like him: average salary a season against current OVR">${grid.join("")}${xs.join("")}<text class="o3-axis" x="${W - R}" y="${H - B - 5}">OVR</text>${ceil}${guide}${pts}${qs}</svg>`;
+    // Your draft's mark is a handle when the offer form is open: drag it, or use the arrow keys. It moves the same salary box
+    // the typed figure does (compsDrag), in the plot's own unit: the draft's average salary a season.
+    const off = t.status === "waiting" || Boolean(t.standingBid);
+    const editable = hasDraft(d) && !off && !entryState(t, ui) && ui.panel !== "talk" && !ended(t);
+    const ratio = hasDraft(d) && Number(d.aav) > 0 ? Number(d.aav) / ((marks.find((m) => m.k === "draft") || {}).v || Number(d.aav)) : 1;
+    const dom = domain3(t, ui);
+    const lo = dom.lo / ratio, hi = Math.min(c?.top ?? Infinity, yMax * ratio) / ratio;
+    const qs = marks.filter((m) => m.v > 0).map((m) => {
+      if (m.k !== "draft" || !editable) return `<g class="o3-q is-${m.k}"><circle cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="5.5"/><text x="${(Number(gx) - 9).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`;
+      return `<g class="o3-q is-draft is-drag" data-o3-drag tabindex="0" role="slider" aria-orientation="vertical" aria-label="Your draft's salary a season, in millions" aria-valuemin="${lo.toFixed(1)}" aria-valuemax="${hi.toFixed(1)}" aria-valuenow="${m.v.toFixed(1)}" aria-valuetext="${esc(money(m.v))}"><circle class="o3-hit" cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="13"/><circle class="o3-grip" cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="6.5"/><text x="${(Number(gx) - 11).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`;
+    }).join("");
+    // The uncertainty region: where the middle half of the signed deals within 4 OVR of him sits, only what is plotted.
+    let band = "";
+    if (data?.close_low > 0 && data?.close_high > 0) {
+      const bx = X(his - 4), bw = X(his + 4) - bx, by = Y(data.close_high), bh = Math.max(2, Y(data.close_low) - by);
+      const said = `Middle half of the ${data.close_count} signed deals within 4 OVR of him: ${money(data.close_low)} to ${money(data.close_high)} a season${data.close_median > 0 ? `, middle ${money(data.close_median)}` : ""}`;
+      band = `<g class="o3-band"><title>${esc(said)}</title><rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3"/>${data.close_median > 0 ? `<line x1="${bx.toFixed(1)}" x2="${(bx + bw).toFixed(1)}" y1="${Y(data.close_median).toFixed(1)}" y2="${Y(data.close_median).toFixed(1)}"/>` : ""}</g>`;
+    }
+    const geo = `data-t="${T}" data-h="${H}" data-b="${B}" data-ymax="${yMax}" data-ratio="${ratio.toFixed(4)}" data-lo="${lo.toFixed(2)}" data-hi="${hi.toFixed(2)}"`;
+    return `<svg class="o3-plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${geo} role="group" aria-label="Signed contracts of players like him: average salary a season against current OVR">${grid.join("")}${xs.join("")}<text class="o3-axis" x="${W - R}" y="${H - B - 5}">OVR</text>${band}${ceil}${guide}${pts}${qs}</svg>`;
   }
   function compsMarkup(t, ui, data, width, height) {
     if (!data) return compare3();
@@ -1213,11 +1231,11 @@
     const basis = infoMark((data.basis || []).map((line) => [null, line]), "o3-basis-info");
     const few = data.close_count < 3 ? `<span class="o3-few">${data.close_count ? `Only ${data.close_count} within 4 OVR of him` : "None within 4 OVR of him"}</span>` : "";
     const head = `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}</div>`;
-    return `${head}<div class="o3-plotbox">${rows.length || ui.draft?.aav ? compsSvg(t, ui, data, width, height) : ""}<div class="o3-tip" hidden></div></div><p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span><span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
+    return `${head}<div class="o3-plotbox">${rows.length || ui.draft?.aav ? compsSvg(t, ui, data, width, height) : ""}<div class="o3-tip" hidden></div></div><p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span>${data.close_low > 0 ? `<span title="Where the middle half of the signed deals within 4 OVR of him sits"><i class="o3-key is-band"></i>Middle half within 4 OVR</span>` : ""}<span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
   }
   function tipMarkup(r, data) {
     const role = r.minutes >= 28 ? "Starter minutes" : r.minutes >= 18 ? "Rotation minutes" : "Bench minutes";
-    return `<b>${esc(r.name)}</b><span>${esc([r.team, `age ${r.age}`, `${r.overall} OVR`].filter(Boolean).join(" · "))}</span><span>${esc(`${role}, ${Math.round(r.minutes)} a game`)}</span><span>${esc(`${money(r.annual_salary)} a season, ${r.years_left} ${r.years_left === 1 ? "season" : "seasons"} left`)}</span><em>${esc(`Signed ${shortSeason(r.signed_season)}; the mean of its remaining salaries at the ${shortSeason(data.start_season)} cap`)}</em>`;
+    return `<b>${esc(r.name)}</b><span>${esc([r.team, `age ${r.age}`, `${r.overall} OVR`].filter(Boolean).join(" · "))}</span><span>${esc(`${role}, ${Math.round(r.minutes)} a game`)}</span><span>${esc(`${money(r.annual_salary)} a season, ${r.years_left} ${r.years_left === 1 ? "season" : "seasons"} left`)}</span><em>${esc(`Signed ${shortSeason(r.signed_season)}; the mean of its remaining salaries at the ${shortSeason(data.start_season)} cap`)}</em><span class="o3-tip-open">Click to open his card</span>`;
   }
 
   // An extension he will not sign now: the rule's ceiling and the reason where the decision is made, the dates that
@@ -1540,8 +1558,82 @@
       const width = box.clientWidth || box.parentElement?.clientWidth || 440;
       // The plot takes the height the area has, less its one line above and one below.
       const height = (box.clientHeight || 262) - 50;
+      // While your draft's mark is being dragged the plot is not redrawn under the pointer; the mark moves itself.
+      if (inst.dragging) return;
       box.innerHTML = compsMarkup(inst.talks, inst.ui, inst.ui.comps, width, height);
       wireTips(box, inst.ui.comps);
+      wireDrag(box);
+      if (inst.refocusDrag) { inst.refocusDrag = false; box.querySelector("[data-o3-drag]")?.focus({preventScroll: true}); }
+    }
+    // Your draft's mark on the plot moves the salary box: pointer drag or arrow keys (0.1M; Shift or Page keys 1M; Home and
+    // End the ends of its range). It sets the box and sends the same input event typing does, so the offer, the legal limit
+    // check, the by-year line and the payroll follow exactly as for a typed figure. The range is the legal one.
+    function wireDrag(box) {
+      const svg = box.querySelector("svg.o3-plot"), g = box.querySelector("[data-o3-drag]");
+      if (!svg || !g) return;
+      const geo = () => ({T: Number(svg.dataset.t), H: Number(svg.dataset.h), B: Number(svg.dataset.b), yMax: Number(svg.dataset.ymax), ratio: Number(svg.dataset.ratio) || 1, lo: Number(svg.dataset.lo), hi: Number(svg.dataset.hi)});
+      const field = () => el.querySelector("[data-ct-aav]");
+      // The plotted figure (average salary a season) the form's first-year salary gives, and back.
+      const send = (plotted, final) => {
+        const f = field(), k = geo();
+        if (!f || f.disabled) return false;
+        const aav = Math.round(Math.min(k.hi, Math.max(k.lo, plotted)) * k.ratio * 10) / 10;
+        f.value = aav.toFixed(1);
+        f.dispatchEvent(new Event("input", {bubbles: true}));
+        if (final) f.dispatchEvent(new Event("change", {bubbles: true}));
+        return true;
+      };
+      const place = (plotted) => {
+        const k = geo(), v = Math.min(k.hi, Math.max(k.lo, plotted)), y = k.T + (1 - v / k.yMax) * (k.H - k.T - k.B);
+        g.querySelectorAll("circle").forEach((c) => c.setAttribute("cy", y.toFixed(1)));
+        const tx = g.querySelector("text");
+        if (tx) { tx.setAttribute("y", (y + 3.5).toFixed(1)); tx.textContent = `Your draft ${money(v)}`; }
+        g.setAttribute("aria-valuenow", v.toFixed(1)); g.setAttribute("aria-valuetext", money(v));
+        return v;
+      };
+      const fromPointer = (ev) => {
+        const k = geo(), r = svg.getBoundingClientRect();
+        if (!r.height) return null;
+        const y = (ev.clientY - r.top) * (k.H / r.height);
+        return (1 - (y - k.T) / (k.H - k.T - k.B)) * k.yMax;
+      };
+      g.addEventListener("pointerdown", (ev) => {
+        if (ev.button > 0 || !field() || field().disabled) return;
+        ev.preventDefault();
+        inst.dragging = true;
+        inst.ui.touched = true;
+        g.classList.add("is-dragging");
+        g.setPointerCapture?.(ev.pointerId);
+      });
+      g.addEventListener("pointermove", (ev) => {
+        if (!inst.dragging) return;
+        const plotted = fromPointer(ev);
+        if (plotted == null) return;
+        place(plotted);
+        send(plotted, false);
+      });
+      const end = (ev) => {
+        if (!inst.dragging) return;
+        inst.dragging = false;
+        g.classList.remove("is-dragging");
+        g.releasePointerCapture?.(ev.pointerId);
+        fillCompare();   // the mark settles on the figure the form really holds
+      };
+      g.addEventListener("pointerup", end);
+      g.addEventListener("pointercancel", end);
+      g.addEventListener("keydown", (ev) => {
+        const k = geo(), f = field();
+        const step = {ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, PageUp: 1, PageDown: -1}[ev.key];
+        if (step == null && ev.key !== "Home" && ev.key !== "End") return;
+        ev.preventDefault();
+        if (!f || f.disabled) return;
+        // Steps are in the figure the box holds (the first-year salary), so a step is always 0.1M there.
+        const held = Number(f.value) || Number(g.getAttribute("aria-valuenow")) * k.ratio;
+        const aav = ev.key === "Home" ? k.lo * k.ratio : ev.key === "End" ? k.hi * k.ratio : held + step * (ev.shiftKey && Math.abs(step) < 1 ? 10 : 1);
+        inst.ui.touched = true;
+        inst.refocusDrag = true;
+        send(aav / k.ratio, true);
+      });
     }
     async function loadComps(key) {
       if (inst.compsAsked === key || typeof options.comparables !== "function") {
@@ -1581,6 +1673,10 @@
         n.addEventListener("pointerleave", hide);
         n.addEventListener("focus", () => show(n));
         n.addEventListener("blur", hide);
+        // A click opens his card to look around; the talks window and the draft stay as they are (draftStore keeps the draft).
+        const open = () => { const r = data.comparables[Number(n.dataset.o3Pt)]; if (r?.player_id) { hide(); saveDraft(); Promise.resolve().then(() => globalThis.dashboardPlayerCard?.(r.player_id)).catch((e) => say(e?.message || "His card could not open.")); } };
+        n.addEventListener("click", open);
+        n.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
       });
     }
     // A free agent's ceiling is named by the way the game would pay it: one quote at the ceiling, asked once.
