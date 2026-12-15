@@ -11,6 +11,7 @@ const simNotices = {offers: [], injuries: [], talks: [], save: "", lookAfter: fa
 // mouse rests on one (one already fading comes back). Then it fades out; the inbox keeps every offer. The one you asked
 // to look at stays until the sim stops and opens it.
 const SIM_NOTICE_LIFE = 9000;
+const SIM_TALK_NOTICE_LIFE = 20000;   // an agent's call: the sim stopped for it, so it stays longer once the sim has stopped
 const SIM_NOTICE_FADE = 700;
 const simNoticeAges = new WeakMap();
 const simNoticeKeys = new WeakMap();
@@ -27,11 +28,14 @@ function simNoticeKey(notice) {
 function simNoticeClasses(notice) {
   const fresh = !simNoticeDrawn.has(notice);
   simNoticeDrawn.add(notice);
-  return `${fresh ? " is-new" : ""}${(simNoticeAges.get(notice) || 0) >= SIM_NOTICE_LIFE ? " is-leaving" : ""}`;
+  return `${fresh ? " is-new" : ""}${(simNoticeAges.get(notice) || 0) >= simNoticeLife(notice) ? " is-leaving" : ""}`;
 }
 
+const simNoticeLife = (notice) => (simNotices.talks.includes(notice) ? SIM_TALK_NOTICE_LIFE : SIM_NOTICE_LIFE);
+
 const simShownNotices = () => [...simNotices.talks, ...simNotices.injuries, ...simNotices.offers.slice(0, SIM_NOTICE_LIMIT)];
-const simNoticeStays = (notice) => simNotices.lookAfter && String(notice.id ?? "") === String(simNotices.lookId);
+const simNoticeStays = (notice) => (simNotices.lookAfter && String(notice.id ?? "") === String(simNotices.lookId))
+  || (state.simulationRunning && simNotices.talks.includes(notice));   // an agent's call waits for the sim to stop: its button works then
 
 function startSimNoticeClock() {
   if (simNoticeClock.timer || typeof setInterval !== "function") return;
@@ -51,8 +55,8 @@ function ageSimNotices() {
     if (simNoticeStays(notice)) continue;
     const age = (simNoticeAges.get(notice) || 0) + step;
     simNoticeAges.set(notice, age);
-    if (age >= SIM_NOTICE_LIFE + SIM_NOTICE_FADE) gone.push(notice);
-    else if (age >= SIM_NOTICE_LIFE) root.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.add("is-leaving");
+    if (age >= simNoticeLife(notice) + SIM_NOTICE_FADE) gone.push(notice);
+    else if (age >= simNoticeLife(notice)) root.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.add("is-leaving");
   }
   if (!gone.length) return;
   simNotices.offers = simNotices.offers.filter((notice) => !gone.includes(notice));
@@ -67,8 +71,8 @@ function holdSimNotices(held) {
   if (!held) return;
   const root = document.getElementById("simNotices");
   for (const notice of simShownNotices()) {
-    if ((simNoticeAges.get(notice) || 0) < SIM_NOTICE_LIFE) continue;
-    simNoticeAges.set(notice, SIM_NOTICE_LIFE - 2000);
+    if ((simNoticeAges.get(notice) || 0) < simNoticeLife(notice)) continue;
+    simNoticeAges.set(notice, simNoticeLife(notice) - 2000);
     root?.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.remove("is-leaving");
   }
 }

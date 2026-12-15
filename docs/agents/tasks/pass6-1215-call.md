@@ -1,6 +1,86 @@
 # PASS6-CALL · A player's offer never lapses unseen (Pass 6 worker, Opus)
 
-Progress: 7/7 - Washington reproduction on a copy, then the report
+Progress: 7/7 - done: report below, ready for review
+
+## Report (PASS6-CALL, ready for review)
+
+**TL;DR.** When one of your players (or a free agent) makes you an offer, the game now tells you and gives you time to
+answer: a news line with who, the terms and the last day; a notice with an "Open talks" button; and a sim you are
+watching stops at the end of that day. The Jakučionis case is fixed: "Go to the preseason" from September 1 now stops
+on September 7 with "Kasparas Jakučionis's agent called: $29.7M × 2, open through Sep 14."
+
+**What changed for the player**
+- His call, his answer to your offer when it comes on a later day (with a counter), a free agent calling back, and a
+  player reopening talks himself each give a news line ("Jabari Walker's agent called: $8.4M × 4, open through Oct 31.")
+  and a notice at the top right with his photo, the terms, the last day and an "Open talks" button.
+- A week or month sim you are watching stops at the end of the day the offer arrives ("Stopped Oct 22: Jabari Walker's
+  agent called."). The day-by-day clock pauses there too. The notice stays up while the sim runs and for 20 seconds after
+  it stops (other notices: 9 seconds); the button opens his talks (an extension opens the extension talks, a free agent
+  his signing talks).
+- September: "Go to the preseason" goes day by day to a call or counter that is due before October 1 and stops there
+  (the same path "Sim N days" takes). Click again and it carries on.
+- Calendar jumps that cannot stop (the October 1 rollover for anything that only turns up while its days are replayed,
+  the free-agency jump to September 1, a scripted run): the offer keeps its own date in the conversation but stands
+  for its full time counted from the jump's end, and the news line says when it came ("called on Sep 7: ... open
+  through Oct 8"). An offer can no longer come and go inside a jump.
+- Free agency: "Sim to end" stops after the market day on which an agent calls you ("Jabari Walker's agent called.
+  Answer before the next market day."). His offer is good for that day, which is the day you are looking at, and it can
+  be accepted then. On the market's last day the end-of-market roster fill still runs before the stop.
+- Scripted runs (probes, the automated GM, tests: no Stop button, or the headless switch) never stop and play the same.
+  No random-number streams changed; the AI is unchanged.
+
+**How each case in the brief is handled**
+- (a) Watched daily sim: `contract_talks.offer_waiting` writes the news line and an alert (kept in the talks book,
+  last 30), and `sim_watch.watch_talk_offer` sends a live "talks" progress event and asks the sim to stop at the end of
+  the day. `advance_action` returns `talk_stops`. Tests: `HisCallTests`, `LiveSimTests` (new Philadelphia save).
+- (b) September: done as a real stop, not a jump-end delivery. `save.september_talks_stop` picks the first due call or
+  counter before October 1 (`contract_talks.next_offer_date`) when the sim is watched. Unit tests in `CalendarJumpTests`;
+  shown on the Washington copy below (a September save cannot be made quickly in a test).
+- (c) Offers that come inside a jump: dated on their own day, standing from the jump's end (`_record_day(now=...)`).
+  `finish_free_agency_phase` now plays the extension talks' days up to September 1 at its end (it used to leave them
+  for the next daily step). Tests: `CalendarJumpTests` here, and two updated tests in `test_contract_talks.py`
+  (they used to assert the old "lapses inside the jump" behaviour).
+- (d) Free agency: `simulate_free_agency_to_end(stop_for_calls=True)` returns status `talk_call`;
+  `advance_free_agency_action` passes it only for the game's own buttons (`interactive: true`) and never when headless.
+  Tests: `FreeAgencyTests` (stop, accept that day, last-day roster fill, only the game's own button stops).
+- (e) His counter after a delayed answer stops a watched sim: `CounterAnswerTests`.
+- (f) Headless: `test_scripted_runs_never_stop_and_play_the_talks_the_same`, and the live test plays the same week
+  stopped-then-continued and straight through with the headless switch: identical game results, talks and alerts.
+
+**Washington reproduction** (copy of `pristine/was_sep01.json`, his extension talks opened on the copy with "wait for
+his call"; on this file his leverage stays above the call line through September, so the copy's call was set to Sep 7
+by hand, matching the playtest; the playtest's call came from September league events). Watched "Go to the preseason":
+stopped on Sep 7 (44 s), notice and news "Kasparas Jakučionis's agent called: $29.7M × 2, open through Sep 14."
+Unwatched jump: rolled to Oct 1 (73 s); the call is dated Sep 7 in the conversation, his offer stands through Oct 8,
+news on Oct 1 "called on Sep 7: $29.7M × 2, open through Oct 8." Copies deleted. In the game (test save on port 8801):
+a week sim stopped on the call day, the notice showed and "Open talks" opened his talks with "Good until".
+
+**Trade offers (checked, not changed: other workers own the trade files).** In a watched sim every incoming trade offer
+is shown live before it can lapse. One gap: trade offers sent to you on the July market days stay pending through the
+jump from free agency to September 1 and all lapse on the first September day (the idle limit of 14 days counts the
+jump's days). You see them in the inbox count during free agency, but get no real window after the jump. The fix
+belongs in `trade_talks.lapse_idle_talks` (count idle days from the jump's end). The old "advance stage" button in the
+retired free-agency panel would also sim July to September unwatched, but that panel is not reachable now.
+
+**Files:** `contract_talks.py`, `contract_talks_fa.py`, `sim_watch.py`, `simulation_progress.py`, `save.py`
+(`advance_save` September redirect, new `september_talks_stop`), `play.py` (`advance_free_agency_day`,
+`simulate_free_agency_to_end`, `finish_free_agency_phase`), `app_actions.py` (`advance_action`,
+`advance_free_agency_action`), `gui/app-sim-watch.js`, `gui/app-sim.js`, `gui/app-player-card.js` (outside the listed
+files: `advanceFreeAgency` lives there, not in `app-free-agency.js`), `gui/index.html` (cache tags); tests: new
+`tests/test_talk_offer_waiting.py`, updated `tests/test_contract_talks.py` (two jump tests), `tests/sim_recap.test.cjs`
+(3 new), `tests/ui_notes_1210d.test.cjs` (pinned source line).
+
+**Tests run:** 12 focused Python modules (contract talks, free-agent talks, sim watch, the new module, simulation
+progress, talks callback / you call / player talks / exact terms / limit note, offer sheets, free-agency room): 202
+tests, all passed. All 154 browser test files: 1,050 tests, all passed (one pinned-source check updated). The full suite
+has not been run.
+
+**Left open / for the coordinator**
+- The trade-offer gap above (trade files).
+- After the notice leaves, the call lives in the news line and his talks page; Home's to-do list does not name it.
+  A to-do line ("Jabari Walker's agent called: open through Oct 31") would be a small follow-up in the Home files.
+- When a call is due in September, the watched "Go to the preseason" plays those September days one at a time, so the
+  league's September moves for those days come from the daily path (as with "Sim N days"), not the one-shot rollover.
 
 ## Objective
 The user must always get a genuine chance to answer an offer from his own player or a free agent: a call, a callback, an

@@ -327,3 +327,15 @@ test('a notice waits while it is hidden or the mouse is on it, and the one you c
   assert.doesNotMatch(root.innerHTML, /is-new/, 'redrawing does not slide it in again');
 });
 
+
+test('an agent\'s call stays up while the sim runs, then leaves by itself after a longer time', () => {
+  const {context, root, state, pass} = clockWatch();
+  context.showSimTalkNotices([{id: 't1', player_id: 'p1', name: 'Kasparas', talks: 'extension', what: 'he_called', date: '2034-09-07'}]);
+  pass(20000);
+  assert.match(root.innerHTML, /Kasparas's agent called/, 'held while days are played');
+  state.simulationRunning = false;
+  pass(19000);
+  assert.match(root.innerHTML, /He is ready to talk again/, 'the sim stopped for it: it stays twenty seconds');
+  pass(2000);
+  assert.equal(root.innerHTML, '');
+});

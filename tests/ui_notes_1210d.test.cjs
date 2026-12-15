@@ -105,7 +105,7 @@ test('after a rookie option the roster is read again and the changed contract li
 
 test('when the market days end the game goes straight on to late summer, with no recap stop', () => {
   const card = read('app-player-card.js');
-  assert.match(card, /if \(done && result\.result\?\.status !== "late_summer"\) \{\n\s*const finish = await action\("advance_free_agency", \{ \.\.\.savePayload\(\), team: userTeam\(\), mode: "end", seed: 7 \}\);/);
+  assert.match(card, /if \(done && result\.result\?\.status !== "late_summer"\) \{\n\s*const finish = await action\("advance_free_agency", \{ \.\.\.savePayload\(\), team: userTeam\(\), mode: "end", seed: 7, interactive: true \}\);/);
   assert.match(card, /"Free agency is over: on to late summer\."/);
 });
 
