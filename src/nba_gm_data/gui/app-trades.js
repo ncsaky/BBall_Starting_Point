@@ -4,7 +4,8 @@
 function tradeRoomModalBody() {
   const user = userTeam();
   const market = Boolean(state.tradeMarketOpen);
-  const finder = state.tradeTab === "finder" && !market;
+  const pocketed = !market && Boolean(state.tradePocketOpen);   // PASS6-PLAN: the Pocketed tab (trade-pocket.js)
+  const finder = state.tradeTab === "finder" && !market && !pocketed;
   const acquiring = Boolean(state.tradeFinderTargetTeam);
   const scope = acquiring ? state.tradeFinderTargetTeam : state.tradeFinderScope || "";
   const partnerOptions = state.teams
@@ -16,8 +17,8 @@ function tradeRoomModalBody() {
   return `
     <div class="trade-room-toolbar tr-toolbar">
       <div class="trade-room-mode">
-        <div class="tabs tr-tabs" aria-label="Trade tools"><button type="button" data-trade-tab="builder" ${tab(!finder && !market)}>Builder</button><button type="button" data-trade-tab="finder" ${tab(finder)}>Finder</button></div>
-        ${!finder && !market && state.tradeWorkspaceDrafts?.finder ? '<button type="button" class="tr-text-button" data-back-finder>‹ Back to results</button>' : ""}
+        <div class="tabs tr-tabs" aria-label="Trade tools"><button type="button" data-trade-tab="builder" ${tab(!finder && !market && !pocketed)}>Builder</button><button type="button" data-trade-tab="finder" ${tab(finder)}>Finder</button>${globalThis.TradePocket ? `<button type="button" data-trade-pocket ${tab(pocketed)}>Pocketed</button>` : ""}</div>
+        ${!finder && !market && !pocketed && state.tradeWorkspaceDrafts?.finder ? '<button type="button" class="tr-text-button" data-back-finder>‹ Back to results</button>' : ""}
       </div>
       ${finder ? `
         <div class="tr-toolbar-controls">
@@ -36,7 +37,7 @@ function tradeRoomModalBody() {
             <label class="trade-partner-field" for="tradePartner"><span class="sr-only">Front office to read</span><select id="tradePartner">${partnerOptions}</select></label>
             <button type="button" class="tr-step" data-trade-team-step="1" aria-label="Next team">›</button>
           </div>
-        </div>` : `
+        </div>` : pocketed ? `<div class="tr-toolbar-controls"></div>` : `
         <div class="tr-toolbar-controls">
           <div class="trade-add-participant"><select id="tradeAddTeam" aria-label="Additional trade team"><option value="">Add a team…</option>${extraTeams.map(team => `<option value="${escapeAttr(team.abbrev)}">${escapeHtml(team.abbrev)} ${escapeHtml(team.name || "")}</option>`).join("")}</select><button type="button" class="tr-text-button" data-trade-add-team aria-label="Add team to trade" ${(state.tradeAdditionalTeams || []).length >= 4 ? "disabled" : ""}>Add</button></div>
         </div>`}
@@ -162,7 +163,7 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
     <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${counted.length ? tradeSideTotalBar(counted, total, participants, colorOf, team) : ""}${compare}${remove}</header>
-    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
+    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}${options.plain ? "" : globalThis.TradePocket?.goneTiles?.(team) || ""}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
   </section>`;
@@ -242,6 +243,7 @@ async function openTradeMarketBoard() {
 
 async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {}) {
   state.tradeMarketOpen = Boolean(options.market);
+  state.tradePocketOpen = Boolean(options.pocket);
   // A talk's Counter opens its deal here (trade-talks.js openInBuilder); any other way in is the plain builder.
   state.tradeTalkCounter = options.talkCounter || null;
   if (state.tradeAdditionalSave !== state.currentSave) {
@@ -506,14 +508,17 @@ function wireTradeRoom() {
     renderTradeRoom();
   })()));
   root.querySelector(".tabs")?.addEventListener("click", (event) => {
+    if (event.target.closest("button[data-trade-pocket]")) return globalThis.TradePocket?.open?.();
     const button = event.target.closest("button[data-trade-tab]");
     if (!button) return;
-    const wasMarket = state.tradeMarketOpen;
+    const wasMarket = state.tradeMarketOpen || state.tradePocketOpen;
     state.tradeMarketOpen = false;
+    state.tradePocketOpen = false;
     if (wasMarket && button.dataset.tradeTab === state.tradeTab) return renderTradeRoom();
     handle(switchTradeWorkspace(button.dataset.tradeTab));
   });
   if (state.tradeMarketOpen) renderTradeMarket(root);
+  else if (state.tradePocketOpen && globalThis.TradePocket) globalThis.TradePocket.render(root);
   else if (state.tradeTab === "finder") renderTradeFinder(root);
   else renderTradeBuilder(root);
 }
@@ -859,6 +864,7 @@ function renderTradeBuilder(root) {
   body.querySelectorAll("[data-trade-team-roster]").forEach((button) => button.addEventListener("click", () => openTeamRosterCard(button.dataset.tradeTeamRoster)));
   wireDashboardPlayerCards(body);
   globalThis.TradeHelp?.afterBuilder?.(body, {view, multi, candidate});  // PASS2-1213: Find pick years, Send elsewhere
+  globalThis.TradePocket?.afterBuilder?.(body, {view, multi, candidate, empty});  // PASS6-PLAN: Pocket, a restored deal
 }
 
 // The trade partner's picker (previous / logo / select / next): in the deal's side header, and at the head of the

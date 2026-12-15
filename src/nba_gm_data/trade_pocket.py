@@ -473,7 +473,9 @@ def deal_status(active: dict[str, Any], save: dict[str, Any], deal: dict[str, An
                     because=legality["reasons"][0]["text"])
     else:
         other = next((r for r in legality["reasons"] if r["kind"] not in {"hold", "window"}), legality["reasons"][0])
-        view.update(state="illegal", words="Not legal", because=other["text"])
+        dated = next((r for r in legality["reasons"] if r["kind"] in {"hold", "window"} and r is not other), None)
+        view.update(state="illegal", words="Not legal",
+                    because=" ".join(r["text"] for r in (other, dated) if r))
     return view
 
 
@@ -626,7 +628,7 @@ def calendar_plan(canonical: dict[str, Any], save: dict[str, Any], day: str, act
     approved = save.get("postseason_entry_confirmed") == boundary or bool((save.get("playoff_state") or {}).get("games"))
     if not approved and day <= boundary and phase not in {"play_in", "playoffs"}:
         stops.append({"date": boundary, "kind": "postseason", "label": "Regular season ends",
-                      "text": f"The regular season ends before {_short_date(boundary)}: the sim stops there first."})
+                      "text": f"The sim stops at the end of the regular season ({_short_date(boundary)}) first."})
     try:
         lottery = lottery_pause_date(save, day, far)
     except Exception:  # noqa: BLE001
@@ -648,7 +650,7 @@ def calendar_plan(canonical: dict[str, Any], save: dict[str, Any], day: str, act
     for deal in pocket_record(save, user_id)["deals"]:
         if deal.get("remind") and deal.get("remind_date") and not deal.get("reminded_on"):
             marks.append({"date": deal["remind_date"], "kind": "pocket", "deal_id": deal["id"],
-                          "label": f"Pocketed deal {_quoted(deal)} could be made from today"})
+                          "label": f"Your pocketed deal {_quoted(deal)} can be made from this day"})
     marks = [m for m in marks if m["date"] >= day]
     marks.sort(key=lambda row: row["date"])
     return {"today": day, "stops": stops, "marks": marks, "first_stop": stops[0] if stops else None}

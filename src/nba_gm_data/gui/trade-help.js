@@ -11,8 +11,12 @@
    proposal in the Trade Builder and asks every team the normal way; nothing is offered or traded until you accept
    there. A proposal used from the builder can be undone ("My deal") back to the deal you had.
 
+   - "Redirect" on a player coming to you in an ordinary two-team deal you are building (PASS6-PLAN): the same search
+     for him, straight from his row; "Use this" turns the deal into the routed three-team deal. Where the rules don't
+     allow it (he can't be traded yet), it says why instead.
+
    Hooks: renderTradeBuilder calls TradeHelp.afterBuilder(body, {view, multi, candidate}); wireOfferButtons calls
-   TradeHelp.wireOffers(root, offers).
+   TradeHelp.wireOffers(root, offers); tradeDealTile asks TradeHelp.redirectControl(asset) for an incoming player.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -243,12 +247,67 @@
     await loadLegs(item.legs, item.pick_rules, {kind: "offers"});
   }
 
+  // ------------------------------------------------------------------ Redirect while building (PASS6-PLAN)
+
+  function redirectControl(asset) {
+    const id = String(asset?.id || asset?.value || "");
+    if (!id || asset?.kind !== "player") return "";
+    return `<button type="button" class="tr-text-button th-redirect" data-th-redirect="${attr(id)}" title="Send him straight to a third team in this deal">Redirect</button>`;
+  }
+
+  // The two-team deal on the Builder's table, as an offer's proposal.
+  function builderTwoTeam() {
+    const spec = (asset) => ({kind: asset.kind, value: asset.id || asset.value});
+    return {proposal: {from_team_id: userAbbrev(), to_team_id: state.tradePartner,
+      from_assets: (state.selectedFrom || []).map(spec), to_assets: (state.selectedTo || []).map(spec)},
+      ui_pick_rules: g("tradePickRulesRequest")?.() || []};
+  }
+
+  // Why he can't be sent on from here, or "" when the search can run.
+  function redirectBlocked(asset) {
+    const name = asset?.name || asset?.label || "He";
+    if (!asset) return "He is no longer in this deal.";
+    if ((state.tradeAdditionalTeams || []).length) return "In a deal with more teams, choose where each player goes in his row.";
+    if (asset.trade_hold) {
+      const until = asset.trade_hold.until;
+      const when = until ? (g("shortDate") ? g("shortDate")(until) : until) : "";
+      return `${name} can't be traded${when ? ` until ${when}` : " yet"}, so he can't be sent on to another team either.`;
+    }
+    return "";
+  }
+
+  // The search's table is wide (team, answer, what you get and pay, payroll now and next year, roster): it opens over
+  // the deal, on the conditions pop-up's glass card, and Back (or a click outside) closes it.
+  function wireRedirect(body) {
+    body.querySelectorAll("[data-th-redirect]").forEach((button) => button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const id = button.dataset.thRedirect;
+      const asset = (state.selectedTo || []).find((row) => String(row.id || row.value) === id);
+      const title = `Send ${lastName(asset?.name || asset?.label)} elsewhere`;
+      const layout = body.querySelector(".trade-builder-layout") || body;
+      layout.querySelector(".th-redirect-pop")?.remove();
+      layout.insertAdjacentHTML("beforeend", `<div class="tr-terms-pop th-redirect-pop" role="dialog" aria-label="${attr(title)}"><div class="tr-terms-card th-redirect-card"></div></div>`);
+      const pop = layout.querySelector(".th-redirect-pop");
+      const card = pop.querySelector(".th-redirect-card");
+      pop.addEventListener("click", (click) => { if (click.target === pop || click.target.closest("[data-th-back]")) pop.remove(); });
+      const why = redirectBlocked(asset);
+      if (why) {
+        const {panel} = openPanel(card, [], title);
+        panel.querySelector(".th-body").innerHTML = `<p class="th-none">${esc(why)}</p>`;
+        return;
+      }
+      runPreview(card, [], title, "trade_redirect", {candidate: builderTwoTeam(), player_id: id}, redirectMarkup, useInBuilder)
+        .finally(() => { if (!card.querySelector(".th-panel")) pop.remove(); });
+    }));
+  }
+
   // ------------------------------------------------------------------ hooks
 
   function afterBuilder(body, {view, multi, candidate} = {}) {
     if (view !== "deal" || !body) return;
     const aside = body.querySelector(".tr-verdict");
     if (!aside) return;
+    if (!multi && !state.tradeTalkCounter) wireRedirect(body);
     const undo = state.tradeHelpUndo;
     if (undo) {
       const back = document.createElement("button");
@@ -313,5 +372,5 @@
     });
   }
 
-  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers};
+  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers, redirectControl, redirectBlocked, builderTwoTeam};
 })();
