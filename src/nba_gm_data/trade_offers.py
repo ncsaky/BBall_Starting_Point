@@ -145,16 +145,30 @@ def _rival_floor(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     """The best rival bid for a player the partner is shopping, read on a copy of the ledger (a private check writes
     no bid)."""
     from .trade_market import user_offer_competition
-    if not ((save.get("trade_market") or {}).get("shopping")):
+    ledger = save.get("trade_market") or {}
+    shopping = ledger.get("shopping") or {}
+    ids = {str(a.get("id")) for a in _all_assets(candidate) if a.get("kind") == "player"}
+    shopped = {pid: shopping[pid] for pid in ids if pid in shopping}
+    if not shopped:
         return None, None
-    scratch = {**save, "trade_market": deepcopy(save.get("trade_market") or {})}
+    scratch = {**save, "trade_market": {**ledger, "shopping": deepcopy(shopped)}}
     try:
         competition = user_offer_competition(active, scratch, candidate, user_id, today)
     except Exception:  # noqa: BLE001 - a ledger the market code cannot read: no rival floor
         return None, None
     if not competition:
         return None, None
+    seller = _evaluation(candidate, competition.get("seller_id") or "")
+    if seller.get("accepted") and not competition.get("beaten"):
+        return None, competition  # his own check takes it and it leads the bids (or he prefers it): no floor
     return competition.get("required_price"), competition
+
+
+def _all_assets(candidate: dict[str, Any]) -> list[dict[str, Any]]:
+    proposal = candidate.get("proposal") or {}
+    if proposal.get("transfers"):
+        return [a for leg in proposal["transfers"] for a in leg.get("assets") or []]
+    return [*(proposal.get("from_assets") or []), *(proposal.get("to_assets") or [])]
 
 
 def floors(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any], partner: str, user_id: str,
@@ -171,17 +185,23 @@ def floors(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, An
             premium = 0.0
         out["standing"] = premium or None
     rival, competition = _rival_floor(active, save, candidate, user_id, today)
-    if rival is not None and (competition or {}).get("seller_id") == partner:
+    if (competition or {}).get("seller_id") == partner:
         out["rival"], out["competition"] = rival, competition
     if two_team:
         pkg = package or package_of(candidate)
         check = memory_check(active, save, partner, user_id, pkg, None, _scale(candidate, partner), today)
-        if check and check.get("floor"):
+        if check and check.get("floor") is not None:
             out["memory"] = check["floor"]
             out["memory_check"] = check
     values = [v for v in (out["standing"], out["rival"], out["memory"]) if v is not None]
     out["needed"] = max(values) if values else None
     return out
+
+
+def _price(candidate: dict[str, Any], partner: str) -> float:
+    from .trade_market import evaluation_price
+    evaluation = _evaluation(candidate, partner)
+    return evaluation_price(evaluation) if evaluation else 0.0
 
 
 def _scale(candidate: dict[str, Any], partner: str) -> float:
@@ -223,7 +243,8 @@ def private_read(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         competition = floor.get("competition") or {}
         if competition.get("player_name") and row["band"] != "no":
             row["market"] = f"Other teams are bidding for {competition['player_name']}."
-        if floor.get("memory") is not None and row["band"] != "no":
+        memory = floor.get("memory_check") or {}
+        if memory and row["band"] != "no" and _price(candidate, partner) < memory["floor"]:
             row["memory"] = "He remembers a better offer you made."
         teams.append(row)
     worst = min(teams, key=lambda row: BAND_ORDER.index(row["band"]))
@@ -498,8 +519,9 @@ def _anchor_ref(entry: dict[str, Any]) -> float | None:
 def memory_check(active: dict[str, Any], save: dict[str, Any], partner: str, user_id: str,
                  package: dict[str, Any] | None, price: float | None, scale: float, today: str) -> dict[str, Any] | None:
     """The remembered offer (his yes or his counter that never became a trade) he would hold a new offer about the
-    same main piece against, or None: {"entry", "strength", "why", "floor" (what his price must reach while the
-    memory lasts, or None), "worse" (``price`` is materially below your earlier offer)}."""
+    same main piece against, or None: {"entry", "strength", "why", "floor", "worse"}. ``floor`` is what his price
+    must reach while the memory lasts: your earlier offer's price less MATERIAL at full strength, the allowed drop
+    growing as the memory fades (MATERIAL / strength). ``worse``: ``price`` is below it, so he reacts."""
     if not package or package.get("transfers"):
         return None
     piece = main_piece(active, package, partner)
@@ -512,10 +534,10 @@ def memory_check(active: dict[str, Any], save: dict[str, Any], partner: str, use
         if power <= 0.0:
             continue
         material = MATERIAL * max(1.0, float(entry.get("scale") or 1.0), scale)
-        floor = power * (ref - material)
-        check = {"entry": entry, "strength": power, "why": why, "floor": round(floor, 3) if floor > 0 else None,
-                 "worse": price is not None and price < ref - material, "ref": ref}
-        if best is None or (check["worse"], floor) > (best["worse"], best["floor"] or -1e9):
+        floor = round(ref - material / power, 3)
+        check = {"entry": entry, "strength": power, "why": why, "floor": floor,
+                 "worse": price is not None and price < floor, "ref": ref}
+        if best is None or floor > best["floor"]:
             best = check
     return best
 

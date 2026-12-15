@@ -135,6 +135,8 @@ def talk_kind(offer: dict[str, Any], user_id: str | None) -> str | None:
     proposal = offer.get("proposal") or {}
     if not user_id:
         return None
+    if (offer.get("offer_context") or {}).get("source") == OFFER_SOURCE:
+        return "offer"  # PASS6-NEGO: an offer you made from the Trade Builder (trade_offers.py)
     if proposal.get("transfers"):
         teams = {t for leg in proposal["transfers"] for t in (leg.get("from_team_id"), leg.get("to_team_id"))}
         return "multi" if user_id in teams and subject_id(offer, user_id) else None
@@ -181,6 +183,8 @@ def subject_id(offer: dict[str, Any], user_id: str | None = None) -> str | None:
 def partner_id(offer: dict[str, Any], user_id: str | None) -> str | None:
     """The AI team you talk to: in a three-team deal the one paying you (the payer of a salary-for-picks deal, else
     the team sending you the most)."""
+    if (offer.get("offer_context") or {}).get("source") == OFFER_SOURCE and (offer.get("talk") or {}).get("partner_id"):
+        return offer["talk"]["partner_id"]
     legs = _legs(offer)
     if legs:
         payer = (offer.get("offer_context") or {}).get("payer_team_id")
@@ -204,6 +208,8 @@ def group_key(offer: dict[str, Any], user_id: str | None) -> str:
     kind = talk_kind(offer, user_id)
     if kind in {"buy", "sell"}:
         return f"talk|{partner_id(offer, user_id)}|{subject_id(offer)}"
+    if kind == "offer":
+        return f"offer|{(offer.get('proposal') or {}).get('id') or offer.get('id')}"
     return _tx().trade_offer_fingerprint(offer)
 
 
@@ -213,6 +219,7 @@ def is_shopping_call(offer: dict[str, Any]) -> bool:
 
 SHOPPING_SOURCE = "ai_shopping_talk"
 CALL_SOURCE = "user_call"     # TALKS-YOU-CALL: a talk you opened by calling an AI team
+OFFER_SOURCE = "user_offer"   # PASS6-NEGO: an offer you made from the Trade Builder (trade_offers.OFFER_SOURCE)
 
 
 def is_user_call(offer: dict[str, Any]) -> bool:
@@ -1753,10 +1760,20 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         if not can_ask_else(talk):
             raise TalkError("There is no offer of theirs on the table to ask about.")
         _anything_else(active, save, offer, talk, payload, user_id, today)
+    elif move == "make_offer" and talk["kind"] == "offer":
+        if talk["stage"] not in {"build", "offer"} or not can_counter(talk):
+            raise TalkError("You can't change this offer here.")
+        from .trade_offers import reoffer
+        reoffer(active, save, offer, talk, payload, user_id, today)
+    elif move == "walk_away" and talk["kind"] == "offer":
+        from .trade_offers import withdraw
+        withdraw(active, save, offer, talk, today)
+    elif talk["kind"] == "offer":
+        raise TalkError("That move is not part of your offer talks.")
     elif move == "make_offer":
         if talk["stage"] not in {"build", "offer"} or not can_counter(talk):
             raise TalkError("You can't make your own offer in these talks.")
-        _your_offer(active, save, offer, talk, payload, user_id, today)
+        _talk_offer(active, save, offer, talk, payload, user_id, today)
     elif move == "not_now" and talk["kind"] == "buy":
         ids = list(talk["options"]) if talk["stage"] == "opener" else [talk.get("chosen") or talk["subject_id"]]
         remember_not_available(save, partner, ids, today)
@@ -1825,7 +1842,7 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
             _close(talk, "walked_away")
     else:
         raise TalkError(f"Unknown move: {move}")
-    if talk.get("stage") != "over":
+    if talk.get("stage") != "over" and talk.get("kind") != "offer":
         remember_position(active, talk, today)  # TALKS-CALLBACK: what a callback compares against
     note = standing_note(save, partner, abbrev, today, before)
     if note and talk.get("thread"):
@@ -1857,6 +1874,12 @@ def moves(talk: dict[str, Any]) -> list[str]:
     """The moves open to you now (the GUI draws exactly these). Asking for more stays open after its last offer:
     that is pressing (trade_standing.py), and the GUI says so."""
     stage = talk.get("stage")
+    if talk.get("kind") == "offer":  # PASS6-NEGO: your offer from the Builder: accept his yes or counter, change, withdraw
+        if stage == "offer":
+            return ["accept"] + (["make_offer"] if can_counter(talk) else []) + ["walk_away"]
+        if stage == "build":
+            return (["make_offer"] if can_counter(talk) else []) + ["walk_away"]
+        return []
     if stage == "opener":
         out = ["ask_about", "not_available", "best_offer"] + (["not_now"] if talk.get("kind") == "buy" else [])
         # Pass 4: back to the question after one player was ruled out: a plain way to end the whole talk too.
@@ -1886,6 +1909,8 @@ def moves(talk: dict[str, Any]) -> list[str]:
 
 def can_counter(talk: dict[str, Any]) -> bool:
     """Your own package can go on the table in two-team talks (not a premium offer, which is final as made)."""
+    if talk.get("kind") == "offer":
+        return not talk.get("multi")
     return talk.get("kind") in {"buy", "sell"} and talk.get("origin") != "premium"
 
 
@@ -2464,10 +2489,32 @@ def _lowball_cost(active: dict[str, Any], save: dict[str, Any], offer: dict[str,
     return False
 
 
-def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+def _talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
                 payload: dict[str, Any], user_id: str, today: str) -> None:
+    """Your own package in a talk (``_your_offer``), remembered by that GM with his answer (PASS6-NEGO,
+    trade_offers.py). A materially worse version of an offer he would have taken, while he remembers it, gets his
+    reaction: he points to the earlier offer, and it costs you a little with him."""
+    from . import trade_offers as offers
+    from . import trade_standing as standing
+    if talk.get("chosen") is None:
+        talk["chosen"] = talk["subject_id"]
+    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
+    memory = _your_offer(active, save, offer, talk, payload, user_id, today)
+    offers.record_talk_offer(active, save, offer, talk, package, user_id, today)
+    if memory and memory.get("worse"):
+        standing.change(save, talk["partner_id"], today, gm=round(offers.MEMORY_GM * memory["strength"], 2),
+                        why="went back on a better offer")
+        last = next((line for line in reversed(talk.get("thread") or []) if line.get("who") == "them"), None)
+        if last is not None:
+            last["text"] = f"{offers._memory_lead(memory, today)} {last['text']}"
+
+
+def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+                payload: dict[str, Any], user_id: str, today: str) -> dict[str, Any] | None:
     """You put your own package on the table. The AI answers with its own unchanged check: yes (the deal is on the
-    table for you to accept), a counter (its near-miss counter, else its price on its ladder), or no."""
+    table for you to accept), a counter (its near-miss counter, else its price on its ladder), or no. PASS6-NEGO:
+    what he remembers of a better offer of yours about this player joins the floors (``trade_offers.memory_check``);
+    returns that memory check (None when there is none)."""
     from .trade_counters import package_key, user_counter
     from .trade_market import record_dealing
     partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
@@ -2482,8 +2529,13 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     if legality.get("status") != "legal":
         issue = rule_words(next(iter(legality.get("issues") or []), ""))
         talk["thread"].append(_line("them", "That one can't go through." + (f" {issue}" if issue else ""), today))
-        return
+        return None
     needed = _needed_price(save, offer, talk, today)
+    from .trade_offers import memory_check
+    memory = memory_check(active, save, partner, user_id, package, partner_price(candidate, partner),
+                          tvs.evaluation_scale(_partner_eval_of(candidate, partner)), today)
+    if memory and memory.get("floor") is not None:
+        needed = memory["floor"] if needed is None else max(needed, memory["floor"])
     beaten = talk.get("min_price") is not None and partner_price(candidate, partner) < talk["min_price"]
     rival = _rival_line(active, save, talk["chosen"]) if beaten else ""
     chain = talk.setdefault("chain", [])
@@ -2492,7 +2544,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         mine = _package(candidate, partner, user_id)
         talk.update(stage="offer", table={**mine, "agreed": True}, final=True, asks_left=0)
         talk["thread"].append(_line("them", "You have a deal.", today))
-        return
+        return memory
     chain.append({"package": key})
     evaluation = _partner_eval_of(candidate, partner)
     gap = float(evaluation.get("net_value") or 0.0) - float(evaluation.get("acceptance_threshold") or 0.0)
@@ -2501,7 +2553,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     if lowball and _lowball_cost(active, save, offer, talk, today):
         talk["thread"].append(_line("them", f"We're not getting anywhere. {abbrev} is moving on.", today))
         _close(talk, "they_walked")
-        return
+        return memory
     counters = sum(1 for c in chain if c.get("asking_net") is not None)
     counter = None
     if not lowball and counters <= _comfort(active, save, offer, talk, today):
@@ -2523,7 +2575,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         if change and final:
             answer += " That's our final offer."
         talk["thread"].append(_line("them", (rival + " " if beaten else "") + answer, today))
-        return
+        return memory
     # A rejected follow-up shouldn't reset a negotiated deal to the opening price.
     if talk.get("table"):
         try:
@@ -2532,7 +2584,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
             standing = None
         if standing and _partner_says_yes(standing, partner, needed):
             talk["thread"].append(_line("them", "No. Our last offer stands.", today))
-            return
+            return memory
         talk.update(table=None, stage="build")
     # TALKS-CALLBACK: a near miss it has no counter for: it takes a few days to think it over and calls you back
     # (``talk_callbacks``), with a yes only if its own check accepts your package then.
@@ -2541,7 +2593,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         talk["thinking"] = {"date": _day(today), "package": package}
         talk["thoughts"] = int(talk.get("thoughts") or 0) + 1
         talk["thread"].append(_line("them", "Let us think about it. We'll get back to you.", today))
-        return
+        return memory
     # No deal and no near-miss counter: it points you to its price on its own ladder (which only moves when you ask
     # for more, within its patience), or says no when it has nothing that works.
     newly_final = False
@@ -2569,12 +2621,13 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         tail = _final_words(offer, talk) if newly_final else ""
         talk["thread"].append(_line("them", f"{line} {_offer_line(active, talk, package, best=talk['final'])}{tail}",
                                     today))
-        return
+        return memory
     talk["stage"] = "build"
     answer = "That's well short. We don't see a deal there." if lowball else "That doesn't work for us."
     if talk.get("condition"):
         answer += f" Only a historic offer moves him: {talk['condition']}."  # PASS1-1213: the condition, again
     talk["thread"].append(_line("them", f"{rival} We'd need more." if beaten else answer, today))
+    return memory
 
 
 def _table_words(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], user_id: str) -> str:
@@ -3066,6 +3119,9 @@ def live_pieces(offer: dict[str, Any], user_id: str | None, *, whole: bool = Fal
     talk = offer.get("talk") or {}
     kind = talk_kind(offer, user_id)
     proposal = offer.get("proposal") or {}
+    if kind == "offer":  # PASS6-NEGO: the deal on the table, else your last offer
+        package = current_package(talk) or talk.get("last_package") or proposal
+        return [(a, team) for team, assets in _sides_of(package) for a in assets if a.get("id")]
     if whole or kind is None or (kind == "multi" and talk.get("stage") != "offer"):
         return [(a, team) for team, assets in _sides_of(proposal) for a in assets if a.get("id")]
     pieces = []
