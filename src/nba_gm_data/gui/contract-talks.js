@@ -1181,7 +1181,11 @@
       inst.ui.stance = t.status === "before" ? "none" : "offer";
     };
 
+    // More's click-away listener (set by openMenu). A redraw with the menu open drops it: the new menu starts closed,
+    // and a listener left behind would close every later menu on the press that picks an item (review, Dec 14).
+    let menuOff = null;
     function paint(t, prev, typing) {
+      menuOff?.(); menuOff = null;
       if (t.status === "signed" && !t.payroll && options.payroll) { try { t.payroll = withSignedDeal(options.payroll(t), t); } catch { /* chart unavailable */ } }
       inst.talks = t;
       inst.sending = null;   // the page below is drawn new: a move shown as sent is answered by now
@@ -1347,7 +1351,6 @@
     const terms = () => quoteTerms();
     const setLoading = (on) => { el.classList.toggle("is-busy", on); };
     // More: a small menu of the quieter moves. Escape or a click elsewhere closes it, and focus goes back to its button.
-    let menuOff = null;
     function closeMenu(refocus) {
       const btn = el.querySelector("[data-ct-more]"), menu = el.querySelector(".cx-menu");
       if (!menu || menu.hidden) return false;
@@ -1746,17 +1749,20 @@
     }
     // Home's refresh draws the screen again (his page, or Home if the user has gone back to it): whatever he had
     // scrolled keeps its place (pass 4: the depth chart went back to the top when the refresh landed).
-    const restore = scrollPlaces();
-    try { await globalThis.refreshHome?.(); } catch { /* best effort */ }
+    // Pass 4 (the June walkthrough): Home's own lists are kept by CardPages.keepScrolls, noted as the old board comes
+    // down, so a Back pressed before the refresh lands keeps the depth chart's rows too.
+    const keep = globalThis.CardPages?.keepScrolls;
+    const restore = scrollPlaces(typeof keep === "function" ? ".pages-page:not(.pages-detail)" : "");
+    try { await (typeof keep === "function" ? keep(() => globalThis.refreshHome?.()) : globalThis.refreshHome?.()); } catch { /* best effort */ }
     restore();
   }
   // Every list scrolled on screen now, found again after a redraw by its tag, classes and place among its likes.
-  function scrollPlaces() {
+  function scrollPlaces(skip = "") {
     if (typeof document === "undefined" || !document.querySelectorAll || typeof CSS === "undefined") return () => {};
     const sel = (n) => `${n.tagName.toLowerCase()}${[...n.classList].filter((c) => !c.startsWith("is-")).map((c) => `.${CSS.escape(c)}`).join("")}`;
     const kept = [];
     for (const n of document.querySelectorAll("body *")) {
-      if (n.scrollTop > 0 && n.offsetParent !== null && n.classList.length) {
+      if (n.scrollTop > 0 && n.offsetParent !== null && n.classList.length && !(skip && n.closest?.(skip))) {
         const s = sel(n);
         kept.push({n, s, i: [...document.querySelectorAll(s)].indexOf(n), top: n.scrollTop});
       }
