@@ -2350,7 +2350,8 @@ def expire_calls(save: dict[str, Any], today: str) -> int:
         if (item.get("talk") or {}).get("thinking"):
             continue  # it owes you an answer
         thread = (item.get("talk") or {}).get("thread") or []
-        last = max([str(line.get("date") or "") for line in thread] + [str(context.get("created_date") or "")])
+        last = max([str(line.get("date") or "") for line in thread] + [str(context.get("created_date") or ""),
+                                                                       str(context.get("idle_from") or "")])
         if last and _days_between(last, today) >= CALL_DAYS:
             context["status"] = "call_lapsed"
             context["responded_date"] = _day(today)
@@ -2679,7 +2680,8 @@ def position_change(active: dict[str, Any], talk: dict[str, Any], today: str) ->
 def last_active(offer: dict[str, Any]) -> str:
     context = offer.get("offer_context") or {}
     dates = [str(line.get("date") or "") for line in (offer.get("talk") or {}).get("thread") or []]
-    dates += [str(context.get("created_date") or ""), str(context.get("last_proposed_date") or "")]
+    dates += [str(context.get("created_date") or ""), str(context.get("last_proposed_date") or ""),
+              str(context.get("idle_from") or "")]   # PASS 6: a calendar jump's end (hold_through_jump)
     return max(d for d in dates + [""] if d is not None)[:10]
 
 
@@ -3275,6 +3277,29 @@ def _carry_on_saved(save: dict[str, Any], offer: dict[str, Any], talk: dict[str,
         return None
     _back_to_the_others(offer, talk, [ruled], rest)
     return f"Would you move {_name_list([_saved_name(talk, offer, p) for p in rest])}?"
+
+
+def hold_through_jump(save: dict[str, Any], day: str) -> int:
+    """PASS 6: the calendar's jumps (the end of free agency to September 1, the preseason to October 1) skip the days
+    a GM could answer on. Every open talk, offer and call stands from the jump's end: its quiet days count from `day`
+    (``last_active``, ``expire_calls``), and a final offer whose answer-by day the jump passed gets its usual two days
+    from `day`. Before this, an offer that came on July 14 lapsed on the first day after the jump, unseen. Returns how
+    many were held."""
+    day = _day(day)
+    held = 0
+    for offer in save.get("user_trade_offers") or []:
+        context = offer.get("offer_context") or {}
+        if context.get("status") != "pending_user_review":
+            continue
+        context["idle_from"] = max(str(context.get("idle_from") or ""), day)
+        final = context.get("final_offer") or {}
+        if final.get("respond_by") and str(final["respond_by"])[:10] < day:
+            old = str(final["respond_by"])[:10]
+            final["respond_by"] = _after(day, 2)
+            if final.get("text"):
+                final["text"] = str(final["text"]).replace(old, final["respond_by"])
+        held += 1
+    return held
 
 
 def lapse_idle_talks(save: dict[str, Any], today: str) -> int:

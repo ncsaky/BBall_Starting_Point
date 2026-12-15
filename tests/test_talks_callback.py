@@ -257,6 +257,30 @@ class LapseTests(Base):
         self.assertEqual(thinking["offer_context"]["status"], "pending_user_review")
         self.assertEqual(shopping["offer_context"]["status"], "pending_user_review")
 
+    def test_a_calendar_jump_does_not_eat_the_days_to_answer(self):
+        # PASS 6: free agency ends July 15 and the calendar jumps to September 1. An offer from July 14, a call from
+        # July 14 and a final offer due July 16 all stand from September 1: none lapses the first day after the jump.
+        save = {"meta": {"user_team_id": USER}, "user_trade_offers": []}
+        idle = ai_offer("o1")
+        idle["offer_context"]["last_proposed_date"] = "2035-07-14"
+        call = ai_offer("o2", subject="u2")
+        call["offer_context"].update({"source": talks.CALL_SOURCE, "created_date": "2035-07-14"})
+        final = ai_offer("o3", subject="u3")
+        final["offer_context"].update({"last_proposed_date": "2035-07-14", "final_offer": {
+            "respond_by": "2035-07-16", "text": "Final offer from ATL: take it or leave it by 2035-07-16 (impatient)."}})
+        save["user_trade_offers"] += [idle, call, final]
+        self.assertEqual(talks.hold_through_jump(save, "2035-09-01"), 3)
+        self.assertEqual(final["offer_context"]["final_offer"]["respond_by"], "2035-09-03")
+        self.assertIn("2035-09-03", final["offer_context"]["final_offer"]["text"])
+        from nba_gm_data.trade_market import expire_final_offers
+        self.assertEqual(expire_final_offers(save, "2035-09-02"), 0)
+        self.assertEqual(talks.lapse_idle_talks(save, "2035-09-02"), 0)
+        self.assertEqual(talks.lapse_idle_talks(save, "2035-09-08"), 1, "a call still lapses after its week")
+        self.assertEqual(call["offer_context"]["status"], "call_lapsed")
+        self.assertEqual(expire_final_offers(save, "2035-09-04"), 1, "a final offer after its two days")
+        self.assertEqual(talks.lapse_idle_talks(save, "2035-09-15"), 1, "an offer after its two weeks")
+        self.assertEqual(idle["offer_context"]["status"], "talk_lapsed")
+
 
 class NoticeTests(unittest.TestCase):
     def test_a_call_back_is_reported_once(self):

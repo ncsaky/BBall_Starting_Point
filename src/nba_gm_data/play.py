@@ -7671,6 +7671,8 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     from .contract_talks import alert_ids, catch_up as contract_talks_catch_up, new_alerts
     alerts_before = alert_ids(save)
     contract_talks_catch_up(canonical, save, f"{end_year}-09-01")
+    from .trade_talks import hold_through_jump
+    hold_through_jump(save, f"{end_year}-09-01")   # PASS 6: open trade talks stand from the jump's end
     write_save(save_path, save)
     print("Free agency complete. Training camp is next.")
     return {"status": "done", "talk_calls": new_alerts(save, alerts_before)}
