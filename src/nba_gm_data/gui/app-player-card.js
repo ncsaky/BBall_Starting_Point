@@ -1363,7 +1363,8 @@ async function advanceReSigning(mode) {
 
 async function advanceFreeAgency(mode) {
   const watch = typeof freeAgencyWatchList === "function" ? freeAgencyWatchList() : null;
-  let result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7 });
+  // interactive: the game's own button. "Sim to end" stops after a market day on which an agent calls you (PASS6-CALL).
+  let result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7, interactive: true });
   if (result.status === "decision_needed") {
     // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
     showToast(result.reason || "Match or pass on the offer sheet first.", true);
@@ -1371,12 +1372,21 @@ async function advanceFreeAgency(mode) {
     window.CardPages?.go?.("free-agency");
     return;
   }
+  if (result.status === "talk_call") {
+    // PASS6-CALL: an agent called this morning with an offer good for today: the market waits for your answer.
+    await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+    showSimTalkNotices(result.talk_stops || []);
+    showToast(`Market day ${result.room?.state?.day || ""}: ${result.reason || "an agent called."}`);
+    if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, result.room);
+    return;
+  }
+  const calls = [...(result.talk_stops || [])];
   const done = result.room?.state?.status === "completed";
   const lastDay = result.room;
   // UI notes Dec 10 night: no stop on a signing-day recap. When the market days are over the game goes straight on to
   // late summer (the same step "Go to late summer" takes from a save that stopped there before).
   if (done && result.result?.status !== "late_summer") {
-    const finish = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode: "end", seed: 7 });
+    const finish = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode: "end", seed: 7, interactive: true });
     if (finish.status === "decision_needed") {
       showToast(finish.reason || "Match or pass on the offer sheet first.", true);
       await refreshDashboardAfterPhaseMutation("freeagency", finish.room);
@@ -1384,9 +1394,11 @@ async function advanceFreeAgency(mode) {
       return;
     }
     result = finish;
+    calls.push(...(finish.talk_stops || []));
   }
   showToast(done ? "Free agency is over: on to late summer." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
   await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+  showSimTalkNotices(calls);   // an agent called this morning (one market day), or on the way to camp
   // A free agent you were in on signed today (with you or elsewhere): say so in a pop-up, not only on the wire.
   if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, lastDay);
 }

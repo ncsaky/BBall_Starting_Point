@@ -55,7 +55,7 @@ def watch_state() -> dict[str, Any] | None:
 
 
 def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_signals=None, opponent=None, calendar=None,
-                  offers=None, offer_count=None, next_game_plan=None, rotation_plan_list=None):
+                  offers=None, offer_count=None, next_game_plan=None, rotation_plan_list=None, talk_offers=None):
     callback = _listener.get()
     if callback is None:
         return
@@ -85,6 +85,9 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
         event["new_user_trade_offers"] = offers
     if offer_count is not None:
         event["pending_user_trade_offer_count"] = offer_count
+    if talk_offers is not None:
+        # PASS6-CALL: an offer from one of the user's players (or a free agent) arrived today (sim_watch.watch_talk_offer).
+        event["talk_offers"] = talk_offers
     if series_id:
         event["series_id"] = series_id
     if save.get("playoff_state"):

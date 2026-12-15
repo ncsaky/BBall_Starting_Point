@@ -452,6 +452,7 @@ def market_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: d
             record["called_back"] = day                  # his market dried up: he calls you
             ct._reopen(record, day, line=False, from_over=True)
             ct._say(record, day, {"kind": "agent", "text": ct._line(record, "dried_up"), "tag": "he_called"})
+            ct.offer_waiting(save, record, day, "dried_up")   # PASS6-CALL: news, alert, the sim watch's notice
     light = {"market_numbers": market["numbers"], "not_today_reason": market["reason"], "ask": ask,
              "leverage": record.get("leverage"), "display": {"rivals": rivals}}
     refresh_market(record, light, day)
@@ -461,7 +462,8 @@ def market_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: d
         # started waiting) he calls with an offer a little under the top of his range, good for today.
         wait.setdefault("ask", float(wait.get("ask") or ask))
         if not rivals and record["ranges"] and ask <= float(wait["ask"]) * (1.0 - DRIED_UP_ASK_DROP) + 1e-9:
-            ct._his_call(record, day)
+            # PASS6-CALL: good for today, the day the user is shown (simulate_free_agency_to_end stops after it).
+            ct.offer_waiting(save, record, day, "his_call", counter=ct._his_call(record, day))
 
 
 def _signed_elsewhere(record: dict[str, Any], team: dict[str, Any], day: str) -> None:

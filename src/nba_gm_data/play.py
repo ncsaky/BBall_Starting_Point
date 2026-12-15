@@ -6669,7 +6669,8 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
         )
     # CONTRACT-TALKS: the user's talks after the day is settled, asks have moved and the next day's bids are in
     # (his standing bid won or lost, new rival bids, the morning's numbers). A no-op without talks.
-    from .contract_talks import daily_update as contract_talks_day
+    from .contract_talks import alert_ids, daily_update as contract_talks_day, new_alerts
+    alerts_before = alert_ids(save)
     contract_talks_day(canonical, save, str(save["state"]["current_date"]))
     write_save(save_path, save)
     return {
@@ -6678,6 +6679,8 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
         "ask_adjusted_count": adjusted.get("ask_adjusted_count", 0),
         "ai_trade_news": [*(pre_trades.get("news") or []), *(post_trades.get("news") or [])],
         "offer_sheets_signed": [s["id"] for s in sheets],
+        # PASS6-CALL: a free agent (or one of your players) called you this morning; his offer is good for today.
+        "talk_calls": new_alerts(save, alerts_before),
     }
 
 
@@ -7543,7 +7546,11 @@ def adjust_free_agent_asks_state(save: dict[str, Any]) -> dict[str, Any]:
     return {"ask_adjusted_count": adjusted}
 
 
-def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user_team: str, seed: int, *, root: Path | None = None) -> dict[str, Any]:
+def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user_team: str, seed: int, *, root: Path | None = None,
+                                stop_for_calls: bool = False) -> dict[str, Any]:
+    """The rest of the first wave's market days, then the final roster repair. ``stop_for_calls`` (the game's own
+    button, never a scripted run): stop after the market day on which a free agent or one of your players calls you
+    with an offer (PASS6-CALL), so it can be answered on the day it is good for."""
     total_accepted = 0
     total_ai_trades = 0
     trade_news: list[dict[str, Any]] = []
@@ -7560,6 +7567,13 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
         total_accepted += int(result.get("accepted_count") or 0)
         total_ai_trades += len(result.get("ai_trade_news") or [])
         trade_news.extend(result.get("ai_trade_news") or [])
+        if stop_for_calls and result.get("talk_calls"):
+            # The market's last day ends with the roster repair, as below; the next "end" goes on to late summer.
+            last_day = (load_save(save_path).get("free_agency_state") or {}).get("status") == "completed"
+            filled = final_free_agency_roster_repair(canonical, save_path, seed) if last_day else {}
+            return {"status": "talk_call", "talk_calls": result["talk_calls"], "accepted_count": total_accepted,
+                    "auto_fill_count": filled.get("signed_count", 0), "ai_trade_count": total_ai_trades,
+                    "ai_trade_news": trade_news}
     auto_fill = final_free_agency_roster_repair(canonical, save_path, seed)
     return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades, "ai_trade_news": trade_news}
 
@@ -7652,9 +7666,14 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     save.setdefault("free_agency_state", {})["status"] = "completed"
     close_unanswered_bids(save)
     add_news(save, "free_agency", "Free agency period closed. Training camp is next.", date_value=f"{end_year}-09-01")
+    # PASS6-CALL: this jump skips the talks' daily step. Their days are played now, at the jump's end, so a call or a
+    # counter that came on the way is announced on September 1 and stands for its full time from then.
+    from .contract_talks import alert_ids, catch_up as contract_talks_catch_up, new_alerts
+    alerts_before = alert_ids(save)
+    contract_talks_catch_up(canonical, save, f"{end_year}-09-01")
     write_save(save_path, save)
     print("Free agency complete. Training camp is next.")
-    return {"status": "done"}
+    return {"status": "done", "talk_calls": new_alerts(save, alerts_before)}
 
 
 def close_unanswered_bids(save: dict[str, Any]) -> int:

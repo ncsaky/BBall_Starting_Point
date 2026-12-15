@@ -2341,6 +2341,11 @@ def advance_save(
         target = to_date
     else:
         raise ValueError("advance_save requires to_date or next_event=True")
+    if target is None and next_event and current[5:] >= "09-01":
+        # PASS6-CALL: September's "next season" jumps to October 1 and plays the talks' days afterwards, so a call
+        # due on the way (and its lapse) both fell inside the jump unseen. A sim someone is watching goes day by day
+        # to that day instead, as "Sim N days" does, and stops there; scripted runs keep the jump.
+        target = september_talks_stop(save, current)
     if target is None:
         if next_event and current[5:] >= "09-01":
             rollover = complete_offseason_and_rollover(
@@ -5831,6 +5836,17 @@ def finished_playoff_stats(save: dict[str, Any]) -> dict[str, Any]:
     only stop a game counting twice while the postseason is being played)."""
     return {player_id: deepcopy({key: value for key, value in totals.items() if key != "game_ids"})
             for player_id, totals in (save.get("playoff_player_stats") or {}).items()}
+
+
+def september_talks_stop(save: dict[str, Any], current: str) -> str | None:
+    """PASS6-CALL: the day before the October 1 rollover on which the user's contract talks are due to bring an offer
+    (his scheduled call, his answer with a counter), when a watched sim can go there day by day; else None."""
+    from .sim_watch import watching_for_talks
+    if not watching_for_talks() or str(current)[5:7] != "09":
+        return None
+    from .contract_talks import next_offer_date
+    rollover = f"{season_start_year(save.get('meta', {}).get('season') or CANONICAL_SEASON) + 1}-10-01"
+    return next_offer_date(save, current, rollover)
 
 
 def complete_offseason_and_rollover(

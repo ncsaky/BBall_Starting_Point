@@ -152,6 +152,45 @@ test('an injury notice and the stop message say who is hurt', () => {
   assert.equal(context.simStopMessage([{name: 'A'}, {name: 'B'}], '2026-11-05'), 'Stopped Nov 5: A and B are hurt.');
 });
 
+// PASS6-CALL: a player's agent calling with an offer during a sim (or a market day) is shown like a watched injury: his
+// terms and last day, and a button that opens his talks once the sim has stopped.
+const call = {id: 'k|his_call|2034-09-07|3', player_id: 'p1', name: 'Kasparas', talks: 'extension', what: 'his_call',
+  date: '2034-09-07', delivered: '2034-09-07', offer: {aav: 29.3, years: 2}, until: '2034-09-14', untilLabel: 'Sep 14'};
+
+test('a call notice gives his terms and last day, and the stop message says who called', () => {
+  const opened = [], toasts = [];
+  const {context, state, root} = watch({money: (v) => `$${Number(v).toFixed(1)}M`, closeAllModals() {}, showToast: (t) => toasts.push(t),
+    openExtensionNegotiation: async (id) => opened.push(['extension', id]), knownPlayerRow: () => ({headshot_url: 'k.png'})});
+  context.showSimTalkNotices([call]);
+  context.showSimTalkNotices([call]);   // the progress update and the sim's result both carry it: shown once
+  for (const word of ["Kasparas's agent called", '$29.3M × 2', 'open through Sep 14', 'Open talks', 'k.png']) assert.ok(root.innerHTML.includes(word), word);
+  assert.equal(root.innerHTML.split('data-sim-talk-open').length - 1, 1);
+  const click = {target: {closest: (s) => (s === '[data-sim-talk-open]' ? {dataset: {index: '0'}} : null)}};
+  context.onSimNoticeClick(click);
+  assert.deepEqual([opened.length, toasts.length], [0, 1], 'not while the sim runs');
+  state.simulationRunning = false;
+  context.onSimNoticeClick(click);
+  assert.deepEqual(opened, [['extension', 'p1']]);
+  assert.equal(context.simStopMessage([], '2034-09-07', [call]), "Stopped Nov 5: Kasparas's agent called.");
+  assert.equal(context.simStopMessage([{name: 'Hurt'}], '2034-09-07', [call]), "Stopped Nov 5: Hurt is hurt. Kasparas's agent called.");
+  context.showSimTalkNotices([{...call, id: 'x', what: 'counter', delivered: '2034-09-07', until: '2034-09-07'}]);
+  assert.ok(root.innerHTML.includes("Kasparas's agent answered") && root.innerHTML.includes('good today only'));
+});
+
+test('a free agent\'s call opens his signing talks; the sim and the market days pass calls on', () => {
+  const opened = [];
+  const {context, state} = watch({money: String, closeAllModals() {}, showToast() {}, freeAgencyCandidate: () => ({}),
+    openFreeAgentNegotiation: async (id) => opened.push(id)});
+  state.simulationRunning = false;
+  context.showSimTalkNotices([{...call, talks: 'free_agent', player_id: 'fa1'}]);
+  context.onSimNoticeClick({target: {closest: (s) => (s === '[data-sim-talk-open]' ? {dataset: {index: '0'}} : null)}});
+  assert.deepEqual(opened, ['fa1']);
+  assert.match(app, /const calls = result\.talk_stops \|\| \[\];\s*showSimTalkNotices\(calls\)/);
+  assert.match(app, /event\.talk_offers\?\.length\) showSimTalkNotices\(event\.talk_offers\)/);
+  assert.match(app, /"advance_free_agency", \{ \.\.\.savePayload\(\), team: userTeam\(\), mode, seed: 7, interactive: true \}/);
+  assert.match(app, /result\.status === "talk_call"/);
+});
+
 test('settings offer the recap switch (off by default); the stop choices are the Stop when hurt tool', () => {
   const {context, state} = watch({coachRestsPlayers: () => false, renderModal() {}});
   const onOff = (attr, on) => `<span ${attr}="${on ? 'on' : 'off'}"></span>`;
@@ -288,3 +327,15 @@ test('a notice waits while it is hidden or the mouse is on it, and the one you c
   assert.doesNotMatch(root.innerHTML, /is-new/, 'redrawing does not slide it in again');
 });
 
+
+test('an agent\'s call stays up while the sim runs, then leaves by itself after a longer time', () => {
+  const {context, root, state, pass} = clockWatch();
+  context.showSimTalkNotices([{id: 't1', player_id: 'p1', name: 'Kasparas', talks: 'extension', what: 'he_called', date: '2034-09-07'}]);
+  pass(20000);
+  assert.match(root.innerHTML, /Kasparas's agent called/, 'held while days are played');
+  state.simulationRunning = false;
+  pass(19000);
+  assert.match(root.innerHTML, /He is ready to talk again/, 'the sim stopped for it: it stays twenty seconds');
+  pass(2000);
+  assert.equal(root.innerHTML, '');
+});

@@ -1,15 +1,17 @@
-/* app-sim-watch.js: what a running sim tells you (a trade offer arriving, a chosen player hurt) and the settings for
-   it: the recap, and whose injury stops the sim. The game decides both (sim_watch.py); the offer notices ride on the
-   sim's own progress updates, so nothing here asks the game for anything while days are being played. */
+/* app-sim-watch.js: what a running sim tells you (a trade offer arriving, a chosen player hurt, a player's agent
+   calling with an offer) and the settings for it: the recap, and whose injury stops the sim. The game decides all of
+   them (sim_watch.py); the offer and call notices ride on the sim's own progress updates, so nothing here asks the game
+   for anything while days are being played. */
 
 const SIM_NOTICE_LIMIT = 3;
-const simNotices = {offers: [], injuries: [], save: "", lookAfter: false, lookId: ""};
+const simNotices = {offers: [], injuries: [], talks: [], save: "", lookAfter: false, lookId: ""};
 
 // Notices close on their own (UI notes Dec 11: "Stop making these need to be X'd out. Let them just show up temporarily
 // and close on their own"). Each counts its time on screen: not while a pop-up or the recap hides it, and not while the
 // mouse rests on one (one already fading comes back). Then it fades out; the inbox keeps every offer. The one you asked
 // to look at stays until the sim stops and opens it.
 const SIM_NOTICE_LIFE = 9000;
+const SIM_TALK_NOTICE_LIFE = 20000;   // an agent's call: the sim stopped for it, so it stays longer once the sim has stopped
 const SIM_NOTICE_FADE = 700;
 const simNoticeAges = new WeakMap();
 const simNoticeKeys = new WeakMap();
@@ -26,11 +28,14 @@ function simNoticeKey(notice) {
 function simNoticeClasses(notice) {
   const fresh = !simNoticeDrawn.has(notice);
   simNoticeDrawn.add(notice);
-  return `${fresh ? " is-new" : ""}${(simNoticeAges.get(notice) || 0) >= SIM_NOTICE_LIFE ? " is-leaving" : ""}`;
+  return `${fresh ? " is-new" : ""}${(simNoticeAges.get(notice) || 0) >= simNoticeLife(notice) ? " is-leaving" : ""}`;
 }
 
-const simShownNotices = () => [...simNotices.injuries, ...simNotices.offers.slice(0, SIM_NOTICE_LIMIT)];
-const simNoticeStays = (notice) => simNotices.lookAfter && String(notice.id ?? "") === String(simNotices.lookId);
+const simNoticeLife = (notice) => (simNotices.talks.includes(notice) ? SIM_TALK_NOTICE_LIFE : SIM_NOTICE_LIFE);
+
+const simShownNotices = () => [...simNotices.talks, ...simNotices.injuries, ...simNotices.offers.slice(0, SIM_NOTICE_LIMIT)];
+const simNoticeStays = (notice) => (simNotices.lookAfter && String(notice.id ?? "") === String(simNotices.lookId))
+  || (state.simulationRunning && simNotices.talks.includes(notice));   // an agent's call waits for the sim to stop: its button works then
 
 function startSimNoticeClock() {
   if (simNoticeClock.timer || typeof setInterval !== "function") return;
@@ -50,12 +55,13 @@ function ageSimNotices() {
     if (simNoticeStays(notice)) continue;
     const age = (simNoticeAges.get(notice) || 0) + step;
     simNoticeAges.set(notice, age);
-    if (age >= SIM_NOTICE_LIFE + SIM_NOTICE_FADE) gone.push(notice);
-    else if (age >= SIM_NOTICE_LIFE) root.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.add("is-leaving");
+    if (age >= simNoticeLife(notice) + SIM_NOTICE_FADE) gone.push(notice);
+    else if (age >= simNoticeLife(notice)) root.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.add("is-leaving");
   }
   if (!gone.length) return;
   simNotices.offers = simNotices.offers.filter((notice) => !gone.includes(notice));
   simNotices.injuries = simNotices.injuries.filter((notice) => !gone.includes(notice));
+  simNotices.talks = simNotices.talks.filter((notice) => !gone.includes(notice));
   renderSimNotices();
 }
 
@@ -65,8 +71,8 @@ function holdSimNotices(held) {
   if (!held) return;
   const root = document.getElementById("simNotices");
   for (const notice of simShownNotices()) {
-    if ((simNoticeAges.get(notice) || 0) < SIM_NOTICE_LIFE) continue;
-    simNoticeAges.set(notice, SIM_NOTICE_LIFE - 2000);
+    if ((simNoticeAges.get(notice) || 0) < simNoticeLife(notice)) continue;
+    simNoticeAges.set(notice, simNoticeLife(notice) - 2000);
     root?.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.remove("is-leaving");
   }
 }
@@ -118,12 +124,30 @@ function simInjuryNoticeMarkup(injury, index) {
   </article>`;
 }
 
+// PASS6-CALL: one of your players (or a free agent) has made you an offer in contract talks: his call, his answer with a
+// counter, a call back. The sim stops at the end of that day; the button opens his talks.
+function simTalkNoticeMarkup(talk, index) {
+  const face = (typeof knownPlayerRow === "function" ? knownPlayerRow(talk.player_id) : null)?.headshot_url || talk.headshot_url || "";
+  const title = talk.what === "counter" ? `${talk.name}'s agent answered` : `${talk.name}'s agent called`;
+  const offer = talk.offer ? `${money(talk.offer.aav)} × ${Number(talk.offer.years)}` : "";
+  const stands = !talk.until ? "" : talk.until <= (talk.delivered || talk.date) ? "good today only" : `open through ${talk.untilLabel || formatDashboardShortDate(talk.until)}`;
+  const line = offer ? `<strong>${escapeHtml(offer)}</strong>${stands ? ` · ${escapeHtml(stands)}` : ""}`
+    : escapeHtml(talk.what === "dried_up" ? "Nobody else is bidding. He would like to talk again." : "He is ready to talk again.");
+  return `<article class="sim-notice is-talk${simNoticeClasses(talk)}" data-sim-notice-key="${simNoticeKey(talk)}">
+    ${face ? `<span class="sim-notice-art"><img src="${escapeAttr(face)}" alt="" referrerpolicy="no-referrer" /></span>` : ""}
+    <div class="sim-notice-body"><h4>${escapeHtml(title)}</h4>
+      <p>${line}</p>
+      <button type="button" class="sim-notice-action" data-sim-talk-open data-index="${index}">Open talks</button></div>
+  </article>`;
+}
+
 function renderSimNotices() {
-  if (simNotices.save !== state.currentSave) { simNotices.offers = []; simNotices.injuries = []; }
-  if (!simNotices.offers.length && !simNotices.injuries.length && !document.getElementById("simNotices")) return;
+  if (simNotices.save !== state.currentSave) { simNotices.offers = []; simNotices.injuries = []; simNotices.talks = []; }
+  if (!simNotices.offers.length && !simNotices.injuries.length && !simNotices.talks.length && !document.getElementById("simNotices")) return;
   const root = simNoticeRoot();
   const more = simNotices.offers.length - SIM_NOTICE_LIMIT;
   root.innerHTML = [
+    ...simNotices.talks.map(simTalkNoticeMarkup),
     ...simNotices.injuries.map(simInjuryNoticeMarkup),
     ...simNotices.offers.slice(0, SIM_NOTICE_LIMIT).map(simOfferNoticeMarkup),
     more > 0 ? `<p class="sim-notice-more">+${more} more in your inbox</p>` : "",
@@ -135,6 +159,7 @@ function renderSimNotices() {
 function clearSimNotices() {
   simNotices.offers = [];
   simNotices.injuries = [];
+  simNotices.talks = [];
   simNotices.lookAfter = false;
   renderSimNotices();
 }
@@ -160,10 +185,42 @@ function showSimInjuryNotices(injuries) {
   renderSimNotices();
 }
 
-function simStopMessage(injuries, date) {
-  const names = [...new Set((injuries || []).map((row) => row.name))];
-  const who = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} are hurt` : `${names[0]} is hurt`;
-  return `Stopped ${formatDashboardShortDate(date) || "today"}: ${who}.`;
+// Calls from the progress updates, or with the sim's (or a market day's) result: each player's call once.
+function showSimTalkNotices(talks) {
+  if (!talks?.length) return;
+  if (simNotices.save !== state.currentSave) { clearSimNotices(); simNotices.save = state.currentSave; }
+  const known = new Set(simNotices.talks.map((row) => String(row.id)));
+  const fresh = talks.filter((row) => row && !known.has(String(row.id)));
+  if (!fresh.length) return;
+  simNotices.talks = [...simNotices.talks, ...fresh];
+  renderSimNotices();
+}
+
+const simListWords = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]);
+
+function simStopMessage(injuries, date, talks = []) {
+  const hurt = [...new Set((injuries || []).map((row) => row.name))];
+  const callers = [...new Set((talks || []).map((row) => row.name))];
+  const parts = [];
+  if (hurt.length) parts.push(`${simListWords(hurt)} ${hurt.length > 1 ? "are" : "is"} hurt`);
+  if (callers.length) parts.push(`${callers.length > 1 ? `the agents of ${simListWords(callers)} called` : `${callers[0]}'s agent called`}`);
+  const words = parts.join(". ");
+  return `Stopped ${formatDashboardShortDate(date) || "today"}: ${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+}
+
+// His talks: an extension opens as the extension talks; a free agent opens as his signing talks when the market has
+// him, else his page (its first tab is the talks).
+async function openSimTalk(talk) {
+  if (!talk) return;
+  simNotices.talks = simNotices.talks.filter((row) => row !== talk);
+  renderSimNotices();
+  window.SimRecap?.cancel();
+  if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
+  closeAllModals();
+  const id = String(talk.player_id || "");
+  if (talk.talks === "extension" && typeof openExtensionNegotiation === "function") return openExtensionNegotiation(id);
+  if (typeof freeAgencyCandidate === "function" && typeof openFreeAgentNegotiation === "function" && freeAgencyCandidate(id)) return openFreeAgentNegotiation(id);
+  if (typeof dashboardPlayerCard === "function") return dashboardPlayerCard(id);
 }
 
 // Offers that lapsed or fell through before the sim ended lose their notice (the inbox no longer holds them).
@@ -232,6 +289,11 @@ async function openSimOffers(notice) {
 }
 
 function onSimNoticeClick(event) {
+  const talk = event.target.closest("[data-sim-talk-open]");
+  if (talk) {
+    if (state.simulationRunning) return showToast("His talks open once the sim has stopped.");
+    return openSimTalk(simNotices.talks[Number(talk.dataset?.index) || 0]).catch((error) => showToast(error.message || "Could not open the talks.", true));
+  }
   const look = event.target.closest("[data-sim-offer-look]");
   if (look) {
     const notice = simNotices.offers[Number(look.dataset?.index) || 0];

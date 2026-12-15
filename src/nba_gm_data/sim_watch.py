@@ -1,9 +1,11 @@
 """What a running sim watches for the person playing (AFTER-SIM-RECAP):
 
 - a chosen player gets hurt and will miss games: the sim stops at the end of that day, as the Stop button does;
-- an AI team sends them a trade offer: the sim's progress updates carry it, so it can be shown as it arrives.
+- an AI team sends them a trade offer: the sim's progress updates carry it, so it can be shown as it arrives;
+- one of their players (or a free agent) makes them an offer in contract talks (PASS6-CALL): his call, his answer
+  with a counter, a call back. The progress updates carry it and the sim stops at the end of that day.
 
-Both act only on a sim someone is watching (one with a Stop button). Neither changes a game or what the save records.
+All act only on a sim someone is watching (one with a Stop button). None changes a game or what the save records.
 """
 
 from __future__ import annotations
@@ -168,3 +170,32 @@ def report_new_offers(save: dict[str, Any]) -> None:
     except Exception:
         return   # a notice that cannot be written must not stop the sim
     emit_progress(save, "offers", offers=notices, offer_count=count)
+
+
+# ------------------------------------------------------------------------------------------------ contract talks
+
+
+def watching_for_talks() -> bool:
+    """A sim someone is watching, which may stop (or take a jump's days one at a time) for an offer in contract talks.
+    Scripted runs (no Stop button, or NBA_GM_HEADLESS) never do, so they keep their calendar and results."""
+    if not simulation_can_stop():
+        return False
+    from .save_recovery import headless_run
+    return not headless_run()
+
+
+def watch_talk_offer(save: dict[str, Any], alert: dict[str, Any]) -> None:
+    """Called when an offer from one of the user's players (or a free agent) has just arrived (contract_talks
+    .offer_waiting): the progress updates carry it at once, and a watched sim stops at the end of the day."""
+    state = watch_state()
+    if state is None:
+        return
+    state.setdefault("talks", []).append(dict(alert))
+    emit_progress(save, "talks", talk_offers=[dict(alert)])
+    if watching_for_talks():
+        request_simulation_stop_from_game()
+
+
+def talk_stops() -> list[dict[str, Any]]:
+    """The offers in contract talks that arrived during this request's sim (empty when none did)."""
+    return list((watch_state() or {}).get("talks") or [])
