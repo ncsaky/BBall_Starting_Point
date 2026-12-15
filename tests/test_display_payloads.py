@@ -77,6 +77,26 @@ class TradeImpactTests(DisplayPayloadTests):
         self.assertTrue(outgoing is None or not outgoing["after"])
         self.assertEqual(self.path.read_bytes(), before_bytes, "display only: nothing is saved")
 
+    def test_with_the_gms_own_minutes_a_newcomer_gets_what_the_next_game_day_gives_him(self):
+        # PASS 6: the "Who plays" table seats an arriving starter the way the game will (arrivals_view), the same
+        # minutes the fit map shows for him, not the coach's fill around a plan that has no line for him.
+        from nba_gm_data.app_actions import _fit_projection
+        from nba_gm_data.save import team_rotation_projection
+        league = canonical_with_save(self.canonical, load_save(self.path))
+        gsw = team_rotation_projection(league, load_save(self.path), "team_gsw", integer=True)
+        bos = team_rotation_projection(league, load_save(self.path), "team_bos", integer=True)
+        star_out = max(gsw, key=gsw.get)
+        star_in = max(bos, key=bos.get)
+        path = self.with_save(rotation_overrides={"team_gsw": dict(gsw)})
+        result = trade_team_impact_payload(self.canonical, path, {
+            "teams": ["GSW", "BOS"],
+            "moves": [{"to_team": "BOS", "player_ids": [star_out]}, {"to_team": "GSW", "player_ids": [star_in]}]})
+        rows = {row["player_id"]: row for row in result["teams"][0]["minutes"]}
+        save = load_save(path)
+        expected = _fit_projection(canonical_with_save(self.canonical, save), save, "team_gsw", [star_out], [star_in])
+        self.assertGreater(rows[star_in]["after"], 20, "an arriving starter plays a starter's minutes")
+        self.assertAlmostEqual(rows[star_in]["after"], expected["minutes"][star_in], delta=1.0)
+
     def test_teams_come_from_the_moves_and_unknown_players_are_ignored(self):
         result = trade_team_impact_payload(self.canonical, self.path, {
             "moves": [{"to_team": "BOS", "player_ids": [self.mine["id"], "no-such-player"]}]})

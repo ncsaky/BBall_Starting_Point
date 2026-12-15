@@ -3450,7 +3450,9 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
     Runs team_identity_report (the numbers Team > Identity shows) on the league as it is, then on a copy in which
     each traded player wears his new team. Nothing is saved or changed. Picks do not move these ratings. Coaching,
     chemistry and morale are not re-simulated: the after column is the same arithmetic over the new roster and the
-    minutes the coach's projection gives it."""
+    minutes the coach's projection gives it. A team with the GM's own minutes gets them as its next game day will set
+    them (save.arrivals_view: an arriving player gets the coach's minutes for him on the new roster, a player who left
+    none), so the "Who plays" table and the fit map agree on a newcomer; tonight's injuries still count here."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     teams_by_id = {team["id"]: team for team in active.get("teams", [])}
@@ -3476,6 +3478,7 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
     before = team_identity_report(active, save)
     after = before
     hypothetical = active
+    after_save = save
     if moves:
         # A fresh league view: the internal caches (keys starting with "_") index the real rosters.
         # The ratings model stays: the team ratings before and after must come from the same player ratings.
@@ -3485,12 +3488,16 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
             {**player, "team_id": moves[player["id"]]} if player.get("id") in moves else player
             for player in active.get("players", [])
         ]
-        after = team_identity_report(hypothetical, save)
+        # PASS 6: the GM's minutes as the next game day seeds them for the new roster (the same rule as the fit map).
+        from .save import arrivals_view
+        for team_id in involved:
+            after_save = arrivals_view(hypothetical, after_save, team_id)
+        after = team_identity_report(hypothetical, after_save)
 
     def minutes(team_id: str) -> list[dict[str, Any]]:
         # The coach's projected minutes (the ones the ratings above are weighted by), now and with the new roster.
         now = team_rotation_projection(active, save, team_id, integer=False)
-        then = team_rotation_projection(hypothetical, save, team_id, integer=False) if moves else now
+        then = team_rotation_projection(hypothetical, after_save, team_id, integer=False) if moves else now
         rows = []
         for player_id in {*now, *then}:
             was, will = float(now.get(player_id) or 0.0), float(then.get(player_id) or 0.0)

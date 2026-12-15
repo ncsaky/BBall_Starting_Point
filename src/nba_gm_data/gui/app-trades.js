@@ -974,7 +974,7 @@ function tradeEffectTeam(team) {
       ${fit}
       <section><h4>Every rating</h4>
         <table class="tr-effect-table" data-no-sort aria-label="${escapeAttr(team)} team ratings before and after the trade"><thead><tr><th scope="col">Rating</th><th scope="col" aria-hidden="true"></th><th scope="col">Now</th><th scope="col">After</th><th scope="col">Change</th><th scope="col">League rank</th></tr></thead><tbody>${rest}</tbody></table></section>
-      <section><h4 title="The coach's projected minutes a game, now and with the new roster">Who plays</h4>
+      <section><h4 title="Minutes a game as the next game would play them, now and with the new roster. Today's injuries count here; the fit map uses everyone available.">Who plays</h4>
         ${minuteRows ? `<table class="tr-effect-table tr-effect-minutes" data-no-sort aria-label="Minutes a game before and after the trade"><thead><tr><th scope="col">Player</th><th scope="col" aria-hidden="true"></th><th scope="col">Now</th><th scope="col">After</th><th scope="col">Change</th></tr></thead><tbody>${minuteRows}</tbody></table>` : `<p class="tr-effect-wait">Nobody's minutes change.</p>`}</section>
     </div>`;
 }
