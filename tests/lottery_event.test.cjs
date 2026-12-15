@@ -76,6 +76,39 @@ function page() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+test('a pending or open lottery keeps the delayed Quick tour from intercepting Watch and Skip', async () => {
+  const {context, click} = page();
+  const onboarding = read('app-onboarding.js');
+  context.state.view = 'dashboard';
+  context.document.querySelector = () => ({});
+  context.guideRead = () => ({});
+  context.welcomeDue = () => false;
+  let starts = 0, pending;
+  context.startGameTutorial = () => { starts++; };
+  context.clearTimeout = () => { pending = null; };
+  context.setTimeout = (fn) => { pending = fn; return 1; };
+  vm.runInContext(onboarding.slice(onboarding.indexOf('let onboardingTimer'), onboarding.indexOf('function openWelcomeLocked')), context);
+
+  context.queueOnboarding();
+  assert.equal(pending, null, 'the save already has a waiting lottery');
+  const checkpoint = context.state.home.save.lottery_event;
+  context.state.home.save.lottery_event = null;
+  context.queueOnboarding();
+  assert.equal(typeof pending, 'function');
+  context.state.home.save.lottery_event = checkpoint;
+  await context.LotteryEvent.open();
+  click('skip');
+  await flush();
+  assert.equal(context.state.home.save.lottery_event, null);
+  pending(); // A timer scheduled before opening fires while the result is still visible.
+  assert.equal(starts, 0);
+  click('done');
+  await flush();
+  context.queueOnboarding();
+  pending();
+  assert.equal(starts, 1, 'the tour is available once the lottery closes');
+});
+
 test('what carries on after the lottery: the date asked for, the same playoff button, or nothing', () => {
   const {context} = page();
   const resume = context.LotteryEvent.resumeFor;

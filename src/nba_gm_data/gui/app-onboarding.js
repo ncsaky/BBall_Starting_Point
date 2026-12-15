@@ -177,7 +177,10 @@ function outlookSlidesFor(slides) { return slides || []; }
 // ---- Starting: the Welcome first, the outlook after it, then the tour.
 let onboardingTimer = null;
 function onboardingBlocked() {
+  // The Quick tour captures clicks outside its card. Keep it behind the queue until
+  // the lottery closes, including the result screen after the save clears its flag.
   return Boolean(state.tutorial || state.slideshowOpening || state.hydrating || state.simulationRunning || state.modal
+    || state.home?.save?.lottery_event || globalThis.LotteryEvent?.isOpen?.()
     || state.multiplayer?.session || globalThis.SeasonSlideshow?.isOpen()
     || state.view !== "dashboard" || !state.currentSave || state.home?.save?.postseason_exit_required);
 }
