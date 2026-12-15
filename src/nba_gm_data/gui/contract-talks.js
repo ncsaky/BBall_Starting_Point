@@ -9,7 +9,7 @@
    a number), "Make it final", More (the quieter moves) and the one main button. The moves stay in the page: none are
    handed to the app's action area (talk-dock.js), which only hides the sim buttons for an extension (data-ct-nosim).
    Keyboard: Tab runs the form in order; arrows move within Years and the More menu; Enter in the salary box sends
-   through the main button; Escape closes More. The mouse wheel over a column scrolls that column only (columnWheel).
+   through the main button; Escape closes More. Horizontal swipes navigate the player pages. Vertical input scrolls long columns (columnWheel).
    The signing page (app-free-agency.js) uses the same layout and these helpers (payrollChart, columnWheel).
 
    WIRING SEAM
@@ -504,7 +504,7 @@
 
   // Where are we: one plain headline with its date, then the table (you, the gap, him).
   function statusMarkup(t, ui) {
-    const head = effectiveHeadline(t) || (t.status === "before" ? {text: "Talks not started", tone: "accent"} : null);
+    const head = effectiveHeadline(t) || (t.status === "before" ? {text: "Before your first conversation", tone: "accent"} : null);
     if (!head) return "";
     const tb = tableOf(t);
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
@@ -512,14 +512,14 @@
     // What each side's figure is (PASS1-1213): his live counter or his stated ask, your last offer or the one on the
     // table, each with its shape and salaries, how your last one landed with him, and when his counter runs out.
     const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer on the table" : tb.you ? "Your last offer" : "Your offer";
-    const himWho = t.status === "signed" ? "Signed" : tb.him === t.counter ? "His counter" : "His ask";
+    const himWho = t.status === "signed" ? "Signed" : t.counter && tb.him === t.counter ? "His counter" : t.marketAsk && tb.him === t.marketAsk ? "Market ask" : "His ask";
     const landed = tb.you === t.lastOffer && t.lastOffer?.lands && t.status !== "signed" ? LANDED[t.lastOffer.lands] || "" : "";
     // His counter can be put into the form with one press; the main button then takes it.
     const use = t.counter && tb.him === t.counter && can(t, "accept_counter") && !t.standingBid && t.status !== "waiting" && ui && !isCounterDraft(t, ui.draft)
       ? chip("data-ct-useterms", "Use his terms", "cx-use") : "";
     const market = (o) => Boolean(o) && o === t.marketAsk;
     const none = (cls) => (cls === "you" ? "None yet" : "Not asked yet");
-    const side = (cls, who, o, extra = "", tone = "") => `<div class="ct-side is-${cls}"><span class="ct-who">${esc(who)}</span>${o ? `<b class="ct-fig"${market(o) ? ` title="His market ask, as the free-agent table shows it: what rival teams bid against. It moves each day; ask him what he wants from you."` : ""}>${esc(contract(o.aav, o.years))}</b><span class="ct-terms">${esc(market(o) ? "Market ask" : termsLine(t, o))}</span><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${o.guaranteed === false ? marksMarkup(["Non-guaranteed"]) : ""}${extra ? `<span class="ct-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b><span class="ct-terms">${none(cls)}</span>`}</div>`;
+    const side = (cls, who, o, extra = "", tone = "") => `<div class="ct-side is-${cls}"><span class="ct-who">${esc(who)}</span>${o ? `<b class="ct-fig"${market(o) ? ` title="His market ask, as the free-agent table shows it: what rival teams bid against. It moves each day; ask him what he wants from you."` : ""}>${esc(contract(o.aav, o.years))}</b><span class="ct-terms">${esc(market(o) ? "League-wide" : termsLine(t, o))}</span><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${o.guaranteed === false ? marksMarkup(["Non-guaranteed"]) : ""}${extra ? `<span class="ct-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b><span class="ct-terms">${none(cls)}</span>`}</div>`;
     const lapsed = t.lapsed && !t.counter ? `<p class="ct-state-sub ct-lapsed">His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</p>` : "";
     const when = whenLine(t);
     // Who he is to you: the relationship, and his agency in plain text (user, 2026-12-01: no logos).
@@ -945,7 +945,7 @@
     const title = (words) => `<div class="cx-title"><h4 class="ct-h">${words}</h4></div>`;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
-      return `<section class="ct-col cx-offer is-signed" aria-label="The deal">${title("The deal")}<div class="cx-offer-body">${b.deal}<div class="cx-row cx-payrow"><span class="cx-label">Payroll</span><div class="cx-field">${payrollMarkup(t)}</div></div></div></section>`;
+      return `<section class="ct-col cx-offer is-signed" aria-label="The deal">${title("The deal")}<div class="cx-offer-body" data-ct-scroll>${b.deal}<div class="cx-row cx-payrow"><span class="cx-label">Payroll</span><div class="cx-field">${payrollMarkup(t)}</div></div></div></section>`;
     }
     let body = "", bar = "";
     if (t.status === "over" && t.ending === "signed_elsewhere" && t.signedWith) {
@@ -973,7 +973,7 @@
     const wide = isFA(t) && ui.panels && !ended(t) ? `<div class="ct-wide cx-wide" data-ct-wide hidden></div>` : "";
     // A refused or failed move says why just above the bar, where it is always in view (not at the foot of the form).
     const blocked = `<p class="ct-blocked cx-blocked" data-ct-blocked role="alert" hidden></p>`;
-    return `<section class="ct-col cx-offer${body ? "" : " is-empty"}" aria-label="Your offer">${title(t.status === "over" ? "Your move" : "Your offer")}<div class="cx-offer-body" data-ct-scroll>${body}</div>${wide}${blocked}${bar}</section>`;
+    return `<section class="ct-col cx-offer${body ? "" : " is-empty"}" aria-label="Your offer">${title(t.status === "over" ? "Your move" : t.status === "before" ? "Draft offer" : "Your offer")}<div class="cx-offer-body" data-ct-scroll>${body}</div>${wide}${blocked}${bar}</section>`;
   }
   // The season his new deal starts: an extension's from his room, a free agent's the season being signed for.
   function startSeason(t, ui) {
@@ -1035,23 +1035,27 @@
   };
 
   /* ---------- mount ---------- */
-  // The mouse wheel over the talks (and the signing page, which shares this layout) scrolls the column under the
-  // pointer and nothing else: the player page's strip never slides sideways under it, and no click is needed first.
-  // The columns are overflow: hidden (so the strip's "click to scroll" cover never shows) and move here instead.
+  // Both the signing page (document capture) and talks (local bubble) sit inside
+  // CardPages.wireStrip. Let that strip handle swipes and the wheel over short
+  // columns. A long column keeps vertical input even at its ends, so momentum
+  // after reaching the bottom of payroll can't turn the page.
   const SCROLLERS = "[data-ct-scroll], .ct-thread-body, .cx-wide, .cx-menu, [data-signing-view]";
   function columnWheel(ev, root) {
-    if (ev.ctrlKey) return false;   // pinch zoom
-    ev.stopPropagation();
-    ev.preventDefault();
-    if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return true;
+    if (ev.ctrlKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return false;
     const dy = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
+    let handled = false;
     for (let n = ev.target; n && n !== root; n = n.parentElement) {
       if (!n.matches?.(SCROLLERS) || n.scrollHeight <= n.clientHeight + 1) continue;
+      if (!handled) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        handled = true;
+      }
       const before = n.scrollTop;
       n.scrollTop = before + dy;
       if (n.scrollTop !== before) break;
     }
-    return true;
+    return handled;
   }
   // A column with more above or below shows a soft edge there.
   function markColumns(root) {
@@ -1064,7 +1068,7 @@
   // The signing page is drawn and wired by the free-agency code; its wheel, its soft edges and where the keyboard goes
   // when Cap sheet or Back is pressed are handled here, once, for every copy of it.
   if (typeof document !== "undefined" && document.addEventListener) {
-    document.addEventListener("wheel", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root) { columnWheel(ev, root); markColumns(root); } }, {passive: false, capture: true});
+    document.addEventListener("wheel", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root && columnWheel(ev, root)) markColumns(root); }, {passive: false, capture: true});
     document.addEventListener("pointerover", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root && !root.dataset.cxMarked) { root.dataset.cxMarked = "1"; markColumns(root); } }, true);
     document.addEventListener("focusin", (ev) => { const root = ev.target?.closest?.(".cx-sign"); if (root) requestAnimationFrame(() => markColumns(root)); }, true);
     document.addEventListener("click", (ev) => {
@@ -1528,9 +1532,6 @@
       if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.touched = true; inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
       if (n.matches?.("[data-ct-mins]")) { const v = Number(n.value); if (Number.isFinite(v)) inst.ui.draft.minutes = v; }
     });
-    // The mouse wheel over either column scrolls that column up and down at once, with no click first, and never moves
-    // the page sideways (pass 4: the wheel slid the player page unless the column had been clicked). The columns do
-    // their own scrolling here (overflow hidden in the stylesheet), so the strip's "Click to scroll" veil never covers them.
     el.addEventListener("wheel", (ev) => columnWheel(ev, el), {passive: false});
     const markScrollers = () => markColumns(el);
     el.addEventListener("focusin", () => requestAnimationFrame(markScrollers));

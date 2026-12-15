@@ -206,8 +206,8 @@ const CASES = String.raw`
   }
 
   // 8. Keyboard and wheel (pass 4, phase 2). More opens from its button; Escape closes it and gives focus back to More.
-  // Enter in the salary box sends through the same main button. The mouse wheel over a column scrolls that column
-  // and nothing else: the event goes no further (a page strip behind it must not move), sideways too.
+  // Enter in the salary box sends through the same main button. The mouse wheel over a long column scrolls that column
+  // and goes no further; a sideways swipe passes through to the player page strip (TALKS-STRIP-1214).
   {
     const style = document.createElement("style");
     style.textContent = ".ct-host [data-ct-scroll] { display: block; height: 80px; overflow: auto; }";
@@ -237,8 +237,8 @@ const CASES = String.raw`
     const side = new WheelEvent("wheel", {deltaX: 80, bubbles: true, cancelable: true});
     const top = col.scrollTop;
     inner.dispatchEvent(side);
-    check("wheel sideways: nothing moves", [col.scrollTop === top, side.defaultPrevented], [true, true]);
-    check("wheel: nothing outside the page hears it", seen.length, 0);
+    check("wheel sideways: the column stays, the swipe is not held", [col.scrollTop === top, side.defaultPrevented], [true, false]);
+    check("wheel: only the sideways swipe reaches the page strip", seen.length, 1);
     window.removeEventListener("wheel", outside);
     const box = el.querySelector("[data-ct-aav]");
     box.focus();

@@ -121,3 +121,24 @@ test("before talks the card shows his market ask; the signing page uses the talk
   assert.doesNotMatch(fa, /<span class="cx-label">Terms<\/span>/, "no pill rows for the terms");
   assert.match(fa, /ContractTalks\?\.infoMark\?\.\(\[\[null, about\]\], "fa-pay-info"\)/, "how he is paid is an i, not a clipped line");
 });
+
+test("talks and direct signings pass sideways gestures through to the player strip, even over tall payroll", () => {
+  const {columnWheel} = talks().ContractTalks;
+  const root = {};
+  const column = {parentElement: root, matches: () => true, scrollHeight: 610, clientHeight: 400, scrollTop: 75};
+  const target = {parentElement: column, matches: () => false};
+  function wheel(dx, dy, ctrlKey = false) {
+    let stopped = false, cancelled = false;
+    const handled = columnWheel({target, deltaX: dx, deltaY: dy, ctrlKey,
+      stopPropagation() { stopped = true; }, preventDefault() { cancelled = true; }}, root);
+    return [handled, stopped, cancelled, column.scrollTop];
+  }
+  for (const dx of [110, -110]) assert.deepEqual(wheel(dx, 3), [false, false, false, 75]);
+  assert.deepEqual(wheel(0, 12, true), [false, false, false, 75]);
+  assert.deepEqual(wheel(2, 25), [true, true, true, 100]);
+  column.scrollHeight = column.clientHeight;
+  column.scrollTop = 0;
+  assert.deepEqual(wheel(0, 60), [false, false, false, 0]);
+  assert.match(read("contract-talks.css"), /\.ct2 \.ct-payroll \{[^}]*height: 380px !important;[^}]*flex: none;/);
+  assert.doesNotMatch(read("contract-talks.css"), /\.cx-payrow \.ct-payroll \{[^}]*max-height: 210px/);
+});
