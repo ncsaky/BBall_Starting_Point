@@ -49,7 +49,7 @@ from .ingest import apply_birthdate_overrides, apply_headshot_link_overrides, bu
 from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
-from .sim_watch import INJURY_STOP_CHOICES, injury_stops
+from .sim_watch import INJURY_STOP_CHOICES, injury_stops, talk_stops
 from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
     recover_previous_save, restore_export, list_checkpoints, restore_checkpoint, CHECKPOINT_NAME,
@@ -7443,6 +7443,11 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
     if payload.get("follow_advice"):
         # Hands-off play (the automated GM in the probes): take the assistant GM's advice on sheets that are due.
         follow_offer_sheet_advice(canonical, save_path, everything=(mode == "end"))
+    from .save_recovery import headless_run
+    # PASS6-CALL: the game's own buttons say "interactive"; "Sim to end" then stops after a market day on which a free
+    # agent (or one of your players) calls you, so his offer can be answered on the day it is good for. Scripted runs
+    # (the automated GM, probes) never stop for it.
+    stop_for_calls = bool(payload.get("interactive")) and not headless_run()
     if mode == "end":
         # FA-REAL slice 2: "end" first finishes the first wave and stops on signing day (stop 3); from signing day it
         # closes the market and runs late summer in the background to camp.
@@ -7451,10 +7456,9 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
             result = finish_free_agency_phase(canonical, save_path, root=root, let_sheets_expire=expire) or {}
             result = {**result, "status": result.get("status") if result.get("status") == "decision_needed" else "late_summer"}
         else:
-            result = simulate_free_agency_to_end(canonical, save_path, team, seed, root=root)
+            result = simulate_free_agency_to_end(canonical, save_path, team, seed, root=root, stop_for_calls=stop_for_calls)
     else:
         result = advance_free_agency_day(canonical, save_path, team, seed, root=root, let_sheets_expire=expire)
-    from .save_recovery import headless_run
     # A scripted run never shows the room; building it loads the save and rebuilds the league once more.
     room = ({} if headless_run() and result.get("status") != "decision_needed"
             else free_agency_room_payload(canonical, save_path, team, seed))
@@ -7462,7 +7466,12 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
         names = ", ".join(v.get("name") or "" for v in (room.get("offer_sheets") or {}).get("for_you") or [])
         return {"status": "decision_needed", "result": result, "room": room,
                 "reason": f"Match or pass first: {names} signed an offer sheet with another team."}
-    return {"status": "advanced", "result": result, "room": room}
+    calls = list(result.get("talk_calls") or [])
+    if result.get("status") == "talk_call":
+        names = " and ".join(dict.fromkeys(str(c.get("name") or "A player") for c in calls))
+        return {"status": "talk_call", "result": result, "room": room, "talk_stops": calls,
+                "reason": f"{names}'s agent called. Answer before the next market day."}
+    return {"status": "advanced", "result": result, "room": room, "talk_stops": calls}
 
 
 def staff_room_payload(canonical: dict[str, Any], save_path: Path, team_query: str, slot: str | None = None, limit: int | None = None) -> dict[str, Any]:
@@ -9721,10 +9730,12 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         save_path,
         {"leader_limit": 9, "prospect_limit": 8},
     )
+    # PASS6-CALL: offers from your players (or free agents) that came during the sim: his call, his counter, a call
+    # back. The sim stopped at the end of that day; the page shows each with a button that opens his talks.
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
             "rookie_option_checkpoint": option_stop, "lottery_checkpoint": lottery_checkpoint, "result": result,
             "home": snapshot["home"], "dashboard_snapshot": snapshot, "injury_stops": injury_stops(),
-            **sim_end_home_answers(canonical, save_path)}
+            "talk_stops": talk_stops(), **sim_end_home_answers(canonical, save_path)}
 
 
 def sim_end_home_answers(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

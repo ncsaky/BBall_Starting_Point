@@ -1230,8 +1230,12 @@ def _patience_after(record: dict[str, Any], cost: float) -> None:
 
 
 def _reveal(save: dict[str, Any] | None, record: dict[str, Any], pending: dict[str, Any], today: str, *,
-            facts: dict[str, Any] | None = None) -> None:
-    """Show his answer to a refused offer: a counter or "that's not serious", patience, and maybe the end of talks."""
+            facts: dict[str, Any] | None = None, stands_from: str | None = None) -> dict[str, Any] | None:
+    """Show his answer to a refused offer: a counter or "that's not serious", patience, and maybe the end of talks.
+    Returns the counter he made (None for none). ``stands_from``: the day his counter's time starts counting, when
+    that is not the day he made it (PASS6-CALL: an answer that came inside a calendar jump stands for its full time
+    from the jump's end)."""
+    made = None
     answer = pending["answer"]
     terms = pending["terms"]
     worth = float(pending["worth"])
@@ -1266,8 +1270,9 @@ def _reveal(save: dict[str, Any] | None, record: dict[str, Any], pending: dict[s
                 if counter_worth >= number:
                     high = min(high, counter_worth)       # his counter becomes the top of the range
                 counter_terms["aav"] = aav
-                record["counters"][years] = {"worth": counter_worth, "aav": aav, "terms": counter_terms,
-                                             "until": _counter_until(record, today), "date": today}
+                made = record["counters"][years] = {"worth": counter_worth, "aav": aav, "terms": counter_terms,
+                                                    "until": _counter_until(record, max(today, stands_from or today)),
+                                                    "date": today}
                 record["counter_years"] = int(years)
                 helped = bool(facts and (terms["promises"].get("minutes") is not None or terms["promises"].get("no_trade"))
                               and promise_worth(facts, terms["promises"]) > 0.01)
@@ -1285,6 +1290,7 @@ def _reveal(save: dict[str, Any] | None, record: dict[str, Any], pending: dict[s
         _end(save, record, "over" if int(record.get("lowballs") or 0) or int(record.get("holds") or 0) >= 1 else "hold", today, facts=facts)
         if change and record["thread"]:
             record["thread"][-1]["moodChange"] = change
+    return made
 
 
 def _end(save: dict[str, Any] | None, record: dict[str, Any], kind: str, today: str, *, facts: dict[str, Any] | None = None) -> None:
@@ -1471,11 +1477,15 @@ def _record_days(canonical: dict[str, Any] | None, save: dict[str, Any], record:
     """Every day from the record's last update through ``day``, one at a time (UI notes Dec 10: an answer due Sep 4
     never came). The offseason's calendar jumps (late summer to September 1, September to opening week) skip the
     daily update; played day by day afterwards, his answer still comes on its own date, a counter lapses on its
-    date and his deadline falls in order. One step when the update runs every day, as the season's days do."""
+    date and his deadline falls in order. One step when the update runs every day, as the season's days do.
+
+    PASS6-CALL: an offer from his side that comes on one of those skipped days (his call, his answer with a counter)
+    is dated on its own day but stands for its full time counted from ``day``, the jump's end, and is announced then
+    (``offer_waiting``): the user never had a day inside the jump to answer it."""
     last = str(record.get("last_update") or "")
     step = _plus(last, 1) if last and last < day and (_day(day) - _day(last)).days <= CATCH_UP_DAYS else day
     while True:
-        _record_day(canonical, save, record, step, apply_agreement, present=step >= day)
+        _record_day(canonical, save, record, step, apply_agreement, present=step >= day, now=day)
         record["last_update"] = step
         if step >= day or not _live(record):
             break
@@ -1513,9 +1523,11 @@ def catch_up(canonical: dict[str, Any] | None, save: dict[str, Any], today: str,
 
 def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: dict[str, Any], day: str,
                 apply_agreement: Callable[[dict[str, Any], dict[str, Any], str], dict[str, Any]] | None,
-                *, present: bool = True) -> None:
+                *, present: bool = True, now: str | None = None) -> None:
     """One day of one record. ``present`` is False for the earlier days of a catch-up: the save's health is today's,
-    so injuries are only read on the last day."""
+    so injuries are only read on the last day. ``now`` is the catch-up's last day (the jump's end): an offer made on
+    an earlier day stands from it and is announced on it."""
+    now = max(str(now or day), day)
     deadline = str(record.get("deadline") or "")
     last = str(record.get("last_update") or day)
     if record.get("kind") == "re_signing":
@@ -1535,8 +1547,11 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             record.update(pending=None, status="open")
             _say(record, day, {"kind": "agent", "text": "The deal could not be completed. " + str(applied.get("notes") or ""), "tag": "failed"})
         else:
-            _reveal(save, record, pending, day, facts=pending.get("facts_view"))
-            _news(save, f"{record.get('player_name')}'s agent answered your offer.", day)
+            counter = _reveal(save, record, pending, day, facts=pending.get("facts_view"), stands_from=now)
+            if counter:      # PASS6-CALL: his counter is an offer waiting for the user
+                offer_waiting(save, record, day, "counter", counter=counter, delivered=now)
+            else:
+                _news(save, f"{record.get('player_name')}'s agent answered your offer.", day)
     if record.get("status") in {"signed"}:
         return
     if deadline and day > deadline and record.get("status") != "signed":
@@ -1564,7 +1579,7 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             cost = SILENCE_COST * (1.5 if float(record.get("loyalty_role") or 0.0) >= 60 else 1.0)
             _bump_morale(save, record["player_id"], contract_satisfaction=-cost)
         if wait.get("calls_on") and str(wait["calls_on"]) <= day:
-            _his_call(record, day)
+            offer_waiting(save, record, day, "his_call", counter=_his_call(record, day, stands_from=now), delivered=now)
     if present and record.get("status") == "over" and record.get("ending") == "over":
         health = next((h for h in save.get("health_states", []) if h.get("player_id") == record["player_id"]), None)
         injury = (health or {}).get("current_injury_id")
@@ -1574,10 +1589,12 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             record["called_back"] = day                  # his market collapsed: he calls you
             _reopen(record, day, line=False, from_over=True)
             _say(record, day, {"kind": "agent", "text": _line(record, "reopen"), "tag": "he_called"})
+            offer_waiting(save, record, day, "he_called", delivered=now)
 
 
-def _his_call(record: dict[str, Any], day: str) -> None:
-    """Waiting for his call: his leverage is weak, he calls first, and opens lower than the top of his range."""
+def _his_call(record: dict[str, Any], day: str, *, stands_from: str | None = None) -> dict[str, Any]:
+    """Waiting for his call: his leverage is weak, he calls first, and opens lower than the top of his range. Returns
+    the counter he calls with (``stands_from``: as in ``_reveal``)."""
     record["call_wait"] = None
     years = str(record["preferred_years"]) if str(record["preferred_years"]) in record["ranges"] else sorted(record["ranges"])[0]
     number = float(record["hidden"]["numbers"][years])
@@ -1586,11 +1603,13 @@ def _his_call(record: dict[str, Any], day: str) -> None:
     terms = {"aav": round_up(worth), "years": int(years), "salary_path": "rising" if record.get("kind") in FREE_AGENT_KINDS
              or record.get("reference") == "rising" else "flat",
              "option": "none", "guaranteed": True, "promises": {"minutes": None, "no_trade": False}}
-    record["counters"][years] = {"worth": worth, "aav": terms["aav"], "terms": terms, "until": _counter_until(record, day), "date": day}
+    counter = record["counters"][years] = {"worth": worth, "aav": terms["aav"], "terms": terms, "date": day,
+                                           "until": _counter_until(record, max(day, stands_from or day))}
     record["counter_years"] = int(years)
     record["ranges"][years] = [low, max(number, worth)]
     _say(record, day, {"kind": "agent", "text": _line(record, "call", contract=contract_words(terms["aav"], int(years))),
                        "offer": public_offer(terms), "tag": "his_call"})
+    return counter
 
 
 def _move_number(record: dict[str, Any], lev_delta: float) -> None:
@@ -1670,6 +1689,80 @@ def _apply_agreement_in_save(save: dict[str, Any], entry: dict[str, Any] | None,
 def _news(save: dict[str, Any], headline: str, day: str) -> None:
     from .save import add_news
     add_news(save, "contract_talks", headline, date_value=day)
+
+
+# ---------------------------------------------------------------------------------------------- an offer is waiting
+# PASS6-CALL (Washington, Sep 2034: Kasparas Jakucionis called on Sep 7 with $29.3M x 2, open through Sep 14, and the
+# offer lapsed on Sep 15 with no news, no notice and no stop). Whenever his side makes the user an offer the user did
+# not just ask for (his call, his answer to an offer when it comes on a later day, a free agent calling back, talks a
+# player reopens himself), it is announced: a news line with who, the terms and the last day it stands, an alert kept
+# in the talks book, and the sim watch's notice (sim_watch.watch_talk_offer), which stops a sim someone is watching at
+# the end of that day.
+ALERTS_KEPT = 30
+WAITING_KINDS = ("his_call", "counter", "he_called", "dried_up")
+
+
+def offer_waiting(save: dict[str, Any], record: dict[str, Any], arrived: str, what: str, *,
+                  counter: dict[str, Any] | None = None, delivered: str | None = None) -> dict[str, Any]:
+    """Announce an offer (or a reopening) from his side that is waiting for the user. ``arrived`` is the day it came
+    (its day in the thread); ``delivered`` the day the user can first see it (a calendar jump's end), which the news
+    line carries. ``what``: his_call | counter | he_called | dried_up. Returns the alert."""
+    arrived = str(arrived)[:10]
+    delivered = max(str(delivered or arrived)[:10], arrived)
+    name = str(record.get("player_name") or "He")
+    when = f" on {day_label(arrived)}" if arrived != delivered else ""
+    offer, until = None, None
+    if counter:
+        terms = counter["terms"]
+        offer = public_offer(terms, counter["aav"])
+        until = str(counter.get("until") or delivered)
+        stands = "good today only" if until <= delivered else f"open through {day_label(until)}"
+        deal = contract_words(counter["aav"], int(terms["years"]))
+        text = (f"{name}'s agent answered your offer{when}: he would sign at {deal}, {stands}." if what == "counter"
+                else f"{name}'s agent called{when}: {deal}, {stands}.")
+    elif what == "dried_up":
+        text = f"{name}'s agent called{when}: nobody else is bidding, and he would like to talk again."
+    else:
+        text = f"{name}'s agent called{when}: he is ready to talk again."
+    alert = {"id": f"{record.get('key')}|{what}|{arrived}|{len(record.get('thread') or [])}",
+             "player_id": record.get("player_id"), "name": name, "team_id": record.get("team_id"),
+             "talks": record.get("kind") or "extension", "what": what, "date": arrived, "delivered": delivered,
+             "offer": offer, "until": until, "untilLabel": day_label(until) if until else None, "text": text}
+    alerts = book(save).setdefault("alerts", [])
+    alerts.append(alert)
+    del alerts[:-ALERTS_KEPT]
+    _news(save, text, delivered)
+    from .sim_watch import watch_talk_offer
+    watch_talk_offer(save, alert)
+    return alert
+
+
+def alert_ids(save: dict[str, Any]) -> set[str]:
+    """The alerts already in the book (to tell which ones a step added: ``new_alerts``)."""
+    return {str(a.get("id")) for a in ((save.get(BOOK_KEY) or {}).get("alerts") or [])}
+
+
+def new_alerts(save: dict[str, Any], before: set[str]) -> list[dict[str, Any]]:
+    return [dict(a) for a in ((save.get(BOOK_KEY) or {}).get("alerts") or []) if str(a.get("id")) not in before]
+
+
+def next_offer_date(save: dict[str, Any], after: str, before: str) -> str | None:
+    """The first day after ``after`` and before ``before`` on which the user's extension talks are due to bring him
+    an offer already known to be coming: his scheduled call, or his answer with a counter to an offer he is thinking
+    over. None when nothing is scheduled. (A call a league event brings on only appears as those days are played.)"""
+    stored = save.get(BOOK_KEY) or {}
+    days = []
+    for record in (stored.get("talks") or {}).values():
+        if record.get("kind") in FREE_AGENT_KINDS or not _live(record):
+            continue
+        calls_on = str((record.get("call_wait") or {}).get("calls_on") or "")
+        if record.get("status") == "open" and calls_on:
+            days.append(calls_on)
+        pending = record.get("pending") or {}
+        if record.get("status") == "waiting" and pending.get("due") and (pending.get("answer") or {}).get("result") == "counter":
+            days.append(str(pending["due"])[:10])
+    days = [d for d in days if str(after)[:10] < d < str(before)[:10]]
+    return min(days) if days else None
 
 
 # ---------------------------------------------------------------------------------------------- promises
