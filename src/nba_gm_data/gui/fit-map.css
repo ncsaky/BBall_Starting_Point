@@ -197,8 +197,7 @@ html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-ma
 .fx-trade .fx-trade-who > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 .fx-trade .fx-trade-who.is-out { opacity: .55; }
 .fx-trade .fx-trade-who.is-out > b { text-decoration: line-through; text-decoration-thickness: 1px; }
-.fx-trade .fx-trade-who .player-headshot-frame { display: block; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: rgba(255, 255, 255, .06); }
-.fx-trade .fx-trade-who img { display: block; width: 40px !important; height: 40px !important; object-fit: cover; object-position: center top; }
+.fx-trade .fx-trade-who .fx-trade-face { display: block; width: 44px !important; height: 44px !important; max-width: none !important; border-radius: 50% !important; object-fit: cover !important; object-position: center 12% !important; background: rgba(255, 255, 255, .08); }
 .fx-trade .fx-trade-roles { margin: 0; }
 .fx-trade-change { margin: 0; color: var(--gm-ink); font-size: var(--gm-size-row); line-height: 1.35; cursor: help; }
 .fx-trade-links { display: flex; flex-wrap: wrap; gap: var(--gm-space-2) var(--gm-space-4); margin: 0; }

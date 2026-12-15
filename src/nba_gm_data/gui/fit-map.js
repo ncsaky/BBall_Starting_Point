@@ -248,7 +248,7 @@
     const place = placeOf(id);
     if (!place) return "";
     const [x, y] = place.at, j = place.k, p = M.players[id] || {}, row = M.rows[id] || {}, foot = j === 2 || j === 3, beside = foot && Boolean(place.side);
-    const down = foot && !beside, off = beside ? (j === 2 ? 40 : -40) : j === 1 ? 15 : j === 4 ? -15 : 0, anchor = beside ? ` text-anchor="${j === 2 ? "start" : "end"}"` : "";
+    const down = foot && !beside, off = beside ? (j === 2 ? 44 : -44) : j === 1 ? 15 : j === 4 ? -15 : 0, anchor = beside ? ` text-anchor="${j === 2 ? "start" : "end"}"` : "";
     const nameY = beside ? -1 : down ? 55 : -55, posY = beside ? 17 : down ? 74 : -37;
     const initials = String(p.name || "").split(" ").map((s) => s[0] || "").join("").slice(0, 3);
     const url = p.headshot_url || row.headshot_url;

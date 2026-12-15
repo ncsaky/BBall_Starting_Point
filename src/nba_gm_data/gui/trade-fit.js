@@ -115,7 +115,7 @@
     const r = request(req), P = data.players || {}, before = data.before || {};
     const after = (data.five?.ids || []).map(String), base = (data.base_five?.ids || after).map(String);
     const five = F.align ? F.align(base, after) : after;
-    const face = (id) => (typeof playerHeadshotMarkup === "function" ? playerHeadshotMarkup({id, name: P[id]?.name, headshot_url: P[id]?.headshot_url}, "fx-trade-face") : "");
+    const face = (id) => (P[id]?.headshot_url ? `<img class="fx-trade-face" src="${esc(P[id].headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="fx-trade-face" aria-hidden="true"></span>`);
     const who = (id, cls = "") => `<span class="fx-trade-who${cls}">${face(id)}<b>${esc(P[id]?.short || P[id]?.name || "")}</b></span>`;
     // A starter who stays shows what his minutes were when the move changes them (the game trims the biggest plans to
     // make room for a newcomer).
