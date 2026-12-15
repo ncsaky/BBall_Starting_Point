@@ -289,7 +289,9 @@ def gone_assets(active: dict[str, Any], save: dict[str, Any], deal: dict[str, An
                 pick = tx.pick_by_id(active, ident)
                 if pick is None:
                     words = f"{label} is no longer {sender_abbrev}'s to trade."
-                elif pick.get("status") == "used_draft_pick" or pick.get("overall_pick") and pick.get("status") != "future":
+                # Review, Dec 15: after the lottery every pick of the coming draft has its slot (overall_pick), and
+                # no pick has the status "future": only a used pick is used.
+                elif pick.get("status") == "used_draft_pick":
                     words, reason = f"{label} was used in the draft.", "used"
                 elif pick.get("status") in {"expired_draft_pick", "forfeited"}:
                     words, reason = f"{label} can't be traded any more.", "used"
@@ -299,7 +301,7 @@ def gone_assets(active: dict[str, Any], save: dict[str, Any], deal: dict[str, An
                 swap = tx.pick_swap_by_id(active, ident)
                 holder = (swap or {}).get("current_rights_holder_team_id") or (swap or {}).get("original_rights_holder_team_id") \
                     or (swap or {}).get("receiver_team_id")
-                if swap is None or str(swap.get("status") or "active") not in {"active", ""}:
+                if swap is None or str(swap.get("status") or "active") not in {"active", "pending_resolution", ""}:
                     words, reason = f"{label} is no longer in force.", "used"
                 elif holder != sender:
                     words = f"{label} is now held by {_abbrev(active, holder)}."
@@ -556,6 +558,10 @@ def reminders_due(save: dict[str, Any], day: str, active: dict[str, Any] | None 
                 continue
             status = deal_status(active, save, deal, day)
             if status["state"] == "waiting" and status.get("legal_from") and status["legal_from"] > str(day):
+                # A new hold since it was pocketed: remind on the new date (review, Dec 15: left as it was, the league
+                # was built again every sim day until then).
+                deal["remind_date"] = status["legal_from"]
+                record["revision"] = int(record.get("revision") or 0) + 1
                 continue
             if status["state"] == "legal":
                 text = f"Your pocketed deal {_quoted(deal)} is legal now."
@@ -641,7 +647,9 @@ def calendar_plan(canonical: dict[str, Any], save: dict[str, Any], day: str, act
     if option:
         stops.append({"date": option["date"], "kind": "rookie_options", "label": "Rookie options due",
                       "text": f"The sim stops on {_short_date(option['date'])} for your rookie-scale options first."})
-    season = str((save.get("meta") or {}).get("season") or f"{start_year}-{str(start_year + 1)[-2:]}")
+    # The season the day belongs to (review, Dec 15: meta.season only turns on October 1, so in July to September
+    # the season's end, the lottery and the draft were last season's).
+    season = f"{start_year}-{str(start_year + 1)[-2:]}"
     boundary = f"{int(season[:4]) + 1}-04-13"
     phase = str((save.get("state") or {}).get("phase") or "")
     approved = save.get("postseason_entry_confirmed") == boundary or bool((save.get("playoff_state") or {}).get("games"))

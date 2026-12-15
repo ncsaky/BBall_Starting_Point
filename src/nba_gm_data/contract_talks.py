@@ -1731,7 +1731,14 @@ def offer_waiting(save: dict[str, Any], record: dict[str, Any], arrived: str, wh
     alerts = book(save).setdefault("alerts", [])
     alerts.append(alert)
     del alerts[:-ALERTS_KEPT]
-    _news(save, text, delivered)
+    # His terms are the GM's to know: a news line only, no league event (review, Dec 15; multiplayer leagues share
+    # their events).
+    from .utils import stable_id
+    news = save.setdefault("news_items", [])
+    item = {"id": stable_id("news", "contract_talks", delivered, text), "date": delivered, "kind": "contract_talks",
+            "headline": text, "status": "unread", "team_ids": [record.get("team_id")] if record.get("team_id") else []}
+    if all(row.get("id") != item["id"] for row in news):
+        news.append(item)
     from .sim_watch import watch_talk_offer
     watch_talk_offer(save, alert)
     return alert

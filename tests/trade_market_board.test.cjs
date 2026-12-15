@@ -76,7 +76,9 @@ test('the Trade Market tab, board and assistant link are wired', () => {
   assert.match(app, /action\("trade_market", savePayload\(\)\)/);
   assert.match(app, /message\.target === "trade-market"/);
   assert.match(app, /async function openTradeMarketBoard/);
-  assert.match(app, /final_offer: Boolean\(state\.tradeFinalOffer\)/);
+  // PASS6-NEGO: the final-offer box goes with Make offer (a real offer), not with the private Check.
+  const offer = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/trade-offer.js'), 'utf8');
+  assert.match(offer, /final_offer: Boolean\(state\.tradeFinalOffer\)/);
   const phone = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/assistant-phone.js'), 'utf8');
   assert.match(phone, /"trade-market"\) return "Trade market"/);
 });

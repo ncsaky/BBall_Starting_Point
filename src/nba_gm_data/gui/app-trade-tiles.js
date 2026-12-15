@@ -240,10 +240,12 @@ function assetSpec(asset) {
   return { kind: asset.kind, value: asset.value || asset.id };
 }
 
-// The other side's answer, at a glance: a half-dial whose needle sits left of their price when the deal falls short
-// and right of it when it clears (the same value margin the engine decides on: what they get minus what they give,
-// plus strategy and their manager's lean, against the price this deal needs), one headline word and one short line.
-// Everything else (each team's numbers, counters, the assistant GM's read) sits behind Details.
+// The other side's answer, at a glance: a half-dial, one headline word and one short line. PASS6-NEGO: a Check in the
+// Builder is private, so it carries the assistant GM's read of each team (candidate.private_read: Would likely accept,
+// Close, They'd want more, Well short, Not interested) and never their exact numbers; the needle sits at the read's
+// place (left of the price mark when short, on it when it could go either way, right of it when he should take it).
+// A deal the other side already said yes to (a Trade Finder deal) keeps Accept Trade. Everything else (the trade rules,
+// how well your assistant knows that office, what he remembers of your offers) sits behind Details.
 function tradeReadout(candidate, waiting = "Not asked yet") {
   const dial = (score, tone, label) => {
     const point = value => { const angle = Math.PI * (1 - value / 100); return [(90 + 70 * Math.cos(angle)).toFixed(1), (86 - 70 * Math.sin(angle)).toFixed(1)]; };
@@ -251,38 +253,25 @@ function tradeReadout(candidate, waiting = "Not asked yet") {
     const needle = score === null ? "" : `<g class="tr-dial-needle" style="--tr-needle:${(score * 1.8 - 90).toFixed(1)}deg"><line x1="90" y1="86" x2="90" y2="26" /><circle cx="90" cy="86" r="5" /></g>`;
     return `<svg class="tr-dial is-${tone}" viewBox="0 0 180 96" role="img" aria-label="${escapeHtml(label)}">${arc(0, 33, "tr-dial-far")}${arc(33, 49.4, "tr-dial-near")}${arc(50.6, 100, "tr-dial-yes")}<line class="tr-dial-price" x1="90" y1="8" x2="90" y2="24" />${needle}</svg>`;
   };
-  const marginOf = row => {
-    const notes = String(row.notes || "");
-    const read = pattern => { const match = notes.match(pattern); return match ? Number(match[1]) : null; };
-    const known = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-    const net = known(row.net_value) ?? read(/net\s+([+-]?\d+(?:\.\d+)?)/i);
-    const threshold = row.incoming_asset_value == null ? read(/threshold\s+([+-]?\d+(?:\.\d+)?)/i) ?? known(row.acceptance_threshold) : known(row.acceptance_threshold);
-    return net !== null && threshold !== null ? net - threshold : null;
-  };
   if (!candidate) return `<div class="trade-evaluation-board tr-answer is-waiting" aria-live="polite">${dial(null, "waiting", waiting)}<strong class="tr-answer-word">${escapeHtml(waiting)}</strong></div>`;
+  if (candidate.private_read) return tradeReadMarkup(candidate, candidate.private_read, dial);
   const legal = candidate.legality?.status || "unknown";
   const userId = state.home?.save?.user_team?.id;
   const partners = (candidate.evaluations || []).filter(row => row.perspective_team_id !== userId && teamLabel(row.perspective_team_id) !== userTeam());
   const canApply = legal === "legal" && partners.length > 0 && partners.every(row => row.accepted);
   const counter = canApply ? "" : tradeCounterOffer(candidate.counter_offer, candidate.counter_closed);
   const hasCounter = !canApply && Boolean(candidate.counter_offer?.proposal && !candidate.counter_offer.proposal.transfers);
-  const margins = partners.map(marginOf).filter(value => value !== null);
-  const margin = margins.length ? Math.min(...margins) : null;
-  // PASS1-1213: a team that says no never has the needle in the green, even when the value clears its line (a
-  // franchise cornerstone, a star's price): the needle stops short of the price mark and the line says why.
-  const rawScore = margin === null ? (canApply ? 70 : legal === "legal" ? 30 : null) : Math.max(2, Math.min(98, 50 + margin * 4.5));
-  const score = rawScore !== null && !canApply ? Math.min(rawScore, 44) : rawScore;
+  const score = canApply ? 72 : legal === "legal" ? 30 : null;
   const refusal = partners.map(row => row.value_line_refusal).find(Boolean);
   const tone = legal !== "legal" ? "blocked" : canApply ? "yes" : hasCounter ? "counter" : "no";
   const word = legal !== "legal" ? "Not possible" : canApply ? (partners.length > 1 ? "All accept" : "Accepts") : hasCounter ? "Counters" : "Declines";
   const issues = [...(candidate.legality?.issues || []), ...(candidate.legality?.manual_review || [])];
-  const reasons = partners.flatMap(row => row.decision_reasons || []);
+  const reasons = partners.flatMap(row => row.decision_reasons || []).filter(reason => !/^net value/i.test(String(reason)));
   const line = legal !== "legal" ? textValue(issues[0] || "A trade rule blocks this deal.")
     : candidate.final_declined ? "Final offer declined."
     : !canApply && refusal ? textValue(refusal)
-    : margin === null ? "" : !canApply && margin >= 0 && reasons.length ? textValue(reasons[0])
-    : `${Math.abs(margin).toFixed(1)} ${margin >= 0 ? "above" : "short of"} their price`;
-  const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => { const m = marginOf(row); return `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span><em>${m === null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(1)}`}</em></li>`; }).join("")}</ul>` : "";
+    : !canApply && reasons.length ? textValue(reasons[0]) : "";
+  const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span></li>`).join("")}</ul>` : "";
   const details = [
     tradeLegalityBadge(candidate),
     tradeLegalityIssues(candidate),
@@ -299,6 +288,39 @@ function tradeReadout(candidate, waiting = "Not asked yet") {
       ${canApply ? `<button type="button" id="applyBuiltTrade" class="tr-button is-primary trade-execute-button">Accept Trade</button>` : ""}
       ${counter}
       ${details.trim() ? `<details class="tr-details"><summary>Details</summary>${details}</details>` : ""}
+    </div>`;
+}
+
+// PASS6-NEGO: the private read (trade_offers.private_read). A deal the rules block says so first, then how he would
+// see it if it were legal.
+function tradeReadMarkup(candidate, read, dial) {
+  const bands = globalThis.TradeOffer?.BANDS || {yes: {score: 78, tone: "yes"}, close: {score: 50, tone: "counter"}, more: {score: 36, tone: "no"}, short: {score: 17, tone: "no"}, no: {score: 6, tone: "no"}};
+  const legal = read.legal !== false;
+  const band = bands[read.band] || null;
+  const tone = legal ? band?.tone || "no" : "blocked";
+  const word = textValue(read.word || "");
+  const teams = read.teams || [];
+  const ifLegal = !legal && read.if_legal ? `<span class="tr-answer-if">If it were legal: <b>${escapeHtml(textValue(read.if_legal))}</b></span>` : "";
+  const many = teams.length > 1 ? `<ul class="tr-answer-teams">${teams.map(row => `<li class="is-${escapeAttr(row.band)}"><b>${escapeHtml(row.abbrev || teamLabel(row.team_id))}</b><span>${escapeHtml(textValue(row.word))}</span></li>`).join("")}</ul>` : "";
+  const notes = [...new Set(teams.flatMap(row => [row.market, row.memory]).filter(Boolean))];
+  const known = [...new Set(teams.map(row => `${row.abbrev}: ${String(row.precision_words || "").toLowerCase()}`))];
+  const remembered = read.remembered || [];
+  const details = [
+    tradeLegalityBadge(candidate),
+    tradeLegalityIssues(candidate),
+    teams.length > 1 || !candidate.partner_read ? `<div class="tr-read-basis"><strong>Your assistant's read</strong><span>${escapeHtml(known.join(" · "))}</span></div>` : "",
+    remembered.length ? `<div class="tr-read-memory"><strong>What they remember</strong><ul>${remembered.map(text => `<li>${escapeHtml(textValue(text))}</li>`).join("")}</ul></div>` : "",
+    candidate.partner_read ? frontOfficeReadMarkup(candidate.partner_read, "Your assistant GM's read") : "",
+  ].join("");
+  return `
+    <div class="trade-evaluation-board tr-answer tr-read is-${tone}" aria-live="polite">
+      ${dial(legal ? band?.score ?? null : null, tone, word)}
+      <strong class="tr-answer-word">${escapeHtml(word)}</strong>
+      ${read.line ? `<span class="tr-answer-line">${escapeHtml(textValue(read.line))}</span>` : ""}
+      ${ifLegal}
+      ${many}
+      ${notes.map(text => `<div class="trade-market-competition">${escapeHtml(textValue(text))}</div>`).join("")}
+      <details class="tr-details"><summary>Details</summary>${details}</details>
     </div>`;
 }
 
@@ -1110,6 +1132,12 @@ function tradeOfferSide(team, assets, evaluation) {
 }
 
 function tradeEvaluationPanel(row) {
+  // PASS6-NEGO: another team's exact willingness (its net value, its price, the gap, its roster values of each side,
+  // strategy and lean points) is never drawn; only your own team's numbers are. The server takes them out of private
+  // checks, talks and offers to you; a Trade Finder deal still carries them for its own tools.
+  const userId = typeof state !== "undefined" ? state.home?.save?.user_team?.id : undefined;
+  const own = row.perspective_team_id === userId || (typeof userTeam === "function" && teamLabel(row.perspective_team_id) === userTeam());
+  if (row.willingness_hidden || (row.perspective_team_id && !own)) return tradePartnerPanel(row);
   const net = tradeKnownNumber(row.net_value);
   const decision = String(row.decision || "").toLowerCase();
   const legality = String(row.legality_status || "legal").toLowerCase();
@@ -1150,6 +1178,26 @@ function tradeEvaluationPanel(row) {
       ${details.length ? `<dl class="trade-evaluation-details">${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
       ${(row.decision_reasons || []).length ? `<ul class="trade-decision-reasons">${row.decision_reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
       <details class="trade-value-help"><summary>Why this decision?</summary><p>Receives − sends + strategy and roster plan + manager lean = net benefit. The required benefit is specific to this deal. Meeting it is necessary for ordinary approval, but does not override core commitments, premium-player returns, roster planning or trade rules.${decision === 'accept_bounded_ai_discretion' ? ' This GM accepted a limited value loss through bounded negotiation discretion.' : ''}</p>${notes ? `<p>${escapeHtml(notes)}</p>` : ''}</details>
+    </div>`;
+}
+
+// Another team in a deal: its answer or your assistant's read, and its reasons in words.
+function tradePartnerPanel(row) {
+  const legality = String(row.legality_status || "legal").toLowerCase();
+  const decision = String(row.decision || "").toLowerCase();
+  const answered = row.accepted !== undefined && row.accepted !== null;
+  const accepted = Boolean(row.accepted) || decision === "accept" || decision.startsWith("accept_");
+  const outcome = legality === "illegal" ? "Cannot accept" : row.read?.word ? textValue(row.read.word) : answered ? (accepted ? "Would accept" : "Would decline") : "";
+  const yes = row.read ? row.read.band === "yes" : accepted;
+  const reasons = (row.decision_reasons || []).filter(reason => !/^net value/i.test(String(reason)));
+  const phaseKey = row.window_phase || "";
+  const phase = ({peak:'Peak window',entering:'Entering peak window',exiting:'Exiting peak window',rebuilding:'Rebuilding',contending:'Peak window',contending_with_future_upside:'Peak window',developing:'Entering peak window',retooling:'Exiting peak window'})[phaseKey] || '';
+  return `
+    <div class="trade-evaluation-panel ${yes && legality === "legal" ? "accepted" : "rejected"} is-partner">
+      <header><strong>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</strong>${outcome ? `<span>${escapeHtml(outcome)}</span>` : ""}</header>
+      ${!accepted && row.value_line_refusal ? `<p class="trade-evaluation-refusal">${escapeHtml(textValue(row.value_line_refusal))}</p>` : ""}
+      ${phase ? `<dl class="trade-evaluation-details"><div><dt>Team direction</dt><dd>${escapeHtml(phase)}</dd></div></dl>` : ""}
+      ${reasons.length ? `<ul class="trade-decision-reasons">${reasons.map(reason => `<li>${escapeHtml(textValue(reason))}</li>`).join("")}</ul>` : ""}
     </div>`;
 }
 

@@ -1605,6 +1605,9 @@
         inst.ui.touched = true;
         g.classList.add("is-dragging");
         g.setPointerCapture?.(ev.pointerId);
+        // A redraw can take the handle away mid-drag: the window still hears the release (review, Dec 15).
+        globalThis.addEventListener?.("pointerup", end, {once: true});
+        globalThis.addEventListener?.("pointercancel", end, {once: true});
       });
       g.addEventListener("pointermove", (ev) => {
         if (!inst.dragging) return;
@@ -1617,11 +1620,12 @@
         if (!inst.dragging) return;
         inst.dragging = false;
         g.classList.remove("is-dragging");
-        g.releasePointerCapture?.(ev.pointerId);
+        try { g.releasePointerCapture?.(ev.pointerId); } catch { /* the handle was redrawn */ }
         fillCompare();   // the mark settles on the figure the form really holds
       };
       g.addEventListener("pointerup", end);
       g.addEventListener("pointercancel", end);
+      g.addEventListener("lostpointercapture", end);
       g.addEventListener("keydown", (ev) => {
         const k = geo(), f = field();
         const step = {ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, PageUp: 1, PageDown: -1}[ev.key];

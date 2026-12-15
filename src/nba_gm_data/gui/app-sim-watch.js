@@ -309,6 +309,7 @@ function onSimNoticeClick(event) {
   const talk = event.target.closest("[data-sim-talk-open]");
   if (talk) {
     if (state.simulationRunning) return showToast("It opens once the sim has stopped.");
+    if (state.quietDayRunning) return showToast("It opens once the clock has played this day.");
     return openSimTalk(simNotices.talks[Number(talk.dataset?.index) || 0]).catch((error) => showToast(error.message || "Could not open the talks.", true));
   }
   const look = event.target.closest("[data-sim-offer-look]");

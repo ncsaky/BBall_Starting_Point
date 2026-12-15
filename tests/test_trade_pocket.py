@@ -183,6 +183,31 @@ class PocketTest(unittest.TestCase):
             self.assertTrue(any(e.get("talk_offers") for e in events))
             self.assertEqual([n["kind"] for n in save.get("news_items", [])], ["pocket_reminder"])
 
+    def test_a_pick_with_its_draft_slot_is_still_a_pick_and_a_settling_swap_still_counts(self):
+        # Review, Dec 15: after the lottery each pick of the coming draft has its slot; it is not "used" until drafted.
+        slotted = league()
+        for pick in slotted["draft_picks"]:
+            if pick["id"] == "a2028r1":
+                pick["overall_pick"] = 7
+        save, _, deal = self.pocket(TWO, active=slotted)
+        self.assertEqual([g["id"] for g in tp.deal_status(slotted, save, deal, DAY).get("gone") or []], [])
+        used = league()
+        for pick in used["draft_picks"]:
+            if pick["id"] == "a2028r1":
+                pick.update(overall_pick=7, status="used_draft_pick")
+        status = tp.deal_status(used, save, deal, DAY)
+        self.assertIn("a2028r1", [g["id"] for g in status.get("gone") or []])
+
+    def test_a_reminder_held_by_a_new_hold_moves_to_its_date(self):
+        # Review, Dec 15: a due reminder still waiting on a later date moved on to it, so the league is not rebuilt
+        # every sim day until then.
+        save, _, deal = self.pocket(TWO, active=league(hold="2027-02-03"), remind=True)
+        later = league(hold="2027-02-09")   # past the deadline: legal again when the window reopens
+        self.assertEqual(tp.reminders_due(save, "2027-02-03", later), [])
+        self.assertEqual(save["trade_pocket"]["a"]["deals"][0]["remind_date"], "2027-06-17")
+        self.assertFalse(tp.reminders_due(save, "2027-02-04"))
+        self.assertTrue(tp.reminders_due(save, "2027-06-17"))
+
     def test_a_hold_past_the_deadline_waits_for_the_window(self):
         held = league(hold="2027-02-10")
         save, _, deal = self.pocket(TWO, active=held)

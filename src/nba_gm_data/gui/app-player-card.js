@@ -1383,6 +1383,15 @@ async function advanceFreeAgency(mode) {
   const calls = [...(result.talk_stops || [])];
   const done = result.room?.state?.status === "completed";
   const lastDay = result.room;
+  // An agent called on the market's last day: his offer is good for today only, so the market waits here (review,
+  // Dec 15: going straight on to late summer closed it unanswered). "Go to late summer" goes on.
+  if (done && calls.length && result.result?.status !== "late_summer") {
+    await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+    showSimTalkNotices(calls);
+    showToast("The last market day: an agent called. Answer him before going on to late summer.");
+    if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, lastDay);
+    return;
+  }
   // UI notes Dec 10 night: no stop on a signing-day recap. When the market days are over the game goes straight on to
   // late summer (the same step "Go to late summer" takes from a save that stopped there before).
   if (done && result.result?.status !== "late_summer") {

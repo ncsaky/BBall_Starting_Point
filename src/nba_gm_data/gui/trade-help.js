@@ -372,5 +372,5 @@
     });
   }
 
-  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers, redirectControl, redirectBlocked, builderTwoTeam};
+  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers, redirectControl, redirectBlocked, builderTwoTeam, snapshot};
 })();

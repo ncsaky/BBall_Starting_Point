@@ -69,14 +69,16 @@ test('the answer is one word, a dial and one short line; the numbers wait behind
   const ctx = context();
   const waiting = ctx.tradeReadout(null);
   assert.match(waiting, /Not asked yet/); assert.match(waiting, /class="tr-dial is-waiting"/); assert.doesNotMatch(waiting, /tr-dial-needle/);
+  // PASS6-NEGO: the other team's exact margin is never drawn (it was "3.0 short of their price" with the needle at
+  // 50 + margin x 4.5); a yes or no without a read puts the needle at a fixed place on its side of the price mark.
   const declined = ctx.tradeReadout({legality: {status: 'legal'}, partner_read: {lines: []},
     evaluations: [{perspective_team_id: 'team_atl', accepted: false, net_value: -1.5, acceptance_threshold: 1.5}]});
-  assert.match(declined, /Declines/); assert.match(declined, /3\.0 short of their price/);
-  assert.match(declined, /--tr-needle:-24\.3deg/); // 50 - 3.0 * 4.5 = 36.5 of 100 on the half-dial
+  assert.match(declined, /Declines/); assert.doesNotMatch(declined, /short of their price|3\.0/);
+  assert.match(declined, /--tr-needle:-36\.0deg/);
   assert.match(declined, /<details class="tr-details"><summary>Details<\/summary>/);
   assert.doesNotMatch(declined, /id="applyBuiltTrade"/);
   const accepted = ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [{perspective_team_id: 'team_atl', accepted: true, net_value: 4, acceptance_threshold: 1}]});
-  assert.match(accepted, /Accepts/); assert.match(accepted, /3\.0 above their price/); assert.match(accepted, /id="applyBuiltTrade"[^>]*>Accept Trade/);
+  assert.match(accepted, /Accepts/); assert.doesNotMatch(accepted, /above their price|3\.0/); assert.match(accepted, /id="applyBuiltTrade"[^>]*>Accept Trade/);
   const blocked = ctx.tradeReadout({legality: {status: 'illegal', issues: ['ATL incoming salary exceeds practical matching tolerance.']}, evaluations: []});
   assert.match(blocked, /Not possible/); assert.match(blocked, /ATL incoming salary exceeds/);
 });

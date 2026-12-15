@@ -691,7 +691,7 @@
     // PASS6-PLAN: months ahead can be looked at (‹ ›, Today back). Their games are asked for once each; the stops a
     // sim would make and the dates worth marking (deadline, season's end, lottery, draft, free agency, pocketed deals'
     // reminders) come from trade_pocket_calendar, once a save and day. Nothing is asked for while a sim runs.
-    offset: 0, viewSave: "", months: new Map(), monthAsking: "", plan: null, planKey: "", planAsking: false};
+    offset: 0, viewSave: "", months: new Map(), monthAsking: "", plan: null, planOf: "", planKey: "", planAsking: false};
   function monthOf(st) { return String(st?.home?.save?.current_date || "").slice(0, 7); }
   function addMonths(month, count) {
     const [year, mon] = month.split("-").map(Number);
@@ -700,7 +700,8 @@
   }
   // The last month worth browsing: the latest marked date or stop (free agency opening, in a season), else six ahead.
   function lastMonth(st) {
-    const dates = [...(calendar.plan?.marks || []), ...(calendar.plan?.stops || [])].map((row) => String(row.date || "").slice(0, 7)).filter(Boolean);
+    const plan = livePlan();
+    const dates = [...(plan?.marks || []), ...(plan?.stops || [])].map((row) => String(row.date || "").slice(0, 7)).filter(Boolean);
     return dates.length ? dates.sort().at(-1) : addMonths(monthOf(st), 6);
   }
   // The month on show: this month, or one ahead while not simming (a sim always shows the month it is in).
@@ -724,8 +725,11 @@
     refreshCalendar();
   }
   // What the plan says about one day: the mark to show, and why a sim through it would end early.
+  const planKeyOf = (st) => `${st?.currentSave || ""}|${String(st?.home?.save?.current_date || "").slice(0, 10)}`;
+  // Only the plan read for this save and day (review, Dec 15: a day's old stops and another save's marks stayed).
+  function livePlan() { return calendar.planOf === planKeyOf(app()) ? calendar.plan : null; }
   function planFor(date) {
-    const plan = calendar.plan;
+    const plan = livePlan();
     if (!plan) return {mark: null, stop: null};
     const marks = (plan.marks || []).filter((row) => row.date === date);
     const first = plan.first_stop;
@@ -736,14 +740,16 @@
   // A pocketed deal was added, changed or removed: the marks are asked for again next time Home draws.
   function planChanged() { calendar.planKey = ""; refreshCalendar(); }
   function refreshPlan(st) {
-    const key = `${st.currentSave || ""}|${String(st.home?.save?.current_date || "").slice(0, 10)}`;
+    const key = planKeyOf(st);
     if (calendar.planKey === key || calendar.planAsking || st.simulationRunning) return;
     calendar.planAsking = true;
     Promise.resolve(call("action", "trade_pocket_calendar", call("savePayload"))).then((plan) => {
       calendar.planKey = key;
+      if (planKeyOf(app()) !== key) return;   // the day or the save moved on while it was read
       calendar.plan = plan || null;
+      calendar.planOf = key;
       if (!app()?.simulationRunning) repaint();
-    }).catch(() => { calendar.planKey = key; }).finally(() => { calendar.planAsking = false; });
+    }).catch(() => { calendar.planKey = key; calendar.plan = null; calendar.planOf = ""; }).finally(() => { calendar.planAsking = false; });
   }
   const gameId = (game) => String(game.game_id || game.id || `${game.date}|${abbrevOf(game.home || game.home_team)}|${abbrevOf(game.away || game.away_team)}`);
   function monthGames(st, mine, month) {

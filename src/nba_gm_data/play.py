@@ -6672,6 +6672,8 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
     from .contract_talks import alert_ids, daily_update as contract_talks_day, new_alerts
     alerts_before = alert_ids(save)
     contract_talks_day(canonical, save, str(save["state"]["current_date"]))
+    from .trade_pocket import remind_day as pocket_remind_day
+    pocket_remind_day(canonical, save, str(save["state"]["current_date"]))   # PASS 6: market days remind too
     write_save(save_path, save)
     return {
         "accepted_count": accepted.get("accepted_count", 0),
@@ -7673,6 +7675,8 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     contract_talks_catch_up(canonical, save, f"{end_year}-09-01")
     from .trade_talks import hold_through_jump
     hold_through_jump(save, f"{end_year}-09-01")   # PASS 6: open trade talks stand from the jump's end
+    from .trade_pocket import remind_day as pocket_remind_day
+    pocket_remind_day(canonical, save, f"{end_year}-09-01")   # PASS 6: reminders due during the jump
     write_save(save_path, save)
     print("Free agency complete. Training camp is next.")
     return {"status": "done", "talk_calls": new_alerts(save, alerts_before)}

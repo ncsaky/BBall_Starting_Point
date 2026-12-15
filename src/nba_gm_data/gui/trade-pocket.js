@@ -117,19 +117,23 @@
     const s = st();
     const key = `${s.currentSave || ""}|${s.home?.save?.current_date || ""}`;
     if (!force && pocket.key === key && pocket.data) return pocket.data;
-    if (pocket.loading) return pocket.data;
+    // A read already on its way is waited for (review, Dec 15: a save right after it went with no revision).
+    if (pocket.loading) return pocket.pending;
     pocket.loading = true;
     pocket.error = "";
-    try {
-      const data = await g("action")("trade_pocket", payload());
-      if (key === `${st().currentSave || ""}|${st().home?.save?.current_date || ""}`) { pocket.key = key; pocket.data = data; }
-    } catch (error) {
-      pocket.error = error.message || "Your pocketed deals could not be read.";
-    } finally {
-      pocket.loading = false;
-    }
-    if (st().modal?.kind === "tradeRoom" && st().tradePocketOpen) g("renderTradeRoom")?.();
-    return pocket.data;
+    pocket.pending = (async () => {
+      try {
+        const data = await g("action")("trade_pocket", payload());
+        if (key === `${st().currentSave || ""}|${st().home?.save?.current_date || ""}`) { pocket.key = key; pocket.data = data; }
+      } catch (error) {
+        pocket.error = error.message || "Your pocketed deals could not be read.";
+      } finally {
+        pocket.loading = false;
+      }
+      if (st().modal?.kind === "tradeRoom" && st().tradePocketOpen) g("renderTradeRoom")?.();
+      return pocket.data;
+    })();
+    return pocket.pending;
   }
 
   function take(data) {
@@ -246,18 +250,23 @@
 
   // ------------------------------------------------------------------ Restore (into the Builder)
 
+  let restoring = 0;
   async function restore(id) {
     const s = st();
     const save = s.currentSave;
+    const mine = ++restoring;   // only the latest restore lands (review, Dec 15: two at once mixed their lists)
     const view = await g("action")("trade_pocket_restore", payload({id}));
-    if (save !== st().currentSave || s.modal?.kind !== "tradeRoom") return;
+    if (mine !== restoring || save !== st().currentSave || s.modal?.kind !== "tradeRoom") return;
     const b = view.builder || {};
     const teams = new Set((s.teams || []).map((team) => team.abbrev));
     s.tradePocketOpen = false;
     s.tradeMarketOpen = false;
     if (s.tradeTab !== "builder") { g("rememberTradeWorkspace")?.(); g("restoreTradeWorkspace")?.("builder"); s.tradeTab = "builder"; }
+    // The deal on the Builder stays one click away ("My deal", trade-help.js), never silently lost (review, Dec 15).
+    const had = (s.selectedFrom || []).length || (s.selectedTo || []).length;
+    const before = had ? globalThis.TradeHelp?.snapshot?.() : null;
     s.tradeTalkCounter = null;
-    s.tradeHelpUndo = null;
+    s.tradeHelpUndo = before ? {kind: "builder", saved: before} : null;
     s.tradeCounterChain = null;
     s.tradeCandidate = null;
     s.tradeIdentityPreview = null;
@@ -270,7 +279,7 @@
     s.tradePickRules = [];
     s.data.tradePartner = {};
     s.data.tradeAdditionalAssets = {};
-    if (!await g("loadTradeRoomAssets")()) return;
+    if (!await g("loadTradeRoomAssets")() || mine !== restoring) return;
     // What is in the team's list now; anything the list no longer has is shown as gone too, never dropped.
     const gone = [...(view.gone || [])];
     const kept = (team, list) => {

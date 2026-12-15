@@ -354,8 +354,13 @@ async function advanceSave(payload, simulationId, opts = {}) {
     }
     // interactive: the game stops for a required answer, such as a player's trade request (PLAYERS-AS-PEOPLE).
     // Quiet: the same stream, but only offers and the user's own final score are taken from it (day-clock.js).
-    result = await action("advance_save", { ...savePayload(), ...payload, interactive: true },
-      quiet ? {progress: quietSimulationProgress, simulationId, quiet: true} : {progress:displaySimulationProgress, simulationId, paced: true});
+    if (quiet) state.quietDayRunning = true;   // the clock's day: a notice's Open waits for it (app-sim-watch.js)
+    try {
+      result = await action("advance_save", { ...savePayload(), ...payload, interactive: true },
+        quiet ? {progress: quietSimulationProgress, simulationId, quiet: true} : {progress:displaySimulationProgress, simulationId, paced: true});
+    } finally {
+      if (quiet) state.quietDayRunning = false;
+    }
   } catch (error) {
     if (quiet) { showToast(error.message || "The clock could not play the day.", true); return {held: "error"}; }
     state.home = originalHome;

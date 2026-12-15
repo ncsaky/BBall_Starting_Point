@@ -169,6 +169,11 @@ test('Home\'s month pages ahead with ‹ ›, comes back with Today, and stops a
   assert.match(cal, /data-cal-step="-1" aria-label="Previous month" disabled/, 'nothing before this month');
   assert.doesNotMatch(cal, /data-cal-step="0"/, 'no Today button on this month');
   front.calendarState.plan = plan;
+  front.calendarState.planOf = 's1|2026-12-24';   // a plan read for another day is not used (review, Dec 15)
+  front.stepMonth(1);
+  assert.doesNotMatch(calendarOf(front.markup()), /front-cal-key is-pocket/);
+  front.stepMonth(0);
+  front.calendarState.planOf = 's1|2026-12-25';
   front.stepMonth(1);
   cal = calendarOf(front.markup());
   assert.match(cal, /<span>January<\/span>/);
@@ -187,6 +192,7 @@ test('a day past the first stop is dimmed and says where the sim stops; a sim al
   const state = frontState();
   const front = loadFront(state);
   front.calendarState.plan = plan;
+  front.calendarState.planOf = 's1|2026-12-25';
   front.stepMonth(1);
   front.stepMonth(1);
   let cal = calendarOf(front.markup());

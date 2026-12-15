@@ -189,6 +189,9 @@ function wantPreset(kind, payload) {
 
 async function openWantEditor(index=null) {
   const save=state.currentSave;
+  // A remove or a move still waiting to be sent goes first (review, Dec 15: the editor read the old list).
+  if(wantsSaver.latest){clearTimeout(wantsSaver.timer);runWantsSave();}
+  if(wantsSaver.running)await wantsSaver.running.catch(()=>{});
   const payload=await readTeamWants(userTeam());
   if(!payload || save!==state.currentSave)return;
   state.wantEditor={payload,index,draft:structuredClone(index===null?wantPreset('player',payload):payload.entries[index])};
@@ -330,6 +333,9 @@ async function refreshTradeWantHighlights(force=false) {
   const key=[state.currentSave,partner,state.home?.save?.current_date,mine.wants?.revision,theirs.wants?.revision,mine.assets.length,theirs.assets.length].join('|');
   if(!force&&key===tradeWantHighlights.key)return;
   tradeWantHighlights.key=key;
+  // Another partner or save: the old marks belonged to the old partner (review, Dec 15).
+  const who=`${state.currentSave}|${partner}`;
+  if(tradeWantHighlights.who!==who){tradeWantHighlights.who=who;tradeWantHighlights.theirs={};tradeWantHighlights.ours={};applyTradeWantMarks();}
   const listed=rows=>rows.map(a=>({kind:a.kind||'player',id:a.id}));
   const read=async(team,rows,holder)=>{
     const result=await action('team_wants',{...savePayload(),team,assets:listed(rows)});
@@ -350,5 +356,6 @@ async function refreshTradeWantHighlights(force=false) {
     applyTradeWantMarks();
   } catch(error) {
     tradeWantHighlights.key='';   // try again at the next draw; the marks are a help, never a block
+    if(tradeWantHighlights.who===`${state.currentSave}|${partner}`){tradeWantHighlights.theirs={};tradeWantHighlights.ours={};applyTradeWantMarks();}
   }
 }

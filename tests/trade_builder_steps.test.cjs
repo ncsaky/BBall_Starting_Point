@@ -83,8 +83,10 @@ test('the ratings come from the game; nothing it cannot forecast is shown', () =
   const payload = between(server, 'def trade_team_impact_payload(', 'def league_efficiency_average(');
   assert.match(server, /if action == "trade_team_impact":\n\s+return trade_team_impact_payload\(canonical, save_path, payload\)/);
   assert.match(payload, /before = team_identity_report\(active, save\)/);
-  assert.match(payload, /after = team_identity_report\(hypothetical, save\)/);
+  // PASS 6: the after side reads the GM's minutes as the next game day seeds them (save.arrivals_view).
+  assert.match(payload, /after_save = arrivals_view\(hypothetical, after_save, team_id\)/);
+  assert.match(payload, /after = team_identity_report\(hypothetical, after_save\)/);
   assert.match(payload, /if key == MODEL_KEY or not str\(key\)\.startswith\("_"\)/, 'the copy drops the caches that index the real rosters');
-  assert.match(payload, /team_rotation_projection\(hypothetical, save, team_id, integer=False\)/, 'the coach\'s minutes for the new roster');
+  assert.match(payload, /team_rotation_projection\(hypothetical, after_save, team_id, integer=False\)/, 'the coach\'s minutes for the new roster');
   assert.doesNotMatch(payload, /write_save|save_save|dump\(|json\.dump/, 'nothing is saved');
 });

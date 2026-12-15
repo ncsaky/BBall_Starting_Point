@@ -99,6 +99,8 @@ class HisCallTests(unittest.TestCase):
         words = f"{facts['name']}'s agent called: {ct.contract_words(counter['aav'], int(record['counter_years']))}, open through {ct.day_label(until)}."
         self.assertEqual(stop["text"], words)
         self.assertIn((calls_on, words), [(n["date"], n["headline"]) for n in save["news_items"]])
+        # His terms are private: a news line, not a league event (review, Dec 15).
+        self.assertNotIn(words, [e.get("headline") for e in save.get("league_events") or []])
         self.assertEqual([e["talk_offers"][0]["id"] for e in events if e.get("kind") == "talks"], [stop["id"]])
         self.assertEqual(save["contract_talks"]["alerts"][-1]["id"], stop["id"])
 

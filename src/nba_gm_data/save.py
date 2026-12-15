@@ -5972,8 +5972,10 @@ def complete_offseason_and_rollover(
     # played now, one at a time, so an answer due on the way comes (and is dated) on its own day.
     from .contract_talks import catch_up as contract_talks_catch_up
     contract_talks_catch_up(canonical, save, f"{next_start}-10-01")
-    from .trade_talks import hold_through_jump
-    hold_through_jump(save, f"{next_start}-10-01")   # PASS 6: open trade talks stand from the jump's end
+    # PASS 6: pocketed deals whose reminder came due during the jump are announced at its end (trade offers do not
+    # carry over: user_trade_offers is emptied above, so there are no talks to hold).
+    from .trade_pocket import remind_day as pocket_remind_day
+    pocket_remind_day(canonical, save, f"{next_start}-10-01")
     save["applied_development_months"] = [m for m in save.get("applied_development_months", []) if m >= f"{next_start}-10"]
     refresh_roster_cutdowns(canonical, save)
     refresh_user_roster_minimum(canonical, save)

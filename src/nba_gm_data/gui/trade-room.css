@@ -551,7 +551,8 @@ body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict .tr-verdict-actions {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--tr-rule); padding-top: 8px; margin: 0;
 }
-body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict #evaluateTrade { flex: 1; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict [data-make-offer],
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict [data-talk-counter-send] { flex: 1; }
 
 /* Deal tiles: value first, as a bar with its number (no track); roles live in the hover text. */
 body.unified-terminal-ui #modalRoot .tr-tile { grid-template-columns: 40px minmax(0, 1fr) 104px 34px 88px 22px !important; }
@@ -799,3 +800,32 @@ body.unified-terminal-ui #modalRoot .tr-fit-preview small { font-size: var(--gm-
 }
 /* PASS1-1213: a team that clears its value line and still says no says why above the meter (app-trade-tiles.js). */
 body.unified-terminal-ui #modalRoot :is(.modal-trade-room, .modal-trade-offers) .trade-evaluation-refusal { margin: 0 0 6px; padding: 0 10px; font-size: var(--gm-size-small, 11.5px); line-height: 1.35; color: var(--gm-ink, #eef2f6); }
+
+/* ---------- PASS6-NEGO: the private read (Check) and the answer to your offer (Make offer) ---------- */
+body.unified-terminal-ui #modalRoot .tr-answer-if { font-size: 12px; color: var(--tr-ink); }
+body.unified-terminal-ui #modalRoot .tr-answer-if b { font-weight: var(--gm-weight-bold) !important; }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-read .tr-answer-teams li { grid-template-columns: minmax(0, 1fr) auto; }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-read .tr-answer-teams li span::before { content: none; }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-read .tr-answer-teams li.is-yes span { color: var(--tr-good); font-weight: var(--gm-weight-bold); }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-read .tr-answer-teams li.is-close span { color: var(--tr-tax); font-weight: var(--gm-weight-bold); }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-read .tr-answer-teams li:is(.is-more, .is-short, .is-no) span { color: var(--tr-bad); }
+body.unified-terminal-ui #modalRoot .tr-read-basis,
+body.unified-terminal-ui #modalRoot .tr-read-memory { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; color: var(--tr-ink); }
+body.unified-terminal-ui #modalRoot .tr-read-basis strong,
+body.unified-terminal-ui #modalRoot .tr-read-memory strong { font-weight: var(--gm-weight-bold) !important; }
+body.unified-terminal-ui #modalRoot .tr-read-basis span { color: var(--tr-muted); }
+body.unified-terminal-ui #modalRoot .tr-read-memory ul { margin: 2px 0 0; padding-left: 16px; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-verdict .tr-answer.tr-offer { display: flex !important; flex-direction: column; align-items: stretch; text-align: left; gap: 4px; width: 100%; }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-offer > .tr-answer-word { text-align: center; }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-offer.is-yes > .tr-answer-word { color: var(--tr-good); }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-offer.is-counter > .tr-answer-word { color: var(--tr-tax); }
+body.unified-terminal-ui #modalRoot .tr-answer.tr-offer.is-no > .tr-answer-word { color: var(--tr-bad); }
+body.unified-terminal-ui #modalRoot .tr-offer-thread { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+body.unified-terminal-ui #modalRoot .tr-offer .tt-line { display: flex; align-items: flex-end; gap: 6px; }
+body.unified-terminal-ui #modalRoot .tr-offer .tt-line.is-you { justify-content: flex-end; }
+body.unified-terminal-ui #modalRoot .tr-offer .tt-who { flex: none; font-size: 10.5px; font-weight: var(--gm-weight-bold); color: var(--tr-muted); }
+body.unified-terminal-ui #modalRoot .tr-offer .tt-bubble { margin: 0; max-width: 88%; padding: 5px 9px; border-radius: 12px; font-size: 12px; line-height: 1.35; color: var(--tr-ink); background: var(--tr-card); border: 1px solid var(--tr-rule); }
+body.unified-terminal-ui #modalRoot .tr-offer .tt-line.is-you .tt-bubble { background: var(--tr-tint); border-color: #b9cde2; }
+body.unified-terminal-ui #modalRoot .tr-offer-memo { margin: 0; font-size: 11.5px; color: var(--tr-muted); }
+body.unified-terminal-ui #modalRoot .tr-offer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--tr-rule); }
+body.unified-terminal-ui #modalRoot .tr-offer-actions .tr-button.is-primary { flex: 1; margin-top: 0; }

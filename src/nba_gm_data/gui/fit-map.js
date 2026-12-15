@@ -428,7 +428,8 @@
   function swap(out, inn) {
     if (!M || !M.five.includes(out) || M.five.includes(inn)) return;
     M.history.push({five: M.five, focus: M.focus, picked: M.picked, view: M.view});
-    M.five = M.five.map((id) => (id === out ? inn : id));
+    // A player in both fives keeps his own place (review, Dec 15: the displaced starter came back in a second place).
+    M.five = align(M.base, M.five.map((id) => (id === out ? inn : id)));
     M.focus = inn;
     M.picked = M.picked.filter((id) => id !== out && !sideOf(id));
     M.swapped = fiveKey(M.five) !== fiveKey(M.base);
