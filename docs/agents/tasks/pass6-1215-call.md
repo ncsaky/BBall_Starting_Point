@@ -72,7 +72,7 @@ files: `advanceFreeAgency` lives there, not in `app-free-agency.js`), `gui/index
 
 **Tests run:** 12 focused Python modules (contract talks, free-agent talks, sim watch, the new module, simulation
 progress, talks callback / you call / player talks / exact terms / limit note, offer sheets, free-agency room): 202
-tests, all passed. All 154 browser test files: 1,050 tests, all passed (one pinned-source check updated). The full suite
+tests, all passed. All 154 browser test files: 1,049 tests, all passed (one pinned-source check updated). The full suite
 has not been run.
 
 **Left open / for the coordinator**
