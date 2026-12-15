@@ -637,7 +637,8 @@ class DailyUpdateTests(unittest.TestCase):
 class CalendarJumpTests(unittest.TestCase):
     """UI notes Dec 10: an extension offer made on September 1 still had no answer on October 1 ("Answer by Sep 4").
     The calendar's jump to the preseason skips the daily update; the next update, or the talks screen, plays the
-    skipped days in order, so his answer and its lapse each land on their own date."""
+    skipped days in order, so his answer lands on its own date. PASS6-CALL: his counter then stands for its full week
+    counted from the jump's end (the user had no day inside the jump to answer it), and is announced then."""
 
     START, JUMP = "2027-09-01", "2027-10-01"
 
@@ -672,12 +673,17 @@ class CalendarJumpTests(unittest.TestCase):
         self.assertEqual(record["last_update"], self.JUMP)
         answered = [e for e in record["thread"] if e.get("kind") == "agent" and e.get("offer")]
         self.assertTrue(answered and answered[0]["date"] == due, (due, answered))
-        self.assertIn(due, [n.get("date") for n in save["news_items"] if "answered your offer" in str(n.get("headline"))])
-        # His counter was good for a week from the day he made it, and lapsed the day after, not on October 1.
-        lapsed = [e for e in record["thread"] if e.get("tag") == "counter_lapsed"]
-        self.assertEqual([e["date"] for e in lapsed], [ct._plus(ct._counter_until(record, due), 1)])
-        self.assertEqual(record["counters"], {})
-        self.assertIn("offer", ct.public_talks(record, facts, self.JUMP, save)["moves"])
+        # PASS6-CALL: announced on October 1 (the day he can be answered), with the day it came and its terms.
+        news = [n for n in save["news_items"] if "answered your offer" in str(n.get("headline"))]
+        self.assertEqual([n["date"] for n in news], [self.JUMP])
+        self.assertIn(f"on {ct.day_label(due)}", news[0]["headline"])
+        self.assertIn("open through Oct 8", news[0]["headline"])
+        # His counter stands a full week from the jump's end, not from the day he made it inside the jump.
+        self.assertFalse([e for e in record["thread"] if e.get("tag") == "counter_lapsed"])
+        counter = ct.standing_counter(record, int(record["counter_years"]), self.JUMP)
+        self.assertEqual((counter["date"], counter["until"]), (due, ct._counter_until(record, self.JUMP)))
+        self.assertIn("accept_counter", ct.public_talks(record, facts, self.JUMP, save)["moves"])
+        self.assertEqual(save["contract_talks"]["alerts"][-1]["what"], "counter")
 
     def test_the_talks_screen_catches_up_only_when_days_were_skipped(self):
         save, facts = self.waiting_on_a_counter()
@@ -689,11 +695,16 @@ class CalendarJumpTests(unittest.TestCase):
         self.assertTrue(ct.catch_up(None, save, self.JUMP, player_id=facts["player_id"]))
         self.assertFalse(ct.behind(save, facts["player_id"], self.JUMP))
         self.assertNotEqual(record_of(save, facts)["status"], "waiting")
-        # Played the same as day by day.
+        # Played as day by day up to his answer; then, where day by day lets his counter lapse after its week (the
+        # user was there every day), the jump keeps it standing a week from October 1 (PASS6-CALL).
         stepped, _ = self.waiting_on_a_counter()
         advance(stepped, self.START, 30)
-        self.assertEqual(record_of(stepped, facts)["thread"], record_of(save, facts)["thread"])
+        jumped, walked = record_of(save, facts)["thread"], record_of(stepped, facts)["thread"]
+        self.assertEqual(walked[:len(jumped)], jumped)
+        self.assertEqual([e.get("tag") for e in walked[len(jumped):] if e.get("kind") != "day"], ["counter_lapsed"])
         self.assertEqual(record_of(stepped, facts)["status"], record_of(save, facts)["status"])
+        self.assertEqual(record_of(stepped, facts)["counters"], {})
+        self.assertTrue(record_of(save, facts)["counters"])
 
     def test_a_past_answer_date_is_never_shown(self):
         save, facts = self.waiting_on_a_counter()

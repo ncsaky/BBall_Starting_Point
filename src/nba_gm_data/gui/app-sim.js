@@ -400,6 +400,10 @@ async function advanceSave(payload, simulationId, opts = {}) {
   }
   const hurt = result.injury_stops || [];
   showSimInjuryNotices(hurt);
+  // PASS6-CALL: a player's agent called with an offer (or answered one with a counter) during the sim: it stopped at
+  // the end of that day, and his notice opens the talks.
+  const calls = result.talk_stops || [];
+  showSimTalkNotices(calls);
   if (result.lottery_checkpoint || result.status === "draft_lottery") {
     // LOTTERY-EVENT: the sim stopped on the draft lottery's date (or was refused until it is opened). The event opens
     // over everything; its last button carries on with this sim.
@@ -413,11 +417,11 @@ async function advanceSave(payload, simulationId, opts = {}) {
     const names = (result.rookie_option_checkpoint.pending || []).map((row) => row.name).join(", ");
     showToast(`Rookie-scale options are due today: ${names}. Decide them under Contracts on Home; advancing again lets them lapse.`, true);
     window.CardPages?.go?.("contracts");
-  } else if (hurt.length && quiet) {
-    // showSimInjuryNotices above already says who is hurt
-  } else if (hurt.length) {
-    // A player you watch got hurt: the same place a stop of the game's own leaves you, with the reason.
-    const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date);
+  } else if ((hurt.length || calls.length) && quiet) {
+    // showSimInjuryNotices and showSimTalkNotices above already say who is hurt and who called
+  } else if (hurt.length || calls.length) {
+    // A player you watch got hurt, or an agent called: the same place a stop of the game's own leaves you, with the reason.
+    const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date, calls);
     if (firstRunLayout()) landHomeForStop(message);
     else showToast(message);
   } else if (result.status === "stopped" || result.result?.status === "stopped") {
@@ -432,7 +436,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
   if (quiet) {
     // An injury shows its notice but doesn't stop the clock: it pauses only for talks and decisions (user 2026-12-03).
     const held = result.lottery_checkpoint || result.status === "draft_lottery" ? "lottery" : result.trade_deadline_checkpoint ? "deadline"
-      : result.rookie_option_checkpoint ? "options" : requiredClipboardDecision() ? "decision"
+      : result.rookie_option_checkpoint ? "options" : calls.length ? "talks" : requiredClipboardDecision() ? "decision"
       : state.home?.save?.postseason_exit_required ? "postseason" : "";
     return {held, result};
   }
@@ -441,6 +445,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
 // The clock's calls take two things from the stream: new trade offers (the same notices as a sim) and the user's score.
 function quietSimulationProgress(event) {
   processSimulationTradeOffers(event);
+  if (event.talk_offers?.length) showSimTalkNotices(event.talk_offers);
   globalThis.DayClock?.noteGame(event);
 }
 
@@ -705,6 +710,7 @@ async function displaySimulationProgress(event) {
   const statsSnapshot=event.dashboard_stats||event.player_stats_snapshot||event.player_stats||event.user_player_stats||event.user_stats||event.user_stats_snapshot||event.dashboard?.players||event.dashboard_snapshot?.dashboard||event.live_stats||event.stats_snapshot||null;
   if(statsSnapshot) window.updateDashboardStatsDuringSimulation?.(statsSnapshot);
   processSimulationTradeOffers(event);
+  if (event.talk_offers?.length) { globalThis.GameSound?.play("news"); showSimTalkNotices(event.talk_offers); }
   if (!event.date || !state.home?.save) return;
   const previousDate = state.simulationLastDate;
   const dateChanged = event.date !== previousDate;
