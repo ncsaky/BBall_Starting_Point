@@ -96,8 +96,9 @@
   function seasonShort(label) { const m = /^(\d{4})-(\d{2})$/.exec(String(label || "")); return m ? `${m[1].slice(2)}-${m[2]}` : String(label || ""); }
   // PASS 5 (user, Dec 15): on-court roles and relationships lead the card. The left column is Your Team's Fit read
   // (fit-map.js, lineup_fit): each named teammate with the four-colour icons, read in the five the two would most likely
-  // share; a player of another team is read on the roster as if he joined, with no minutes of his own. What the team
-  // would lose without him (replaceability) stays in the Trade Room. The right column keeps his standout skills
+  // share; a player of another team is read on the roster as if he joined, with the coach's projected minutes for him
+  // (PASS 6), and opens the full map with him added. What the team would lose without him (replaceability) stays in
+  // the Trade Room. The right column keeps his standout skills
   // (scouting), his threes (stats) and the minutes he really shared (seen).
   function pageBody(data, fit) {
     if (!data) return `<p class="rf-wait">Fit is not available right now.</p>`;
@@ -111,7 +112,9 @@
     const head = (title, body) => body ? `<div class="rf-block"><h4>${esc(title)}</h4>${body}</div>` : "";
     const mates = fit === undefined ? `<p class="rf-wait" role="status">Reading the floor…</p>`
       : fit && globalThis.FitMap ? globalThis.FitMap.moveList(fit, [id], {roles: false, limit: 8, none: "No link the game's rules name with his teammates."}) : "";
-    const left = head(data.mode === "ours" ? "With his teammates" : "With your players", mates);
+    // PASS 6: another team's player opens the full fit map with him added to your team (trade-fit.js).
+    const map = data.mode !== "ours" && fit && globalThis.TradeFit ? `<p class="rf-map">${globalThis.TradeFit.button({adding: [id]})}</p>` : "";
+    const left = head(data.mode === "ours" ? "With his teammates" : "With your players", mates + map);
     const right = head("Stands out", list([...stand, ...shots])) + head("Played together", list(seen));
     return `<div class="rf-cols"><div class="rf-col">${left}</div><div class="rf-col">${right || `<p class="rf-quiet">None of his skills is in the league's top fifth.</p>`}</div></div>`;
   }

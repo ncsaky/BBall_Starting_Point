@@ -1823,7 +1823,7 @@ function renderOffers() {
 }
 
 function tradeOffersList(offers) {
-  return `<div class="trade-offers-list">${offers.length ? offerViewsBar() : ""}${globalThis.TradeTalks?.offMarketMarkup?.() || ""}${offers.length ? offers.map((offer, index) => offerCard(offer, index)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
+  return `<div class="trade-offers-list">${offers.length ? offerViewsBar() : ""}${globalThis.TradeTalks?.offMarketMarkup?.() || ""}${offers.length ? offers.map((offer, index) => tradeFitOfferCard(offerCard(offer, index), offer)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
 }
 
 function tradeOffersModalBody(offers) {
@@ -2086,29 +2086,42 @@ function tradeFitSectionHtml() {
   return `<section class="tr-fit" aria-label="Fit with your team"><h4>Fit with your team</h4>${rows.length ? globalThis.RosterFit.list(rows) : `<p class="tr-fit-quiet">Nothing the game counts changes for the players who stay.</p>`}${tradeFitMapHtml(request)}</section>`;
 }
 
-// PASS 5: the incoming players on the roster after the deal, in Your Team's Fit read (fit-map.js): each one's role and
-// the icons with named teammates, read in the five they would most likely share. The outgoing players are gone from it
-// and the newcomers get no minutes of their own.
+// PASS 6 (user, Dec 15): the five now and the five the game will play after the deal (trade-fit.js, the fit map's read
+// of the move): place by place, the projected role of each player who moves, what the five changes, and the links it
+// gains and loses, with the full map one click away. Replaces PASS 5's "On the floor after the deal" list.
 function tradeFitMapHtml(request) {
-  if (!globalThis.FitMap || !request.adding.length) return "";
-  const key = tradeFitKey(request), map = state.tradeFitMap;
-  if (!map || map.key !== key) { loadTradeFitMap(request).catch(() => {}); return ""; }
-  if (map.status !== "ready") return "";
-  return globalThis.FitMap.moveList(map.data, request.adding, {title: "On the floor after the deal", names: true, none: "Nothing the game's rules name with the players who stay.", limit: 5});
+  if (!globalThis.TradeFit || !request.adding.length && !request.without.length) return "";
+  const data = TradeFit.get(request);
+  if (!data) { loadTradeFitMap(request).catch(() => {}); return ""; }
+  return TradeFit.summaryHtml(data, request);
 }
 async function loadTradeFitMap(request) {
-  if (state.simulationRunning || state.tradeTalkCounter) return;
-  const map = {key: tradeFitKey(request), status: "loading", data: null};
+  if (state.simulationRunning || state.tradeTalkCounter || !globalThis.TradeFit) return;
+  const key = tradeFitKey(request);
+  if (state.tradeFitMap?.key === key && state.tradeFitMap.status === "loading") return;
+  const map = {key, status: "loading"};
   state.tradeFitMap = map;
   try {
-    const data = await globalThis.FitMap.load({without: request.without, adding: request.adding, focus: request.adding, swaps: false});
-    if (data === null) { if (state.tradeFitMap === map) state.tradeFitMap = null; return; }
-    map.data = data;
+    await TradeFit.load(request);
     map.status = "ready";
   } catch (error) {
     map.status = "error";
   }
-  if (state.tradeFitMap === map) tradeFitRefresh();
+  // Only the deal on the page now is drawn: an answer for a deal since changed waits in TradeFit for a later visit.
+  if (state.tradeFitMap === map && tradeFitKey(tradeFitRequest()) === key) tradeFitRefresh();
+}
+
+// PASS 6: an offer or a talk's proposal on the desk gets the Fit map for the deal (the five now and after it), beside
+// its package: in a talk before its insights or its moves, in an offer before Decline and Accept.
+function tradeFitOfferCard(html, offer) {
+  const button = globalThis.TradeFit?.offerButton(offer?.talk ? offer.talk.current?.proposal : offer?.proposal) || "";
+  if (!button || (offer?.talk && offer.talk.stage !== "offer")) return html;
+  for (const spot of ['<div class="tt-insights">', '<div class="tt-moves', '<div class="incoming-offer-analysis-row">']) {
+    const at = html.indexOf(spot);
+    if (at >= 0) return html.slice(0, at) + button + html.slice(at);
+  }
+  const end = html.lastIndexOf("</article>");
+  return end >= 0 ? html.slice(0, end) + button + html.slice(end) : html + button;
 }
 
 // What the counter changes in the fit versus your own offer: the clear lines one has and the other doesn't.
@@ -2131,12 +2144,18 @@ function tradeFitRefresh() {
   if (state.modal?.kind !== "tradeRoom") return;
   document.querySelectorAll("[data-trade-fit-slot]").forEach(node => {
     const kind = node.dataset.tradeFitSlot;
-    node.innerHTML = kind === "hint" ? tradeFitHintHtml() : kind === "counter" ? tradeCounterFitHtml() : tradeFitSectionHtml();
+    node.innerHTML = kind === "hint" ? tradeFitHintHtml() : kind === "counter" ? tradeCounterFitHtml() : kind === "map" ? (globalThis.TradeFit?.button(tradeFitRequest()) || "") : tradeFitSectionHtml();
   });
 }
-// After the trade page is drawn: put the hint and the counter lines in their places and fetch what they need.
+// After the trade page is drawn: put the hint and the counter lines in their places and fetch what they need. PASS 6:
+// the steps bar holds the Fit map for the deal as it stands (read a moment after the deal stops changing).
 function tradeFitAfterRender(body, view) {
   if (state.tradeTalkCounter || state.tradeTab !== "builder") return;
+  if (globalThis.TradeFit) {
+    const request = tradeFitRequest();
+    TradeFit.prefetch(request);
+    if (!body.querySelector('[data-trade-fit-slot="map"]')) body.querySelector(".tr-steps-onward")?.insertAdjacentHTML("beforebegin", `<span class="tr-fit-map-slot" data-trade-fit-slot="map">${TradeFit.button(request)}</span>`);
+  }
   if (view === "deal") {
     body.querySelector(".tr-verdict #tradeRead")?.insertAdjacentHTML("afterend", `<div class="tr-fit-hint" data-trade-fit-slot="hint">${tradeFitHintHtml()}</div>`);
     body.querySelector("#editCounterTrade")?.closest(".trade-counter-offer")?.querySelector("p")?.insertAdjacentHTML("afterend", `<div class="tr-fit-counter" data-trade-fit-slot="counter">${tradeCounterFitHtml()}</div>`);

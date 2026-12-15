@@ -71,8 +71,8 @@
 
   // ---- A move (free agency, the Trade Room): for each named player, his role (a scouting read) and, teammate by
   // teammate, the icons between them, read in the five the two would most likely share on the roster after the move.
-  // The newcomer gets no minutes of his own: nothing here assumes he keeps his old team's role. Quiet when nothing is
-  // named. `title` heads the list ("After the deal"); `none` is the quiet line.
+  // A newcomer's minutes are the game's own projection for him on the new roster (PASS 6), never his old team's role.
+  // Quiet when nothing is named. `title` heads the list ("After the deal"); `none` is the quiet line.
   function moveList(data, ids, options = {}) {
     if (!data) return "";
     const rows = data.pairs || [];
@@ -150,8 +150,10 @@
   // beside the player who leaves.
   const COURT = [[360, 78], [608, 185], [520, 364], [200, 364], [112, 185]];
   const ORDER = [0, 2, 4, 3, 1];
-  // Two players in one place: across it, yours first (left, or on top at the sides).
-  const SPLIT = [[[296, 78], [424, 78]], [[608, 126], [608, 248]], [[460, 364], [580, 364]], [[140, 364], [260, 364]], [[112, 126], [112, 248]]];
+  // Two players in one place: across it, yours first (left at the top, above elsewhere). At the foot the two stand one
+  // above the other with their names outside, so a line from the other foot never runs through the first to reach
+  // the second.
+  const SPLIT = [[[296, 78], [424, 78]], [[608, 126], [608, 248]], [[520, 318], [520, 410]], [[200, 318], [200, 410]], [[112, 126], [112, 248]]];
   const fiveKey = (ids) => [...ids].map(String).sort().join("|");
   const rowKey = (row) => `${row.a}|${row.b}|${row.kind}`;
   let M = null;   // the open map
@@ -245,15 +247,19 @@
   function node(id) {
     const place = placeOf(id);
     if (!place) return "";
-    const [x, y] = place.at, j = place.k, p = M.players[id] || {}, row = M.rows[id] || {}, down = j === 2 || j === 3, off = j === 1 ? 15 : j === 4 ? -15 : 0;
+    const [x, y] = place.at, j = place.k, p = M.players[id] || {}, row = M.rows[id] || {}, foot = j === 2 || j === 3, beside = foot && Boolean(place.side);
+    const down = foot && !beside, off = beside ? (j === 2 ? 40 : -40) : j === 1 ? 15 : j === 4 ? -15 : 0, anchor = beside ? ` text-anchor="${j === 2 ? "start" : "end"}"` : "";
+    const nameY = beside ? -1 : down ? 55 : -55, posY = beside ? 17 : down ? 74 : -37;
     const initials = String(p.name || "").split(" ").map((s) => s[0] || "").join("").slice(0, 3);
     const url = p.headshot_url || row.headshot_url;
     const face = url ? `<image href="${esc(url)}" x="-26" y="-26" width="52" height="52" clip-path="url(#fx-face)" preserveAspectRatio="xMidYMin slice"/>` : `<text class="fx-initial" y="6">${esc(initials)}</text>`;
-    const minutes = Number(p.minutes) > 0 ? ` · ${Math.round(Number(p.minutes))} min` : "";
+    // His minutes in the five on show: before the move on "Now", after it otherwise.
+    const mins = Number(view() === "a" && M.before?.[id]?.plan ? M.before[id].plan.minutes : p.minutes) || 0;
+    const minutes = mins > 0 ? ` · ${Math.round(mins)} min` : "";
     const pos = typeof compactPos === "function" ? compactPos(p.position) : (p.position || "");
     const side = place.side, ghost = side && view() !== "both" && side !== view();
     const what = side ? (ghost ? `Read ${p.name || ""}'s five` : view() === "both" ? `Read only ${p.name || ""}'s five` : "Show both fives") : `Select ${p.name || ""}`;
-    return `<g transform="translate(${x} ${y})" class="fx-node${side ? ` is-alt is-${side}` : ""}${ghost ? " is-ghost" : ""}" tabindex="0" role="button" data-fx-node="${esc(id)}" aria-label="${esc(what)}"><rect x="-62" y="${down ? -32 : -74}" width="124" height="110" fill="transparent"/><circle class="fx-ring" r="32"/><circle class="fx-face" r="26"/>${face}<text class="fx-surname" x="${off}" y="${down ? 55 : -55}">${esc(p.short || p.name || "")}</text><text class="fx-pos" x="${off}" y="${down ? 74 : -37}">${esc(pos + minutes)}</text></g>`;
+    return `<g transform="translate(${x} ${y})" class="fx-node${side ? ` is-alt is-${side}` : ""}${ghost ? " is-ghost" : ""}" tabindex="0" role="button" data-fx-node="${esc(id)}" aria-label="${esc(what)}"><rect x="${beside ? (j === 2 ? -36 : -160) : -62}" y="${beside ? -36 : down ? -32 : -74}" width="${beside ? 196 : 124}" height="${beside ? 72 : 110}" fill="transparent"/><circle class="fx-ring" r="32"/><circle class="fx-face" r="26"/>${face}<text class="fx-surname" x="${off}" y="${nameY}"${anchor}>${esc(p.short || p.name || "")}</text><text class="fx-pos" x="${off}" y="${posY}"${anchor}>${esc(pos + minutes)}</text></g>`;
   }
 
   // ---- The panel: a line or a pair inspected, one player picked (his role and his links), a group (the links among
@@ -267,6 +273,8 @@
     const where = inFive(row);
     return `<div class="fx-item${row.st ? ` is-${row.st}` : ""}"><b style="color:${C[row.cat]}">${icon(row.kind, 18)}${esc(LABELS[row.cat])} · ${esc(M.kinds[row.kind]?.title || "")}${tag}</b><p>${esc(row.text)}</p>${row.detail ? `<p class="fx-sub">${esc(row.detail)}</p>` : ""}${where ? `<p class="fx-sub">${esc(where)}</p>` : ""}</div>`;
   };
+  // The same, short (both fives side by side): the sentence, its detail on hover.
+  const brief = (row) => `<div class="fx-item is-brief${row.st ? ` is-${row.st}` : ""}"${row.detail ? ` title="${esc(row.detail)}"` : ""}><p><span style="color:${C[row.cat]}">${icon(row.kind, 15)}</span>${esc(row.text)}</p>${row.st === "only" ? `<p class="fx-sub">${esc(inFive(row))}</p>` : ""}</div>`;
   const sideWord = () => SIDES.find(([id]) => id === M.side)[1];
   const label = (side) => (side === "a" ? M.labels.a : M.labels.b);
   // A player's role in the five read: the read's own words for the five it was asked about (the coach's projection
@@ -309,10 +317,10 @@
     const block = (side) => {
       const alts = altsOf(side), rows = vis.filter((row) => row.in === side && (alts.includes(String(row.a)) || alts.includes(String(row.b))));
       const who = alts.map((id) => `<span class="fx-alt-name"><b>${esc(M.players[id]?.name || "")}</b><small>${esc(roleOf(id, side))}</small></span>`).join("");
-      return `<div class="fx-side"><div class="fx-caps">${esc(label(side))}</div>${who}${rows.map(item).join("") || `<p class="fx-quiet">No link the game's rules name with these four.</p>`}</div>`;
+      return `<div class="fx-side"><div class="fx-caps">${esc(label(side))}</div>${who}${rows.map(brief).join("") || `<p class="fx-quiet">No link the game's rules name with these four.</p>`}</div>`;
     };
     const only = vis.filter((row) => row.st === "only");
-    return `<div class="fx-caps">Compare · ${sideWord()}</div><h3>${esc(altNames("a"))} or ${esc(altNames("b"))}</h3><p class="fx-sub">With ${esc(names(common.map((id) => short(M, id))))}. Each five read on its own.</p>${block("a")}${block("b")}${only.length ? `<div class="fx-side"><div class="fx-caps">Between the others, in one five only</div>${only.map(item).join("")}</div>` : ""}`;
+    return `<div class="fx-caps">Compare · ${sideWord()}</div><h3>${esc(altNames("a"))} or ${esc(altNames("b"))}</h3><p class="fx-sub">With ${esc(names(common.map((id) => short(M, id))))}. Each five read on its own.</p>${block("a")}${block("b")}${only.length ? `<div class="fx-side"><div class="fx-caps">Between the others, in one five only</div>${only.map(brief).join("")}</div>` : ""}`;
   }
 
   function panel(groups, current) {

@@ -174,3 +174,39 @@ html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-ma
 .fx-minutes { color: var(--gm-ink-2); font-size: var(--gm-size-small); cursor: help; border-bottom: 1px dotted rgba(255, 255, 255, .35); }
 #modalRoot button.fx-in > small { align-self: center; margin-left: 2px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
 .fx-new { margin-left: 5px; padding: 1px 5px; border-radius: var(--gm-radius-pill); background: rgba(85, 223, 195, .2); color: #8ff0db; font: var(--gm-weight-bold) 11px/1.3 var(--gm-font); font-style: normal; }
+.fx-insight .fx-item.is-brief { margin-top: var(--gm-space-2); }
+.fx-insight .fx-item.is-brief > p:first-child { display: flex; gap: var(--gm-space-2); align-items: flex-start; margin: 0; color: var(--gm-ink); }
+.fx-insight .fx-item.is-brief > p:first-child > span { flex: none; padding-top: 1px; }
+.fx-insight .fx-item.is-brief .fx-sub { margin: 2px 0 0 23px; }
+
+/* PASS 6: the five now and after a move (trade-fit.js), in the Trade Room's "Fit with your team". */
+.fx-trade { display: flex; flex-direction: column; gap: var(--gm-space-2); margin-top: var(--gm-space-3); min-width: 0; }
+.fx-trade-head { display: flex; align-items: baseline; gap: var(--gm-space-3); min-width: 0; }
+.fx-trade-head h5 { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); text-transform: uppercase; letter-spacing: .04em; }
+.fx-trade-src { color: var(--gm-ink-3); font-size: var(--gm-size-small); cursor: help; }
+.fx-trade-head .fx-trade-open { margin-left: auto; }
+.fx-trade-open > i { margin-left: 4px; font-style: normal; }
+.fx-trade .fx-trade-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gm-space-2); margin: 0; padding: 0; }
+.fx-trade .fx-trade-place { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-width: 0; padding: var(--gm-space-2) 4px; border: 1px solid var(--gm-line); border-radius: 10px; text-align: center; }
+.fx-trade .fx-trade-place.is-changed { border-color: color-mix(in srgb, var(--gm-accent) 70%, transparent); background: color-mix(in srgb, var(--gm-accent) 12%, transparent); }
+.fx-trade .fx-trade-swap { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; max-width: 100%; }
+.fx-trade .fx-trade-swap > i { color: var(--gm-ink-2); font-style: normal; }
+.fx-trade .fx-trade-place > small { color: var(--gm-ink-2); font-size: var(--gm-size-small); line-height: 1.25; }
+.fx-trade .fx-trade-place > small > em { display: block; color: var(--gm-ink-2); font-style: normal; }
+.fx-trade .fx-trade-who { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.fx-trade .fx-trade-who > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+.fx-trade .fx-trade-who.is-out { opacity: .55; }
+.fx-trade .fx-trade-who.is-out > b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.fx-trade .fx-trade-who .player-headshot-frame { display: block; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: rgba(255, 255, 255, .06); }
+.fx-trade .fx-trade-who img { display: block; width: 40px !important; height: 40px !important; object-fit: cover; object-position: center top; }
+.fx-trade .fx-trade-roles { margin: 0; }
+.fx-trade-change { margin: 0; color: var(--gm-ink); font-size: var(--gm-size-row); line-height: 1.35; cursor: help; }
+.fx-trade-links { display: flex; flex-wrap: wrap; gap: var(--gm-space-2) var(--gm-space-4); margin: 0; }
+.fx-trade-links > span { display: inline-flex; align-items: center; gap: var(--gm-space-2); }
+.fx-trade-links em { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); font-style: normal; }
+.tr-fit-map-slot { display: inline-flex; align-items: center; margin-right: var(--gm-space-3); }
+.fx-offer-fit { display: flex; justify-content: flex-end; margin-top: var(--gm-space-2); }
+.rf-map { margin: var(--gm-space-2) 0 0; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open { display: inline-flex; align-items: center; gap: 4px; min-height: 28px !important; padding: 0 var(--gm-space-3) !important; border: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent) !important; border-radius: var(--gm-radius-pill, 999px) !important; background: color-mix(in srgb, var(--gm-accent) 14%, transparent) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-decoration: none !important; cursor: pointer; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open:hover { background: color-mix(in srgb, var(--gm-accent) 28%, transparent) !important; }
+html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open > i { font-style: normal; color: var(--gm-accent); }
