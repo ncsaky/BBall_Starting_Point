@@ -355,7 +355,10 @@ def dispatch_app_action(
     # so it is not on the mutating list (that would drop the kept league). It holds the save's lock all the same: it
     # read the save outside the lock, and a real-time-clock day landing between its read and its write was lost
     # (PASS1-1213).
-    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap", "trade_talk", "trade_call", "trade_off_market"}:
+    # PASS6-PLAN: a pocket write changes only the save's trade_pocket and keeps the league it read (trade_pocket.py),
+    # so it is not on the mutating list either; it holds the lock the same way.
+    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap", "trade_talk", "trade_call", "trade_off_market",
+                  "trade_pocket_save", "trade_pocket_update", "trade_pocket_remove"}:
         with save_lock(save_path):
             return dispatch_save_action(action, payload, root_path, data, save_path)
     return dispatch_save_action(action, payload, root_path, data, save_path)
@@ -1232,6 +1235,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action in {"trade_pick_years", "trade_redirect", "trade_help_check"}:  # PASS2-1213 trade help: read-only previews
         from .trade_help_actions import trade_help_action
         return trade_help_action(action, canonical, save_path, payload)
+    if action in {"trade_pocket", "trade_pocket_restore", "trade_pocket_calendar",
+                  "trade_pocket_save", "trade_pocket_update", "trade_pocket_remove"}:  # PASS6-PLAN pocketed deals
+        from .trade_pocket import trade_pocket_action
+        return trade_pocket_action(action, canonical, save_path, payload)
     if action == "trade_off_market":
         return trade_off_market_action(canonical, save_path, payload)
     if action == "trade_call":
