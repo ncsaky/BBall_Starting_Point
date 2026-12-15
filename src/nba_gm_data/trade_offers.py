@@ -711,11 +711,13 @@ def _two_team_yes(candidate: dict[str, Any], partner: str, needed: float | None)
 
 
 def _all_yes(candidate: dict[str, Any], human: set[str]) -> bool:
+    """Every computer team in the deal says yes. Your own team's engine opinion is never asked (the offer is your
+    call): a three-team check's accepted_by_all counts every team, yours too, so it is not used here, the same as the
+    trade itself (multi_team_trades.apply_multi_team_trade_to_state counts only the computer teams)."""
     if (candidate.get("legality") or {}).get("status") != "legal":
         return False
-    if candidate.get("accepted_by_all") is not None and (candidate.get("proposal") or {}).get("transfers"):
-        return bool(candidate.get("accepted_by_all"))
-    return all(_evaluation(candidate, t).get("accepted") for t in partner_ids(candidate, human))
+    partners = partner_ids(candidate, human)
+    return bool(partners) and all(_evaluation(candidate, t).get("accepted") for t in partners)
 
 
 def _line(who: str, text: str, today: str) -> dict[str, Any]:

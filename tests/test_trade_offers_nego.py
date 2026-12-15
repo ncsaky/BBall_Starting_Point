@@ -243,6 +243,43 @@ class OfferTests(Patched):
         self.assertIn("moving on", self.last_words(ended))
 
 
+    def test_a_three_team_offer_asks_only_the_computer_teams(self):
+        # Playthrough Jan 15 2035 (WAS-TOR-NYK): both computer teams took it, but the deal's own all-teams flag also
+        # counted your team's engine opinion, and the offer came back "That doesn't work for us."
+        package = {"transfers": [
+            {"from_team_id": USER, "to_team_id": AI, "assets": [spec("u1")]},
+            {"from_team_id": AI, "to_team_id": USER, "assets": [spec("star")]},
+            {"from_team_id": AI, "to_team_id": OTHER, "assets": [spec("role")]},
+            {"from_team_id": OTHER, "to_team_id": USER, "assets": [spec("o1")]}]}
+        self.active["players"].append({"id": "o1", "name": "Oz Other", "team_id": OTHER})
+        words = patch.object(offers, "words", return_value=("u1", "star and o1"))   # the fixture's words are two-team
+        words.start()
+        self.addCleanup(words.stop)
+
+        def three(yes_ai=True, yes_other=True):
+            row = lambda team, yes: {"perspective_team_id": team, "net_value": 5.0 if yes else -5.0,
+                                     "acceptance_threshold": 0.0, "deal_scale": 1.0, "accepted": yes,
+                                     "decision_reasons": [] if yes else ["Net value -5.00 is below the required 0.00."]}
+            return {"proposal": {"id": "m", **deepcopy(package)}, "legality": {"status": "legal", "issues": []},
+                    "evaluations": [row(AI, yes_ai), row(OTHER, yes_other), row(USER, False)], "accepted_by_all": False}
+
+        sent = {"transfers": [{"from_team_id": leg["from_team_id"], "to_team_id": leg["to_team_id"],
+                               "assets": [{"kind": "player", "id": a["id"]} for a in leg["assets"]]}
+                              for leg in package["transfers"]]}
+        with patch.object(offers, "offer_candidate", return_value=three()):
+            result = offers.make_offer(self.active, self.save, sent, USER, DAY)
+        self.assertEqual(self.last_words(result), "You have a deal.")
+        self.assertTrue(result["talk"]["table"]["agreed"])
+        with patch.object(offers, "offer_candidate", return_value=three()):   # accepting it checks the same way
+            self.assertTrue(offers.accept_check(self.active, self.save, result["talk"], result["talk"]["table"], USER,
+                                                DAY, 7)[1])
+        self.save["user_trade_offers"].clear()
+        with patch.object(offers, "offer_candidate", return_value=three(yes_other=False)):
+            refused = offers.make_offer(self.active, self.save, sent, USER, "2035-01-20")
+        self.assertEqual(self.last_words(refused), "That doesn't work for OTH.")
+        self.assertEqual(refused["status"], "over")
+
+
 class MemoryTests(Patched):
     def withdrawn_yes(self):
         first = self.offer(["u1"])                            # price 10: he says yes
