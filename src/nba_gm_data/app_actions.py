@@ -9313,9 +9313,13 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     if talk.get("kind") == "offer":  # PASS6-NEGO: your offer from the Builder, to load back into it
         view["offered"] = deepcopy(talk.get("last_package"))
         view["multi"] = bool(talk.get("multi"))
+    # PASS61-DESK: their first deal in this conversation, to read, load back into the trade workspace and pocket.
+    view["original"] = talks.original_of(talk)
+    view["talk_id"] = (offer.get("proposal") or {}).get("id") or offer.get("id")
     package = talks.current_package(talk)
     if package is not None:
-        if talk.get("kind") == "offer":
+        if talk.get("kind") == "offer" or (table.get("agreed") and package.get("transfers")):
+            # PASS61-DESK: a three-team deal of yours they said yes to is checked the way it runs, in any talk.
             from .trade_offers import offer_candidate
             clean = {k: v for k, v in package.items() if k not in {"agreed", "counter", "memory_n"}}
             try:
@@ -9396,11 +9400,13 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         package = talks.current_package(talk or {})
         if package is None:
             raise AppActionError("There is no offer on the table yet.")
+        if talk.get("kind") == "offer" or (package.get("agreed") and package.get("transfers")):
+            # PASS61-DESK: a three-team deal of yours they said yes to (a counter you sent from the trade workspace)
+            # runs through the same path as your own offers, checked again first.
+            return _accept_offer_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
+                                      close_group)
         if talk.get("kind") == "multi":
             return _accept_multi_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
-                                      close_group)
-        if talk.get("kind") == "offer":
-            return _accept_offer_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
                                       close_group)
         fresh = talks.fresh_candidate(active, package, today, talks._seed(offer))
         if (fresh.get("legality") or {}).get("status") == "illegal":
@@ -9472,6 +9478,7 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         if talk is None:
             raise AppActionError("This offer is not a conversation.")
         offer["talk"] = talk
+    talks.note_original(talk)  # PASS61-DESK: their first deal stays as it was, whatever this move changes
     try:
         talk = talks.act(active, save, offer, move, payload, user_id, today)
     except talks.TalkError as exc:

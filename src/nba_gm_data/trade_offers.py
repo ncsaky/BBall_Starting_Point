@@ -670,9 +670,10 @@ def _comfort(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
 
 
 def _press(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], partner: str,
-           today: str) -> bool:
+           today: str, *, roll_key: str = "") -> bool:
     """An offer past his comfort: like pressing (standing with him and a little league-wide, and a chance he ends
-    the talks, rising with each one). Returns True when he ends them."""
+    the talks, rising with each one). Returns True when he ends them. ``roll_key`` keeps another team's roll in the
+    same offer its own (PASS61-DESK: every computer team in a three-team offer)."""
     from . import trade_standing as standing
     talks = _talks()
     over = recent_offers(save, partner, today) + 1 - _comfort(active, save, offer, partner, today)
@@ -681,7 +682,7 @@ def _press(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], 
     standing.change(save, partner, today, gm=standing.PRESS_GM, league=standing.PRESS_LEAGUE,
                     why="kept sending offers")
     talk["presses"] = int(talk.get("presses") or 0) + 1
-    if talks._roll(offer, f"offers|{over}|{_day(today)}") < talks.walk_out_chance(active, partner, over):
+    if talks._roll(offer, f"offers|{over}|{_day(today)}{roll_key}") < talks.walk_out_chance(active, partner, over):
         standing.change(save, partner, today, gm=standing.WALKED_OUT_GM, why="talks ended over too many offers")
         return True
     return False
@@ -739,6 +740,7 @@ def make_offer(active: dict[str, Any], save: dict[str, Any], payload: dict[str, 
         return {"status": "illegal", "answer": "That one can't go through." + (
             f" {_talks().rule_words(issue)}" if _talks().rule_words(issue) else f" {issue}" if issue else "")}
     offer = open_offer(save, partner) or _new_offer(active, save, package, partner, user_id, today)
+    _talks().note_original(offer["talk"])   # PASS61-DESK: his first counter stays as it was
     answer_offer(active, save, offer, package, candidate, user_id, today, final=bool(payload.get("final_offer")),
                  seed=seed)
     return {"status": "over" if offer["talk"]["stage"] == "over" else "open", "offer": offer, "talk": offer["talk"]}
@@ -746,17 +748,20 @@ def make_offer(active: dict[str, Any], save: dict[str, Any], payload: dict[str, 
 
 def reoffer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
             payload: dict[str, Any], user_id: str, today: str) -> None:
-    """Your changed offer in an open offer talk (its card's Change offer / Counter, through the Builder): ``send`` is
-    what you send, ``receive`` what you ask for."""
+    """Your changed offer in an open offer talk (the trade workspace's Send counter): ``send`` is what you send,
+    ``receive`` what you ask for, ``pick_rules`` the conditions on picks. PASS61-DESK: ``transfers`` (three teams: a
+    player of his you redirected to a third team) is a real offer to every team in it (``three_team_offer``)."""
     partner = talk["partner_id"]
-    previous = talk.get("last_package") or {}
-    if previous.get("transfers"):
-        raise _talks().TalkError("Change a three-team offer in the Trade Builder.")
+    if payload.get("transfers"):
+        three_team_offer(active, save, offer, talk, payload, user_id, today)
+        return
     package = {"from_team_id": user_id, "to_team_id": partner,
                "from_assets": [s for s in (_spec(a, active, user_id) for a in payload.get("send") or []) if s],
                "to_assets": [s for s in (_spec(a, active, partner) for a in payload.get("receive") or []) if s]}
     if not package["from_assets"] and not package["to_assets"]:
         raise _talks().TalkError("Put something in the deal first.")
+    if payload.get("pick_rules"):
+        package["pick_rules"] = deepcopy(list(payload["pick_rules"]))
     candidate = offer_candidate(active, package, today, _talks()._seed(offer))
     if (candidate.get("legality") or {}).get("status") != "legal":
         issue = next(iter((candidate.get("legality") or {}).get("issues") or []), "")
@@ -771,14 +776,113 @@ def reoffer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any],
 def _offer_words(active: dict[str, Any], package: dict[str, Any], user_id: str, final: bool) -> str:
     give, get = words(active, package, user_id)
     lead = "My final offer:" if final else "How about"
-    return f"{lead} {give} for {get}" + ("." if final else "?")
+    conditions = _talks().condition_words(active, package)   # PASS61-DESK: protections and swaps, said
+    return f"{lead} {give} for {get}" + ("." if final else "?") + (f" Conditions: {conditions}." if conditions else "")
+
+
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def three_team_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+                     payload: dict[str, Any], user_id: str, today: str, *, seed: int | None = None) -> str:
+    """PASS61-DESK: a three-team deal you send inside a talk (a counter whose incoming player you redirected to a third
+    team, or a three-team deal you changed): a real offer to every computer team in it, said in this conversation's
+    thread. It gets a yes or a no (Pass 6: three-team offers get no counters). Each computer team counts it against its
+    patience (``_press``: past its comfort it costs standing and it may end the talks) and remembers it with its own
+    answer. A yes puts the deal on the table, to accept in place. A no leaves the talk where it was: their last offer
+    stands when one is on the table, else it is your move again; a talk that began as your own three-team offer closes
+    on a no, as in Pass 6. Returns "illegal", "yes", "no" or "over"."""
+    from .trade_market import record_dealing
+    talks = _talks()
+    seed = talks._seed(offer) if seed is None else seed
+    partner = talk["partner_id"]
+    abbrev = _abbrev(active, partner)
+    human = _human_ids(save, active)
+    try:
+        package = package_from_payload(active, {"transfers": payload.get("transfers"),
+                                                "pick_rules": payload.get("pick_rules") or []}, user_id)
+    except (OfferError, ValueError, KeyError) as exc:
+        raise talks.TalkError(str(exc) or "That deal can't be read.") from exc
+    legs = package.get("transfers") or []
+    teams = list(dict.fromkeys(t for leg in legs for t in (leg["from_team_id"], leg["to_team_id"])))
+    if partner not in teams:
+        raise talks.TalkError(f"{abbrev} has to stay in the deal: these are its talks.")
+    if len(teams) < 3:
+        raise talks.TalkError("A three-team offer needs a third team.")
+    subject = talk.get("chosen") or talk.get("subject_id")
+    if subject and talk.get("kind") in {"buy", "sell"}:
+        sender = user_id if talk["kind"] == "buy" else partner
+        if not any(str(a.get("id")) == str(subject) for leg in legs if leg["from_team_id"] == sender
+                   for a in leg.get("assets") or []):
+            raise talks.TalkError(f"These talks are about {talks._name(active, subject)}: he stays in the deal.")
+    try:
+        candidate = offer_candidate(active, package, today, seed)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise talks.TalkError(str(exc) or "That deal can't go through.") from exc
+    partners = sorted((t for t in teams if t not in human), key=lambda t: (t != partner, str(t)))
+    others = [_abbrev(active, t) for t in teams if t not in {user_id, partner}]
+    give, get = words(active, package, user_id)
+    conditions = talks.condition_words(active, package)
+    talk["thread"].append(_line("you", f"How about a three-team deal with {_and(others)}: {give} for {get}?"
+                                + (f" Conditions: {conditions}." if conditions else ""), today))
+    if talk.get("kind") == "offer":
+        (offer.get("offer_context") or {})["last_proposed_date"] = _day(today)
+        talk["last_package"] = deepcopy(package)
+    legality = candidate.get("legality") or {}
+    if legality.get("status") != "legal":
+        issue = next(iter(legality.get("issues") or []), "")
+        rule = talks.rule_words(issue)
+        talk["thread"].append(_line("them", "That one can't go through." + (f" {rule}" if rule else ""), today))
+        return "illegal"
+    if talk.get("kind") == "offer":  # your new offer replaces what was on the table (as ``answer_offer``)
+        _supersede(save, talk, partner)
+        talk.pop("table", None)
+        talk["final"] = False
+    for team in partners:
+        record_dealing(save, team, today, "offer")
+    walked = [team for team in partners
+              if _press(active, save, offer, talk if team == partner else {"presses": 0}, team, today,
+                        roll_key="" if team == partner else f"|{team}")]
+    yes_teams = {t for t in partners if t not in walked and _evaluation(candidate, t).get("accepted")}
+    yes = bool(partners) and len(yes_teams) == len(partners)
+    conversation = offer.get("id") if talk.get("kind") == "offer" else (offer.get("proposal") or {}).get("id")
+    entries = {t: _record(active, save, t, user_id, package, candidate,
+                          "ended" if t in walked else "yes" if t in yes_teams else "no", today, offer_id=conversation)
+               for t in partners}
+    if partner in walked:
+        talk["thread"].append(_line("them", f"We're not getting anywhere. {abbrev} is moving on.", today))
+        talks._close(talk, "they_walked")
+        return "over"
+    if yes:
+        _supersede(save, talk, partner)
+        others = {t: entries[t]["n"] for t in partners if t != partner}
+        talk.update(stage="offer", table={**package, "agreed": True, "memory_n": entries[partner]["n"],
+                                          "memory_others": others}, final=True, asks_left=0)
+        talk["thread"].append(_line("them", "You have a deal.", today))
+        return "yes"
+    refusing = [_abbrev(active, t) for t in partners if t not in yes_teams]
+    text = "That doesn't work for us." if refusing == [abbrev] else f"That doesn't work for {_and(refusing)}."
+    if talk.get("kind") == "offer" and talk.get("multi"):
+        talk["thread"].append(_line("them", text, today))
+        talks._close(talk, "no_deal")
+        return "over"
+    if talks.current_package(talk) is not None:
+        text += " Our last offer stands."
+    else:
+        talk["stage"] = "build"
+    talk["thread"].append(_line("them", text, today))
+    return "no"
 
 
 def _supersede(save: dict[str, Any], talk: dict[str, Any], partner: str) -> None:
     """A new offer replaces what was on the table: your yes'd offer is withdrawn, his counter turned down."""
     table = talk.get("table") or {}
+    outcome = "replaced" if table.get("agreed") else "declined"
     if table.get("memory_n") is not None:
-        mark_outcome(save, partner, table["memory_n"], "replaced" if table.get("agreed") else "declined")
+        mark_outcome(save, partner, table["memory_n"], outcome)
+    for team, entry_n in (table.get("memory_others") or {}).items():  # PASS61-DESK: the third team of yours
+        mark_outcome(save, team, entry_n, outcome)
 
 
 def answer_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], package: dict[str, Any],
@@ -950,11 +1054,15 @@ def withdraw(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
 
 
 def done(save: dict[str, Any], talk: dict[str, Any]) -> None:
-    """The deal on the table went through."""
+    """The deal on the table went through (PASS61-DESK: each team of a three-team deal of yours remembers it so)."""
     table = talk.get("table") or {}
+    marks = dict(table.get("memory_others") or {})
     if table.get("memory_n") is not None:
-        for row in ((save.get("trade_market") or {}).get("offer_memory") or {}).get(talk.get("partner_id") or "") or []:
-            if row.get("n") == table["memory_n"]:
+        marks[talk.get("partner_id") or ""] = table["memory_n"]
+    book = (save.get("trade_market") or {}).get("offer_memory") or {}
+    for team, entry_n in marks.items():
+        for row in book.get(team) or []:
+            if row.get("n") == entry_n:
                 row["outcome"] = "done"
 
 

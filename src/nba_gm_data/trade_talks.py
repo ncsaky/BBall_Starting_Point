@@ -2487,7 +2487,23 @@ def your_package(active: dict[str, Any], talk: dict[str, Any], user_id: str, sen
 def _your_words(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], user_id: str) -> str:
     give = package_words(active, package, user_id)
     get = package_words(active, package, talk["partner_id"])
-    return f"How about {give} for {get}?"
+    conditions = condition_words(active, package)
+    return f"How about {give} for {get}?" + (f" Conditions: {conditions}." if conditions else "")
+
+
+def condition_words(active: dict[str, Any], package: dict[str, Any]) -> str:
+    """PASS61-DESK: a package's pick conditions in short words ('a 2037 first-round pick protected 1-10'), or ''."""
+    from .trade_counters import _words
+    out = []
+    for rule in package.get("pick_rules") or []:
+        if not isinstance(rule, dict) or rule.get("enabled") is False:
+            continue
+        pick = _words(active, {"kind": "pick", "id": rule.get("pick_id"), "label": rule.get("pick_id")})
+        if rule.get("type") == "protected_pick":
+            out.append(f"{pick} protected {rule.get('from')}-{rule.get('through')}")
+        elif rule.get("type") == "pick_swap":
+            out.append(f"{pick} as a swap right" if rule.get("benefit") == "better" else f"{pick} as a less favorable swap")
+    return "; ".join(out)
 
 
 def _partner_eval_of(candidate: dict[str, Any], partner: str) -> dict[str, Any]:
@@ -2563,12 +2579,20 @@ def _talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
                 payload: dict[str, Any], user_id: str, today: str) -> None:
     """Your own package in a talk (``_your_offer``), remembered by that GM with his answer (PASS6-NEGO,
     trade_offers.py). A materially worse version of an offer he would have taken, while he remembers it, gets his
-    reaction: he points to the earlier offer, and it costs you a little with him."""
+    reaction: he points to the earlier offer, and it costs you a little with him. PASS61-DESK: a three-team package
+    (``transfers``: a counter whose incoming player you redirected to a third team) is a real offer to every team in
+    it, with a yes or a no (``trade_offers.three_team_offer``); pick conditions (``pick_rules``) go with a two-team one."""
     from . import trade_offers as offers
     from . import trade_standing as standing
     if talk.get("chosen") is None:
         talk["chosen"] = talk["subject_id"]
-    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
+    if payload.get("transfers") or talk.get("kind") == "multi":
+        if not payload.get("transfers"):
+            raise TalkError("This deal is about three teams: keep the third team in it.")
+        offers.three_team_offer(active, save, offer, talk, payload, user_id, today)
+        return
+    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [],
+                           payload.get("pick_rules"))
     seen: dict[str, Any] = {}
     memory = _your_offer(active, save, offer, talk, payload, user_id, today, seen=seen)
     if seen.get("candidate") is not None:
@@ -2593,7 +2617,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
     if talk.get("chosen") is None:
         talk["chosen"] = talk["subject_id"]
-    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
+    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [],
+                           payload.get("pick_rules"))
     talk["thread"].append(_line("you", _your_words(active, talk, package, user_id), today))
     record_dealing(save, partner, today, "offer")
     seed = _seed(offer)
@@ -2616,7 +2641,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     chain = talk.setdefault("chain", [])
     key = package_key(package["from_assets"], package["to_assets"])
     if _partner_says_yes(candidate, partner, needed):
-        mine = _package(candidate, partner, user_id)
+        mine = _yes_table(candidate, package, partner, user_id)  # PASS61-DESK: with its pick conditions
         talk.update(stage="offer", table={**mine, "agreed": True}, final=True, asks_left=0)
         talk["thread"].append(_line("them", "You have a deal.", today))
         return memory
@@ -2631,7 +2656,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         return memory
     counters = sum(1 for c in chain if c.get("asking_net") is not None)
     counter = None
-    if not lowball and counters <= _comfort(active, save, offer, talk, today):
+    # PASS61-DESK: a package with pick conditions gets a yes or a no, never a near-miss counter (as your own offers).
+    if not lowball and not package.get("pick_rules") and counters <= _comfort(active, save, offer, talk, today):
         try:
             counter = user_counter(active, candidate, user_id, seed=seed, date=today, chain=chain,
                                    required_margin=needed, fixed={("player", talk["chosen"])})
@@ -3316,7 +3342,14 @@ def unavailable_check(active: dict[str, Any], save: dict[str, Any], offer: dict[
         if _league_moved(active, save, asked, sender):
             return {"reason": gone_words(save, asked, sender, user_id, names), "close": False}
     if move == "make_offer":
-        for raw, sender in [(a, user_id) for a in payload.get("send") or []] + [(a, partner) for a in payload.get("receive") or []]:
+        pieces = [(a, user_id) for a in payload.get("send") or []] + [(a, partner) for a in payload.get("receive") or []]
+        for leg in payload.get("transfers") or []:  # PASS61-DESK: a three-team package, each piece with its sender
+            try:
+                sender = _tx().resolve_team(active, str(leg.get("from_team_id")))["id"]
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+            pieces += [(a, sender) for a in leg.get("assets") or []]
+        for raw, sender in pieces:
             asset = _asset_spec(raw)
             if asset is None:
                 continue
