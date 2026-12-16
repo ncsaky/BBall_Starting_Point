@@ -1,6 +1,6 @@
 # PASS61-MONEY · What signing one player leaves for the next; contract results reach the user (Pass 6.1 worker, Opus)
 
-Progress: 3/10 - running Wallace's real re-signing paths on a June 2035 copy
+Progress: 6/10 - building the payroll room's screen module (payroll-room.js)
 
 ## Plan (M = 10)
 1. Read rules, AGENTS.md, style guide, Pass 6 report, CALL / offer notes. Make this file.
@@ -111,5 +111,18 @@ browser tests for touched GUI. Report at the top of this file per the rules, dec
   he waits for free agency either way; $70M extension refused ("between $1.8M and $40.8M").
 - Part 2 repro (jak_repro.py on work_a): delayed extension answer on Dec 21 = two news lines ("WAS extends ..." and
   "... agreed to an extension."), no notice, no stop.
-- Next: summer paths on copies of `summer/` (re-sign Wallace $70M; mid-level first then Wallace; Wallace then
-  mid-level; salary-adding trade over the second apron), then the payroll-room action + module, then Part 2.
+- Summer paths done (logs in `output/p61-money/probe/sum_*.log`; copies `sum_talks/`, `sum_page/`, `sum_tpmle/`):
+  opening the June room prepares the pool: Haliburton opts out of his $35.53M option (2035-36 payroll $316.68M, 9
+  players). Wallace $70M x 4 rising via re-signing talks: signed at once, full Bird, $386.68M, $10.71M under the
+  second apron; tax $47.56M + $10.87M payout. Signing page: same. Then Haliburton $45M x 3 via Bird: legal, $431.68M,
+  $34.29M over the second apron, tax $206.3M. Over the second apron: taxpayer MLE, full MLE, bi-annual refused,
+  minimum OK, a $4.1M salary-adding trade refused ("hard-cap/apron guardrail"). Between the aprons: taxpayer MLE OK
+  (hard-caps at the second apron), full MLE/bi-annual refused, trade OK. Taxpayer MLE FIRST (Cam Spencer $10.82M, Jun
+  26): hard cap at $397.39M; Wallace $70M then refused ("hard-capped at the second apron ... $397.5M"), most $69.88M.
+  Side finding: that TPMLE signing went through on Jun 26 in the "draft" phase, before the market opens Jun 30.
+- Payroll room: `src/nba_gm_data/payroll_room.py` + action `payroll_room` (app_actions) + `tests/test_payroll_room.py`
+  (8 pass). Extracted `extension_max_aav_by_path` in app_actions (shared with the extension page). Probe
+  `room_probe.py`: Dec 19 + Jakucionis $28M x 2 draft -> Wallace 2035-36 payroll $358.25M, crossings tax $1.04M /
+  first $16.43M / second $39.15M, extension most $39.15M (rule $40.89M, apron-bound), Bird most $103.5M, tax at $70M
+  $202.87M. 0.12 s per call after the read cache.
+- Next: gui/payroll-room.js + css, hook in contract-talks.js and Your Team's payroll pop-up; then Part 2.
