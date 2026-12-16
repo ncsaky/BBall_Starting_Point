@@ -148,6 +148,8 @@ PHRASES: dict[str, tuple[str, ...]] = {
     "promise_broken": ("He was promised {minutes} minutes and has not had them two months running. He feels the promise is broken.",),
     "cap_blocked": ("He wants more than your cap lets you pay at {years}.",),
     "ask_broken": ("We have nothing to tell you about what he wants.",),
+    "you_ask_again": ("Where is he now?", "What would it take now?"),
+    "ask_again": ("He is at {contract}.", "{contract}. That's where he is.", "He's looking for {contract}."),
     "not_today": ("He won't sign anything today. {reason}", "Not today. {reason}"),
     "tests_market": ("He is going to test the market.", "We'll see what the market says."),
     "you_leave": ("We'll leave our offer on the table.", "Our offer stands."),
@@ -990,7 +992,7 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
     if status == "over" and move not in {"offer", "reopen"}:
         raise TalksError("Talks are over.")
     result: dict[str, Any] = {"record": record, "sign": None}
-    if move in {"offer", "final_offer", "accept_counter"}:
+    if move in {"offer", "final_offer", "accept_counter", "ask"}:
         check_seen(record, payload, today)
     if move == "open":
         if status != "before":
@@ -1047,6 +1049,8 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
                       hold={"until": today, "reason": "stepped_away"})
     elif move == "reopen":
         _reopen_move(save, record, facts, today)
+    elif move == "ask":
+        _ask_again(save, record, facts, today)
     else:
         raise TalksError("Unknown move.")
     record["last_update"] = max(str(record.get("last_update") or today), today)
@@ -1112,6 +1116,83 @@ def _ask(record: dict[str, Any], facts: dict[str, Any], today: str) -> None:
     if change:
         entry["moodChange"] = change
     _say(record, today, entry)
+
+
+def ask_allowed(record: dict[str, Any], today: str) -> bool:
+    """PASS61-TALKS: asking his price once talks are open, when no counter of his stands and no answer or bid of yours
+    is pending. On the open market an ask he has stated is renewed every day (contract_talks_fa.refresh_market), so
+    there it is offered only until he has stated one."""
+    if record.get("status") != "open" or record.get("pending") or record.get("bid"):
+        return False
+    years = record.get("counter_years")
+    if years and standing_counter(record, int(years), today):
+        return False
+    return not (record.get("kind") == "free_agent" and record.get("stated_ask"))
+
+
+def _ask_again(save: dict[str, Any], record: dict[str, Any], facts: dict[str, Any], today: str) -> None:
+    """Ask his price during the talks (PASS61-TALKS), for example after his counter has lapsed. It costs what asking
+    always costs (ASK_COST), taken by the one-warning rule, and a patience that runs out ends the talks as a refused
+    offer would. Asked for the first time, it is the opening ask: the range tightens once and he says what matters to
+    him. Asked again, he only restates: today's top of his range for the length of his lapsed counter (else the length
+    he asked for), which is his last counter's figure as it stands today. Nothing tightens again and nothing new is
+    learned, so asking over and over cannot close in on his number."""
+    if not ask_allowed(record, today):
+        if record.get("status") != "open":
+            raise TalksError("Talks are not open.")
+        if record.get("bid"):
+            raise TalksError("Your offer is on the table. Withdraw it first.")
+        if record.get("kind") == "free_agent" and record.get("stated_ask"):
+            raise TalksError("He has told you his price; it is shown with today's market.")
+        raise TalksError("His counter stands. Take it or make an offer.")
+    hidden = record["hidden"]
+    before = float(hidden["patience"])
+    record["call_wait"] = None                          # asking ends waiting for his call
+    lapsed = record.pop("lapsed", None)
+    if record.get("agency_broken"):
+        _patience_after(record, ASK_COST)
+        _say(record, today, {"kind": "you", "text": _line(record, "you_ask"), "tag": "ask"})
+        entry = {"kind": "agent", "text": _line(record, "ask_broken"), "tag": "asked_nothing"}
+    elif not record.get("asked"):
+        # The opening ask, made late: the same tightening and the same things learned, charged by the warning rule.
+        _ask(record, facts, today)
+        hidden["patience"] = before
+        _patience_after(record, ASK_COST)
+        last = record["thread"][-1]
+        change = _mood_change(record, before)
+        if change:
+            last["moodChange"] = change
+        else:
+            last.pop("moodChange", None)
+        _end_if_done(save, record, facts, today, change)
+        return
+    else:
+        years = str(int((lapsed or {}).get("years") or (record.get("stated_ask") or {}).get("years") or record["preferred_years"]))
+        if years not in record["ranges"]:
+            years = str(record["preferred_years"]) if str(record["preferred_years"]) in record["ranges"] else sorted(record["ranges"])[0]
+        worth = float(record["ranges"][years][1])
+        record["stated_ask"] = {"years": int(years), "worth": worth}
+        _patience_after(record, ASK_COST)
+        _say(record, today, {"kind": "you", "text": _line(record, "you_ask_again"), "tag": "ask"})
+        terms = {"aav": round_up(worth), "years": int(years), "salary_path": default_path(facts), "option": "none",
+                 "guaranteed": True, "promises": {"minutes": None, "no_trade": False}}
+        entry = {"kind": "agent", "text": _line(record, "ask_again", contract=contract_words(terms["aav"], int(years))),
+                 "offer": public_offer(terms), "tag": "asked_again"}
+    change = _mood_change(record, before)
+    if change:
+        entry["moodChange"] = change
+    _say(record, today, entry)
+    _end_if_done(save, record, facts, today, change)
+
+
+def _end_if_done(save: dict[str, Any], record: dict[str, Any], facts: dict[str, Any], today: str,
+                 change: dict[str, Any] | None) -> None:
+    """A patience that has run out ends the talks, as after a refused offer (_reveal)."""
+    if mood_word(record["hidden"]["patience"]) != "Done":
+        return
+    _end(save, record, "over" if int(record.get("lowballs") or 0) or int(record.get("holds") or 0) >= 1 else "hold", today, facts=facts)
+    if change and record["thread"]:
+        record["thread"][-1]["moodChange"] = change
 
 
 def _offer(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any], today: str, *, final: bool,
@@ -2323,6 +2404,8 @@ def _base_moves(record: dict[str, Any], today: str, status: str | None) -> list[
         years = record.get("counter_years")
         if years and standing_counter(record, int(years), today):
             moves.insert(1, "accept_counter")
+        if ask_allowed(record, today):
+            moves.append("ask")
         return moves
     if status == "waiting":
         return ["step_away"]
