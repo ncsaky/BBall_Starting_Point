@@ -9826,6 +9826,12 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             lottery_stop = {"date": lottery_day, "requested_to_date": target}
             payload = {**payload, "to_date": lottery_day, "next_event": False}
             payload.pop("days", None)
+    # PASS61-STOP: a plain sim from the game's own buttons may drop its first day when Stop comes before anything of it
+    # is shown (save.drop_first_day_if_stopped): prepared_save is this action's own copy, written only by the advance.
+    # Not after an answer this action put into that copy (an exit, a confirmation), which only the save would keep.
+    droppable = interactive and not any(payload.get(key) for key in (
+        "postseason_exit", "draft_enter", "postseason_confirmed", "trade_deadline_confirmed"))
+    drop_kwargs = {"drop_unshown_first_day": True} if droppable else {}
     if lottery_hold:
         current = prepared_save.get("state", {}).get("current_date") or CANONICAL_START_DATE
         result = {"status": "draft_lottery", "through_date": current, "games_simulated": 0}
@@ -9866,7 +9872,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         target = add_days(current, int(payload["days"]))
         checkpoint_args = (root, canonical, save_path, target, seed, int(payload.get("checkpoint_days") or 31))
         result = (
-            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save)
+            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save, **drop_kwargs)
             if prepared_save is not None
             else advance_with_checkpoints(*checkpoint_args)
         )
@@ -9883,7 +9889,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             int(payload.get("checkpoint_days") or 31),
         )
         result = (
-            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save)
+            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save, **drop_kwargs)
             if prepared_save is not None
             else advance_with_checkpoints(*checkpoint_args)
         )
@@ -9896,6 +9902,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         }
         if prepared_save is not None:
             advance_kwargs["prepared_save"] = prepared_save
+            advance_kwargs.update(drop_kwargs)
         result = advance_save(root, canonical, save_path, **advance_kwargs)
     if bool(payload.get("process_ai", True)):
         # advance_save owns the chronological AI pass after games, health, and
@@ -9990,10 +9997,12 @@ def advance_with_checkpoints(
     checkpoint_days: int,
     *,
     prepared_save: dict[str, Any] | None = None,
+    drop_unshown_first_day: bool = False,
 ) -> dict[str, Any]:
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     # Keep the legacy argument for callers; core advancement owns daily steps.
-    return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True)
+    return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True,
+                        **({"drop_unshown_first_day": True} if drop_unshown_first_day else {}))
 
 
 def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:

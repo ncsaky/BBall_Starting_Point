@@ -1,6 +1,6 @@
 # PASS61-STOP · Pass 6.1 worker STOP: how long Stop really takes (Dec 15)
 
-Progress: 3/8 - measuring Stop on copies (ordinary days, busy market days, playback)
+Progress: 6/8 - proving the first-day drop gives identical saves
 
 ## Brief (from the coordinator, Dec 15; the user's words quoted)
 "Independent investigation — simulation Stop. Measure the remaining delay from pressing Stop through acknowledgment,
@@ -32,9 +32,9 @@ How (coordinator):
 ## Plan (M = 8)
 1. Read the Stop path (page, server, day loop, save write, rebuild of Home's data). (done)
 2. Instruments: timed server wrapper, page probe, headless driver, timeline script (output/p61-stop/tools/). (done)
-3. Baseline measurements on copies: Dec 19 (ordinary), Feb 2 (Feb 3-5 = busiest market days), playback.
-4. Find where the time goes (stopwatches).
-5. Implement safe, evidence-backed improvements.
+3. Baseline measurements on copies: Dec 19 (ordinary), Feb 2 (Feb 3-5 = busiest market days), playback. (done)
+4. Find where the time goes (stopwatches). (done)
+5. Implement safe, evidence-backed improvements. (done: first-day drop)
 6. Determinism proof (stopped at D then continued == straight through) and save integrity checks.
 7. Before/after, interleaved, old code on 8818 vs new on 8816.
 8. Tests, report, WIP commit.
@@ -48,3 +48,11 @@ How (coordinator):
   days: 4, 7, 18 AI trade slots). Frozen old code: detached worktree `.claude/worktrees/p61-stop-before` (695f337a).
 - First trace (Dec 19, Stop while day 3 shows): 7.3 s = finish the day's AI market 2.7 + save 1.0 + rebuild Home's
   data 3.0 + page 0.6. No pace waits (the server is behind the page on these days).
+- Dec 15 21:40: batch b0 (10 runs, base code). Acknowledgment always instant; no pace waits; never an extra day
+  begun after Stop. After Stop: finish the day in progress 0.8-12.8 s (busy days: the AI market), save write
+  0.8-1.2 s, "Updating Home" 2.8 s (read 0.9 + Home's numbers 1.9), page 0.6 s. A Stop in the first ~2 s of a sim
+  (date shown, no game yet) still played out the whole first day: 9.7 s on Dec 19, ~15 s on Feb 3.
+- Dec 15 22:10: implemented the first-day drop (save.py drop_first_day_if_stopped and its three safe points;
+  simulation_progress.SimulationStop: by_user, shown; app_server marks Stop-button stops and sent updates;
+  app_actions passes drop_unshown_first_day for plain interactive sims). tests/test_stop_first_day.py (10) pass;
+  test_simulation_consistency + test_simulation_pace pass. Proof tool: output/p61-stop/tools/drop_proof.py.

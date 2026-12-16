@@ -104,3 +104,34 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
     except Exception:
         # A lost browser or failed observer must not change simulation outcomes.
         pass
+
+
+class SimulationStop(Event):
+    """PASS61-STOP: the stop flag of one watched sim. The Stop button sets it with ``stop_by_user``; the game sets it
+    for a reason of its own (a watched player hurt, an agent's call: request_simulation_stop_from_game). The server
+    notes each update it sends (``note_sent``), so the flag also knows whether anything of the sim but its first
+    date has reached the page."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.by_user = False
+        self.shown = False
+
+    def stop_by_user(self) -> None:
+        self.by_user = True
+        self.set()
+
+    def note_sent(self, event: dict[str, Any]) -> None:
+        if event.get("kind") not in ("start", "date"):
+            self.shown = True
+
+
+def first_day_may_drop() -> bool:
+    """The Stop button was pressed while nothing of this sim but its first date has reached the page (no game, offer
+    or call), and the game has no reason of its own to stop that it means to show (a hurt player, an agent's call).
+    Then the first day can be dropped instead of played out, saved and shown (save.drop_first_day_if_stopped)."""
+    event = _stop_event.get()
+    if not (isinstance(event, SimulationStop) and event.is_set() and event.by_user and not event.shown):
+        return False
+    watch = _watch.get() or {}
+    return not (watch.get("injuries") or watch.get("talks"))
