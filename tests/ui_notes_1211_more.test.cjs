@@ -87,10 +87,14 @@ test('note 29: a list scrolled down is where you left it when a player page clos
 
 test('trade talks: the player the talks are about stays in a counter', () => {
   const toasts = [];
+  // PASS61-DESK: the conversation open in the Builder says who he is (TradeOffer.subject, trade-offer.js).
+  let lock = {side: 'to', id: 'p9'};
   const ctx = {
-    state: {tradeTalkCounter: {subjectSide: 'to', subject: 'p9'}, selectedFrom: [], selectedTo: [{id: 'p9', name: 'Ann Guard'}]},
+    state: {selectedFrom: [], selectedTo: [{id: 'p9', name: 'Ann Guard'}]},
+    TradeOffer: {subject: () => lock},
     showToast: (text) => toasts.push(text),
   };
+  ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(['selectedList', 'isTalkSubject', 'talkSubjectLocked'].map(extract).join('\n'), ctx);
   assert.equal(ctx.isTalkSubject('to', 'p9'), true);
@@ -98,7 +102,7 @@ test('trade talks: the player the talks are about stays in a counter', () => {
   assert.equal(ctx.talkSubjectLocked('to', 'p9'), true);
   assert.deepEqual(toasts, ["These talks are about Ann Guard: he stays in the deal."]);
   assert.equal(ctx.talkSubjectLocked('to', 'p1'), false);
-  ctx.state.tradeTalkCounter = null;
+  lock = null;
   assert.equal(ctx.isTalkSubject('to', 'p9'), false);
 });
 

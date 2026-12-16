@@ -113,3 +113,47 @@ body.unified-terminal-ui .trade-talk.is-ended .tt-thread { opacity: .92; }
 
 /* PASS6-NEGO: what the GM remembers of your earlier offers, at the top of a new offer talk. */
 body.unified-terminal-ui .trade-talk .tt-memo { margin: 0; padding: 0 2px; font-size: 11.5px; color: var(--gm-muted, #5b6770); }
+
+/* PASS61-DESK: one negotiation in one place. The inbox card's way in ("Open in Trade Room", beside its status), and
+   the conversation in the Trade Room's right column on The deal (trade-offer.js panel): its head, the whole thread
+   (scrolls inside, newest at the bottom), their first offer with Load and Pocket, the private Check's read, the moves. */
+body.unified-terminal-ui .trade-talk .tt-head-end { display: inline-flex; align-items: center; gap: 12px; }
+body.unified-terminal-ui .trade-talk .tt-head-end .tt-open { white-space: nowrap; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict.tn-aside { gap: 0; padding: 10px 12px 12px !important; }
+body.unified-terminal-ui #modalRoot .tn-desk { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding-bottom: 7px; border-bottom: 1px solid var(--gm-line, #dfe5ea); color: var(--gm-ink, #1d2a33); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-head > strong { font-size: 14px; font-weight: var(--gm-weight-bold, 700); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-head .tt-logo { width: 24px; height: 24px; object-fit: contain; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-head .tt-feel { margin-left: 2px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-head-end { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-thread { flex: 1 1 auto; min-height: 72px; overflow-y: auto; padding: 2px 4px 2px 0; scrollbar-width: thin; }
+body.unified-terminal-ui #modalRoot .tn-desk .tt-bubble { max-width: 86%; font-size: 12px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tt-note,
+body.unified-terminal-ui #modalRoot .tn-desk .tt-memo { max-width: 86%; font-size: 11.5px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-first { flex: none; display: flex; align-items: flex-start; gap: 8px; padding-top: 7px; border-top: 1px solid var(--gm-line, #dfe5ea); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-first-text { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--gm-ink-2, #5b6874); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-first-text b { color: var(--gm-ink, #1d2a33); font-weight: var(--gm-weight-semibold, 600); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-first-label { color: var(--gm-ink, #1d2a33); font-weight: var(--gm-weight-bold, 700); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-first-acts { flex: none; display: inline-flex; gap: 10px; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-read { flex: none; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-read:empty { display: none; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-fit:empty { display: none; }
+body.unified-terminal-ui #modalRoot .tn-desk .tr-fit-hint { flex: none; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding: 8px 0 0 !important; border-top: 1px solid var(--gm-line, #dfe5ea); }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves .tt-decline { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves .tt-decline:empty { display: none; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .tr-button { flex: 1 1 auto; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .tr-button.is-primary { flex: 1 1 100%; }
+/* Tools (Find pick years) take their own row; the ways back sit left, Check and the final-offer box right. */
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .th-open { flex: 1 1 100%; margin-right: 0; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .th-undo { margin-right: 0; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > [data-nego-load] { margin-right: auto; }
+body.unified-terminal-ui #modalRoot .tn-desk .tr-unwanted { padding: 8px 0 0; }
+/* The read (Check) in the column: the dial small beside its words, as on a narrow window. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-desk #evaluateTrade { flex: none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer { display: grid !important; grid-template-columns: 72px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: center; justify-items: start; text-align: left; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer > .tr-dial { grid-row: 1 / span 3; width: 72px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer > :not(.tr-dial) { grid-column: 2; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer-word { font-size: 14px !important; }
+/* The fit line under the read wraps in the narrow column (its pill is one line tall elsewhere). */
+body.unified-terminal-ui #modalRoot#modalRoot .tn-desk .tr-fit-link { height: auto !important; min-height: 24px; max-width: 100%; padding: 4px 10px !important; line-height: 1.3 !important; text-align: left; white-space: normal; }

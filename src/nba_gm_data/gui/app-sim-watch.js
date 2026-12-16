@@ -297,6 +297,7 @@ async function openSimOffers(notice) {
   }
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
+  if (!gone && notice?.talk && await globalThis.TradeOffer?.open?.(String(notice.id))) return;  // PASS61-DESK: in the Trade Room
   await openTradeOffersModal();
   if (gone || !notice) return;
   const id = String(notice.id);

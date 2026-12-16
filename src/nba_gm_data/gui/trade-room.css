@@ -552,7 +552,7 @@ body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-
   display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--tr-rule); padding-top: 8px; margin: 0;
 }
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict [data-make-offer],
-body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict [data-talk-counter-send] { flex: 1; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-builder.is-deal > .tr-verdict [data-nego-send] { flex: 1; }
 
 /* Deal tiles: value first, as a bar with its number (no track); roles live in the hover text. */
 body.unified-terminal-ui #modalRoot .tr-tile { grid-template-columns: 40px minmax(0, 1fr) 104px 34px 88px 22px !important; }
