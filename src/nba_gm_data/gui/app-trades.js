@@ -157,13 +157,16 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
   const dealPlayers = participants.flatMap(item => item.selected || []).filter(asset => asset.kind === "player").map(asset => asset.id).slice(0, 3);
   const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
   const stakes = stakeList.map((stake, index) => tradeSwapStakeTile(stake, row, colorOf(selected.length + index))).join("");
+  // Pieces that left the deal (a Pocketed deal restored, or a trade since: trade-pocket.js, trade-fresh.js), struck
+  // through with what happened: under the deal's tiles, or at the top when nothing of this side is left.
+  const gone = options.plain ? "" : (globalThis.TradePocket?.goneTiles?.(team) || "") + (globalThis.TradeFresh?.goneTiles?.(team) || "");
   const tiles = selected.length || stakes
     ? tradeTilesMerged(selected).map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
     <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${counted.length ? tradeSideTotalBar(counted, total, participants, colorOf, team) : ""}${compare}${remove}</header>
-    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}${options.plain ? "" : globalThis.TradePocket?.goneTiles?.(team) || ""}</ul>
+    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${selected.length || stakes ? tiles + gone : gone + tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
   </section>`;
@@ -289,6 +292,7 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
   renderModal();
   // A conversation kept from before is read again: days may have passed, or it may have ended.
   if (keptNego && state.tradeNego === keptNego && !state.simulationRunning) globalThis.TradeOffer?.refresh?.().catch(() => {});
+  globalThis.TradeFresh?.reopened?.()?.catch?.(() => {});  // PASS61-STALE: a read a move cleared meanwhile is checked again
 }
 
 function rememberTradeWorkspace() {
@@ -352,7 +356,8 @@ function restoreTradeWorkspace(tab) {
 // at, shows at once instead of waiting about two seconds for both teams again (pass 2, 2026-12-13).
 const tradeAssetsKept = new Map();
 function tradeAssetsKey(team) {
-  return [state.currentSave || "", state.home?.save?.current_date || "", globalThis.Smooth?.changes ?? "", teamLabel(team)].join("|");
+  // PASS61-STALE: and the league's change counter: a trade made in talks (not a save-changing request) moves pieces too.
+  return [state.currentSave || "", state.home?.save?.current_date || "", globalThis.Smooth?.changes ?? "", globalThis.TradeFresh?.known ?? "", teamLabel(team)].join("|");
 }
 const tradeAssetsCopy = (value) => (typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 async function tradeAssetsFor(team) {
@@ -362,7 +367,7 @@ async function tradeAssetsFor(team) {
   const kept = keeping && tradeAssetsKept.get(key);
   if (kept) return tradeAssetsCopy(kept);
   const payload = await action("team_assets", {...savePayload(), team});
-  if (keeping && payload && tradeAssetsKey(team) === key) {
+  if (keeping && payload && tradeAssetsKey(team) === key && !globalThis.TradeFresh?.behind?.(payload)) {  // PASS61-STALE: not a list from before a move
     const day = key.slice(0, key.lastIndexOf("|") + 1);
     for (const old of [...tradeAssetsKept.keys()]) if (!old.startsWith(day)) tradeAssetsKept.delete(old);
     tradeAssetsKept.set(key, tradeAssetsCopy(payload));
@@ -377,16 +382,21 @@ async function loadTradeRoomAssets() {
   if (save !== state.currentSave || partner !== state.tradePartner) return false;
   state.data.tradeUser = userAssets;
   state.data.tradePartner = partnerAssets;
-  const currentAssets = (items, payload) => items.map(item => (payload.assets || []).find(asset => asset.kind === item.kind && asset.id === item.id)).filter(Boolean);
-  state.selectedFrom = currentAssets(state.selectedFrom, userAssets);
-  state.selectedTo = currentAssets(state.selectedTo, partnerAssets);
+  // PASS61-STALE: a piece a trade or release took is said (trade-fresh.js shows it struck through), never silently lost.
+  const currentAssets = (items, payload, team) => items.map(item => {
+    const found = (payload.assets || []).find(asset => asset.kind === item.kind && asset.id === item.id);
+    if (!found) globalThis.TradeFresh?.dropped?.(team, item);
+    return found;
+  }).filter(Boolean);
+  state.selectedFrom = currentAssets(state.selectedFrom, userAssets, userTeam());
+  state.selectedTo = currentAssets(state.selectedTo, partnerAssets, partner);
   for (const team of state.tradeAdditionalTeams || []) {
     const extra = await tradeAssetsFor(team);
     if (save !== state.currentSave || partner !== state.tradePartner) return false;
     state.data.tradeAdditionalAssets ||= {};
     state.data.tradeAdditionalAssets[team] = extra;
     state.tradeExtraSelections ||= {};
-    state.tradeExtraSelections[team] = currentAssets(state.tradeExtraSelections[team] || [],extra);
+    state.tradeExtraSelections[team] = currentAssets(state.tradeExtraSelections[team] || [],extra,team);
   }
   pruneTradePickRules();
   return true;
@@ -868,6 +878,7 @@ function renderTradeBuilder(root) {
   wireDashboardPlayerCards(body);
   globalThis.TradeHelp?.afterBuilder?.(body, {view, multi, candidate});  // PASS2-1213: Find pick years, Send elsewhere
   globalThis.TradePocket?.afterBuilder?.(body, {view, multi, candidate, empty});  // PASS6-PLAN: Pocket, a restored deal
+  globalThis.TradeFresh?.afterBuilder?.(body, {view, empty});  // PASS61-STALE: what a move took out of this deal
 }
 
 // The trade partner's picker (previous / logo / select / next): in the deal's side header, and at the head of the
@@ -1640,7 +1651,8 @@ async function inspectFinderTrade(index, list = state.tradeResults) {
   state.selectedFrom = hydrateTradeSelection(originals(userIsFrom ? proposal.from_assets : proposal.to_assets), state.data.tradeUser);
   state.selectedTo = hydrateTradeSelection(originals(userIsFrom ? proposal.to_assets : proposal.from_assets), state.data.tradePartner);
   state.tradePickRules = (candidate.ui_pick_rules || []).map((rule,i)=>({...rule,key:`condition-${i+1}`,enabled:true,fallback_pick_ids:[...(rule.fallback_pick_ids || [])]}));
-  state.tradeCandidate = candidate;
+  // PASS61-STALE: a found deal a move touched since it was found is checked again in the builder, not taken as agreed.
+  state.tradeCandidate = globalThis.TradeFresh?.opened ? globalThis.TradeFresh.opened(candidate) : candidate;
   state.tradeTab = "builder";
   renderTradeRoom();
 }
@@ -1650,7 +1662,7 @@ async function inspectFinderTrade(index, list = state.tradeResults) {
 // in a conversation the main partner stays the team the talks are with (`partner`).
 async function inspectFinderMultiTeam(candidate, legs, partner = "") {
   if (!await loadTradeLegs(legs, partner)) return;
-  state.tradeCandidate = candidate;
+  state.tradeCandidate = globalThis.TradeFresh?.opened ? globalThis.TradeFresh.opened(candidate) : candidate;  // PASS61-STALE
   state.tradeTab = "builder";
   renderTradeRoom();
 }
@@ -1705,6 +1717,12 @@ async function evaluateBuiltTrade() {
   const result = await action("evaluate_trade", {...savePayload(), ...builtTradeRequest(), seed: 7});
   if (save !== state.currentSave || partner !== state.tradePartner) return;
   if (selectionKey !== JSON.stringify(builtTradeRequest())) return;
+  // PASS61-STALE: a read computed before a move that touched this deal is not shown as its read (trade-fresh.js).
+  if (globalThis.TradeFresh && !(await globalThis.TradeFresh.current(result))) {
+    if (save === state.currentSave && state.tradeCandidate === null) renderTradeRoom();
+    return;
+  }
+  if (save !== state.currentSave || partner !== state.tradePartner || selectionKey !== JSON.stringify(builtTradeRequest())) return;
   result.headline = tradeHeadline(result);
   state.tradeCandidate = result;
   state.tradeVerdictFresh = true;
@@ -1751,6 +1769,8 @@ async function runTradeSearch({giveAway = false} = {}) {
   state.tradeFinderSearching = false;
   state.tradeResults = data.candidates || data.offers || [];
   state.tradeSearchCompleted = true;
+  // PASS61-STALE: moves since this search was computed are marked on its deals (a late answer is never shown as current).
+  globalThis.TradeFresh?.markResults?.([...state.tradeResults, ...(data.near_legal || [])], data.league_seq).then((marked) => { if (marked) renderTradeRoom(); }).catch(() => {});
   state.tradeNearLegal = data.near_legal || [];
   state.tradeFinderNoElse = {};
   state.tradeFinderGaveAway = Boolean(giveAway);
@@ -1915,6 +1935,7 @@ function returnToPlayerTradeContext(context) {
   state.modal = {...modal, body:tradeRoomModalBody()};
   renderModal();
   place();
+  globalThis.TradeFresh?.reopened?.()?.catch?.(() => {});  // PASS61-STALE: lists from before a move are read again
 }
 
 function wireOfferButtons(root, offers) {
@@ -1984,7 +2005,8 @@ async function respondOffer(offer, decision) {
   state.data.offers = result.offers;
   state.data.dashboardOffers = result.offers;
   window.CardBoard?.updateOfferCount(Number(result.offers?.offers?.length || 0));
-  showToast(result.status === "applied" ? "Trade completed" : `Offer ${rowLabel(result.status)}`, result.status !== "applied");
+  // PASS61-STALE: the talks this trade closed are said (before, they vanished from the list without a word).
+  showToast(result.status === "applied" ? ["Trade completed.", ...(result.closed_offers || [])].join(" ") : `Offer ${rowLabel(result.status)}`, result.status !== "applied");
   if (result.status === "applied") { tradeResponseEffect("accepted"); globalThis.ContractTalks?.afterTrade?.(result); }
   if (state.modal?.kind === "tradeOffers") {
     await refreshHome();

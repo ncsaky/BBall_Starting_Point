@@ -516,6 +516,9 @@ def write_save(path: str | Path, save: dict[str, Any], *, restore_point: bool = 
         # Record team changes and investments from this write's transaction logs before old logs are archived.
         from .trade_ownership import commit_tenure_ledger
         commit_tenure_ledger(working)
+        # PASS61-STALE: what this write moves (players, picks, swap rights) goes in the league's change journal.
+        from .league_changes import note_write, remember
+        journal = note_write(current, working)
         archive_save_history(target, working, committed_revision + 1)
         # Seasons older than the latest finished one move to their own archive files (SEASON-ARCHIVE).
         from .season_archive import archive_finished_seasons
@@ -534,6 +537,7 @@ def write_save(path: str | Path, save: dict[str, Any], *, restore_point: bool = 
             # The manifest is the commit point for all referenced history rows.
             temp_path.replace(target)
             fsync_directory(target.parent)
+            remember(target, journal)  # PASS61-STALE: the journal as written, for the page's cheap "what moved" read
             save.clear()
             save.update(working)
         finally:
@@ -3106,6 +3110,11 @@ def advance_save_day(
     late = late_deadline_trade_pass(canonical, save, target, effective_seed, save_label=str(save_path))
     if late:
         auto_ai = {**auto_ai, "applied_count": int(auto_ai.get("applied_count") or 0) + late}
+    if int(auto_ai.get("applied_count") or 0):
+        # PASS61-STALE: talks with you whose deal used a piece a computer team's trade just moved close today, with the
+        # reason (before, they stayed open, the deal on the table no longer possible, until the next day's check).
+        from .trade_talks import prune_stale_offers, team_names
+        prune_stale_offers(save, target, team_names(canonical))
     if save["state"]["phase"] in {"preseason", "regular_season"}:
         refresh_roster_cutdowns(canonical, save)
     if roles_roster_before != (save.get("roster_overrides") or {}):

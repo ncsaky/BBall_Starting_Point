@@ -315,7 +315,7 @@
       nego.talk = closedView(nego.talk, result.talk, result.reason || "That offer is no longer open.");
     } else if (latest) {
       nego.talk = latest.talk;
-    } else {
+    } else if (!nego.talk?.closed) {   // PASS61-STALE: an ended talk read again keeps its last words (no second ending)
       nego.talk = closedView(nego.talk, result.talk, name ? "" : "This conversation has ended.");
     }
     await settle(nego, name, beforeTable, wasEdited);

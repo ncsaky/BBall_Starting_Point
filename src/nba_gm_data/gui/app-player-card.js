@@ -1240,6 +1240,28 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   await openPlayerCardOnClipboard(card);
 }
 
+// PASS61-STALE: a player's open page after a move that took him to another team or off one (trade-fresh.js): his card is
+// read again and drawn where it is, never brought to the front (his team, his contract and the call button go with him).
+async function refreshOpenPlayerCard(playerId) {
+  const saveId = String(state.currentSave || "");
+  const key = `dashboard:${playerId}`;
+  const entry = (state.clipboardPlayerCards || []).find((item) => item.saveId === saveId && item.key === key);
+  if (!entry || typeof document === "undefined" || !document.querySelector(`.clipboard-player-card[data-entry-id="${CSS.escape(entry.id)}"]`)) return false;
+  if (state.playerCardDetails) delete state.playerCardDetails[playerId];
+  const detail = await loadPlayerCardDetail(playerId);
+  if (!detail || String(state.currentSave || "") !== saveId) return false;
+  const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId)) || knownPlayerRow(playerId);
+  const tradeReturn = entry.context?.tradeReturn;
+  const returnLabel = tradeReturn?.kind === "tradeOffers" ? "Back to Offers" : tradeReturn?.activeTab === "finder" ? "Back to Trade Finder" : "Back to Trade Builder";
+  fillPlayerCardQuietly(entry.id, {
+    title:`${detail.name || player?.name || "Player"} · Player Card`,
+    body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
+      actions:tradeReturn ? (globalThis.CardPages?.enabled?.() ? "" : `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>`) : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
+    context: entry.context,
+  });
+  return true;
+}
+
 function fillPlayerCardQuietly(entryId, {title, body, context}) {
   const entry = (state.clipboardPlayerCards || []).find((item) => item.id === entryId);
   if (!entry) return;

@@ -328,9 +328,14 @@
     if (move === "accept") {
       if (result.status === "applied") {
         globalThis.Smooth?.leagueChanged?.();
-        g("showToast")?.(result.standing_note ? `Trade completed. ${result.standing_note}` : "Trade completed");
+        // PASS61-STALE: and the talks it closed (a piece of their deal just moved), said instead of vanishing.
+        g("showToast")?.(["Trade completed.", result.standing_note, ...(result.closed_offers || [])].filter(Boolean).join(" "));
         g("tradeResponseEffect")?.("accepted");
         globalThis.ContractTalks?.afterTrade?.(result);
+        // PASS61-STALE: the list as it is now goes up at once (it waited for Home's refresh, about ten seconds on a big
+        // save, showing the old cards with live buttons), each talk this trade closed kept in place, closed, with why.
+        keepOvertaken(offer, result);
+        showInbox(result.offers || {offer_count: 0, offers: []});
         if (g("refreshHome")) await g("refreshHome")();
       } else if (result.status === "changed") {
         if (!keepClosed(offer, result.talk)) g("showToast")?.("That deal is off the table.", true);
@@ -364,6 +369,33 @@
       moves: [], options: [], current: undefined, closed: true};
     closedCards.set(id, {index: index < 0 ? 0 : index, offer: {id, proposal: {id}, talk: view}});
     return true;
+  }
+
+  // PASS61-STALE: a talk a move elsewhere ended (a piece of its deal was traded, released or used) stays where it was in
+  // the open list, closed, with the reason as its last line (trade-fresh.js), like a talk the other side ended.
+  function closeInPlace(offer, reason) {
+    const id = String(offer?.proposal?.id || offer?.id || "");
+    if (!id || state.modal?.kind !== "tradeOffers" || !offer.talk) return false;
+    const thread = [...(offer.talk.thread || [])];
+    if (reason) thread.push({who: "memo", text: reason});
+    return keepClosed(offer, {outcome: "changed", thread});
+  }
+
+  // The other talks in the open list that a trade you just made closed (their deal used a piece it moved): each stays
+  // where it was, closed, its last line the game's reason ("ATL talks closed: their deal used 2037 R1 IND.").
+  function keepOvertaken(accepted, result) {
+    if (state.modal?.kind !== "tradeOffers") return;
+    const done = String(accepted?.proposal?.id || accepted?.id || "");
+    const open = new Set(((result.offers || {}).offers || []).map((item) => String(item.proposal?.id || item.id || "")));
+    const lines = (result.closed_offers || []).filter(Boolean);
+    // Places are counted without the talk just accepted (it leaves the list).
+    state.modal.offers = (state.modal.offers || []).filter((item) => String(item.proposal?.id || item.id || "") !== done);
+    for (const other of state.modal.offers) {
+      const id = String(other.proposal?.id || other.id || "");
+      if (!id || id === done || open.has(id) || other.talk?.closed || !other.talk) continue;
+      const team = other.talk.partner_abbrev || "";
+      closeInPlace(other, lines.find((line) => team && line.startsWith(`${team} `)) || "This talk has ended: a piece of its deal just moved.");
+    }
   }
 
   function withClosed(offers) {
@@ -495,5 +527,5 @@
   // The card's own pieces, for the conversation in the Trade Room (trade-offer.js panel).
   const parts = {logo, chip, feelMarkup, lineMarkup, movesList, declineList};
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts};
+  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts, closeInPlace};
 })();

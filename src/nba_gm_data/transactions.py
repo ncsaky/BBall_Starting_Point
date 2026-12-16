@@ -6096,7 +6096,10 @@ def trade_legality(canonical: dict[str, Any], proposal: TradeProposal, config: d
             elif asset["kind"] == "pick":
                 pick = pick_by_id(canonical, asset["id"])
                 if not pick or pick.get("current_owner_team_id") != team_id:
-                    issues.append(f"Pick {asset.get('id')} is not owned by {team_by_id(canonical, team_id)['abbrev']}.")
+                    # PASS61-STALE: the pick's name as the trade screens show it, never its internal id.
+                    named = pick_label(canonical, pick) if pick else (asset.get("label") or "That pick")
+                    named = re.sub(r"\s*\((?:owned by [^)]*|own pick)\)", "", str(named)).split("\n")[0].strip()
+                    issues.append(f"{named if named != asset.get('id') else 'That pick'} is not owned by {team_by_id(canonical, team_id)['abbrev']}.")
                 elif pick.get("status") == "forfeited":
                     issues.append(f"{pick_label(canonical, pick)} was forfeited and cannot be traded.")
                 elif pick.get("_obligation_locked"):

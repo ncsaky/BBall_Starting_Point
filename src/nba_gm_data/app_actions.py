@@ -329,6 +329,12 @@ def dispatch_app_action(
         return create_problem_report(root_path, saves, payload, chosen)
 
     save_path = resolve_app_save_path(saves, payload)
+    if action == "league_changes":
+        # PASS61-STALE: what moved in the league since the counter a screen was drawn at (league_changes.py). Cheap: the
+        # journal is kept in memory after each write, and names come from the base league (no save is read).
+        from .league_changes import changes_since, saw
+        saw(save_path)
+        return changes_since(data, save_path, payload.get("since"))
     if save_path.exists() and action not in {"export_save", "recover_save"}:
         from .baselines import baseline_for_save
 
@@ -350,6 +356,8 @@ def dispatch_app_action(
             from .save import action_runtime_scope
             with action_runtime_scope():
                 result = dispatch_save_action(action, payload, root_path, data, save_path)
+            from .league_changes import saw
+            saw(save_path)  # PASS61-STALE: the league as this answer left it (it held the lock: nothing else wrote)
             return result
     # A trade-talk move (and a call you place, trade_call) writes the save (an accepted deal changes the league) but keeps its league for the next reply,
     # so it is not on the mutating list (that would drop the kept league). It holds the save's lock all the same: it
@@ -360,7 +368,12 @@ def dispatch_app_action(
     if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap", "trade_talk", "trade_call", "trade_off_market",
                   "trade_pocket_save", "trade_pocket_update", "trade_pocket_remove", "make_trade_offer"}:
         with save_lock(save_path):
-            return dispatch_save_action(action, payload, root_path, data, save_path)
+            result = dispatch_save_action(action, payload, root_path, data, save_path)
+            from .league_changes import saw
+            saw(save_path)  # PASS61-STALE: the league this answer was computed on, its own trade included
+            return result
+    from .league_changes import saw
+    saw(save_path)  # PASS61-STALE: a read: the league as it began (a move landing during it makes it look older, never newer)
     return dispatch_save_action(action, payload, root_path, data, save_path)
 
 
@@ -448,6 +461,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "diagnostic_runtime",
                 "teams",
                 "list_saves",
+                "league_changes",
                 "create_save",
                 "export_save",
                 "restore_save",
@@ -8984,6 +8998,11 @@ def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, pay
             raise AppActionError('The controlled team must participate in this trade.')
         fresh = evaluate_multi_team_trade(active, transfers_for_revalidation(candidate), pick_rules=candidate.get('pick_rules'),
             seed=int(candidate.get('evaluation_seed', 1)), date=save['state']['current_date'])
+        # PASS61-STALE: the page's "all accept" is never taken on its word: every computer team says yes again today.
+        from .league_changes import all_still_agree
+        refusal = all_still_agree(active, save, fresh)
+        if refusal:
+            return {'status': 'not_applied_changed', 'notes': refusal, 'closed_offers': []}
         fresh['offer_context'] = {'status': 'user_override_pending_apply', 'created_by_user': True, 'override_team_id': user}
         pid = fresh['proposal']['id']
         save['pending_trade_proposals'] = [c for c in save.get('pending_trade_proposals', []) if (c.get('proposal') or c).get('id') != pid] + [fresh]
@@ -9006,6 +9025,17 @@ def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, pay
                                date=save['state']['current_date'],context_ready=True)
         fresh['offer_context'] = candidate.get('offer_context') or {}
         candidate = attach_compiled_rules(fresh,terms,rules,seed)
+    else:
+        # PASS61-STALE: the page's yes is never taken on its word (a screen drawn before a trade, or a stale answer, could
+        # bring back a deal that no longer stands): the deal is checked again on today's league (legal, and the other
+        # team still says yes by the same check that showed the yes), and the trade that runs is the one checked here.
+        from .league_changes import recheck_user_trade
+        checked = recheck_user_trade(active, save, candidate, save.get("meta", {}).get("user_team_id"),
+                                     str(save.get("state", {}).get("current_date") or CANONICAL_START_DATE)[:10])
+        if checked["refusal"]:
+            return {"status": "not_applied_changed", "notes": checked["refusal"], "closed_offers": []}
+        if checked["candidate"] is not None:
+            candidate = checked["candidate"]
     user_team_id = save.get("meta", {}).get("user_team_id")
     source = str(payload.get("source") or (candidate.get("offer_context") or {}).get("source") or "builder")
     if source == "trade_finder":
@@ -9084,7 +9114,7 @@ def _close_overtaken_offers(canonical: dict[str, Any], save: dict[str, Any],
         else:
             reason = str(context.get("unavailable_reason") or "").strip()
             lines.append(f"{who} closed. {reason}".strip())
-    return lines
+    return list(dict.fromkeys(lines))   # PASS61-STALE: two talks with one team closed for one reason: said once
 
 
 def user_trade_offers_payload(
@@ -9250,6 +9280,12 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
         stale = _stale_offer_reason(canonical, save, offer, user_id)
         if stale is not None:
             return _offer_unavailable(canonical, save_path, save, offer, proposal_id, stale, user_id, today)
+        # PASS61-STALE: a computer team whose roster or picks changed since it made this offer is asked again.
+        from .league_changes import offer_needs_recheck, offer_still_agreed
+        if offer_needs_recheck(save, offer):
+            changed = offer_still_agreed(active_canonical(canonical, save_path), save, offer, user_id, today)
+            if changed:
+                return _offer_unavailable(canonical, save_path, save, offer, proposal_id, changed, user_id, today)
     from .trade_market import record_dealing
     from .transactions import trade_team_ids
     for team_id in trade_team_ids(offer):
@@ -9264,7 +9300,9 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
         save.setdefault("pending_trade_proposals", []).append(offer)
         from .transactions import apply_trade_to_state
 
+        waiting = _waiting_offers(save)  # PASS61-STALE: the talks open before it, to say which this trade closes
         result = apply_trade_to_state(save, proposal_id, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE, canonical=canonical, save_label=str(save_path))
+        closed: list[str] = []
         if result.get("status") == "applied":
             mark_user_offer_status(save, proposal_id, "accepted_executed")
             from .trade_standing import trade_done
@@ -9277,8 +9315,10 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
                     duplicate_context["status"] = "duplicate_offer_accepted"
                     duplicate_context["resolved_by_offer_id"] = proposal_id
             # PASS1-1213: talks whose deal used a piece that just moved close too (offers about others stay).
-            from .trade_talks import prune_stale_offers, team_names
-            prune_stale_offers(save, today, team_names(canonical))
+            # PASS61-STALE: and the page says which (before, they vanished; this offer and its copies are not among them).
+            waiting = [item for item in waiting if (item.get("offer_context") or {}).get("status")
+                       not in {"accepted_executed", "duplicate_offer_accepted"}]
+            closed = _close_overtaken_offers(canonical, save, waiting)
             write_save(save_path, save)
         elif result.get("status") in {"not_applied_stale_assets", "not_applied_salary_legality"}:
             # PASS1-1213: the trade rules or the rosters moved on since the offer was made: it no longer applies.
@@ -9287,7 +9327,8 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
             return _offer_unavailable(canonical, save_path, save, listed, proposal_id,
                                       _failed_apply_reason(canonical, save, listed, user_id, result), user_id, today,
                                       close=True)
-        return {"status": result.get("status"), "result": result, "offers": user_trade_offers_payload(canonical, save_path)}
+        return {"status": result.get("status"), "result": result, "closed_offers": closed,
+                "offers": user_trade_offers_payload(canonical, save_path)}
     offer_status = (offer.get("offer_context") or {}).get("status")
     if offer_status != "pending_user_review":
         return decline_response("rejected" if offer_status == "rejected_by_user" else "not_pending")
@@ -9500,6 +9541,7 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
                                            if ((c.get("proposal") or {}).get("id") or c.get("id")) != fresh_id] + [fresh]
         from .transactions import apply_trade_to_state
         before = talks.standing_mark(save, partner, today)  # PASS3-1214: how the deal leaves that GM, said if it moved him
+        waiting = _waiting_offers(save)  # PASS61-STALE: the talks open before it, to say which this trade closes
         result = apply_trade_to_state(save, fresh_id, date=today, canonical=canonical, save_label=str(save_path))
         if result.get("status") == "applied":
             from .trade_offers import done as offer_done
@@ -9514,11 +9556,15 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
             except Exception:  # noqa: BLE001
                 note = None
             # PASS1-1213: talks whose deal used a piece that just moved close too (offers about others stay).
-            talks.prune_stale_offers(save, today, talks.team_names(active))
+            # PASS61-STALE: and the page says which (before, they vanished without a word).
+            waiting = [item for item in waiting if (item.get("offer_context") or {}).get("status") != "accepted_executed"]
+            closed = _close_overtaken_offers(canonical, save, waiting)
             write_save(save_path, save)
             if note:
-                return {"status": "applied", "result": result, "standing_note": note,
+                return {"status": "applied", "result": result, "standing_note": note, "closed_offers": closed,
                         "offers": user_trade_offers_payload(canonical, save_path)}
+            return {"status": "applied", "result": result, "closed_offers": closed,
+                    "offers": user_trade_offers_payload(canonical, save_path)}
         elif result.get("status") in {"not_applied_stale_assets", "not_applied_salary_legality"}:
             save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
                                                if ((c.get("proposal") or {}).get("id") or c.get("id")) != fresh_id]
@@ -9570,15 +9616,19 @@ def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
     proposal_id = (candidate.get("proposal") or {}).get("id")
     save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
                                        if ((c.get("proposal") or {}).get("id") or c.get("id")) != proposal_id] + [candidate]
+    waiting = _waiting_offers(save)  # PASS61-STALE: the talks open before it, to say which this trade closes
     result = apply_trade_to_state(save, proposal_id, date=today, canonical=canonical, save_label=str(save_path))
     if result.get("status") == "applied":
         talks._close(talk, "accepted")
         close_group("accepted_executed")
         from .trade_standing import trade_done
         trade_done(save, [t for t in trade_team_ids(candidate) if t != user_id], today)
-        talks.prune_stale_offers(save, today, talks.team_names(active))  # PASS1-1213
+        # PASS1-1213 (talks overtaken close); PASS61-STALE: and the page says which.
+        waiting = [item for item in waiting if (item.get("offer_context") or {}).get("status") != "accepted_executed"]
+        closed = _close_overtaken_offers(canonical, save, waiting)
         write_save(save_path, save)
-        return {"status": "applied", "result": result, "offers": user_trade_offers_payload(canonical, save_path)}
+        return {"status": "applied", "result": result, "closed_offers": closed,
+                "offers": user_trade_offers_payload(canonical, save_path)}
     save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
                                        if ((c.get("proposal") or {}).get("id") or c.get("id")) != proposal_id]
     moved = _stale_offer_reason(active, save, {**offer, "proposal": candidate.get("proposal") or {}}, user_id)

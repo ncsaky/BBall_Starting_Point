@@ -24,6 +24,7 @@ from .app_actions import (
     AppActionError, dispatch_app_action, load_app_canonical,
     resolve_app_save_path, safe_filename, validate_app_save_paths, warm_recent_save,
 )
+from . import league_changes  # PASS61-STALE: the change counter on every answer
 from .problem_report import record_server_event
 from .request_lanes import USER, RequestLanes, lane_from_header
 from .save_recovery import MAX_ARCHIVE_BYTES, checkpoints_after
@@ -50,6 +51,26 @@ MAX_JSON_BODY_BYTES = 1024 * 1024
 MAX_BACKUP_BODY_BYTES = ((MAX_ARCHIVE_BYTES + 2) // 3) * 4 + MAX_JSON_BODY_BYTES
 API_TOKEN_HEADER = "X-NBA-GM-Token"
 BACKUP_UPLOAD_HEADER = "X-NBA-GM-Backup-Upload"
+
+
+def test_answer_delay(action: str, header: str | None = None) -> float:
+    """PASS61-STALE, tests only: seconds to hold an action's answer after it was computed, before it is sent (a slow
+    answer arriving after the league moved on). Off unless the server was started with NBA_GM_TEST_ANSWER_DELAY: a list
+    such as "evaluate_trade=6,make_trade_offer=6", or "header" to hold any request that carries X-NBA-GM-Test-Delay."""
+    spec = os.environ.get("NBA_GM_TEST_ANSWER_DELAY") or ""
+    if spec.strip() == "header":
+        try:
+            return max(0.0, min(60.0, float(header or 0)))
+        except ValueError:
+            return 0.0
+    for part in spec.split(","):
+        name, _, seconds = part.partition("=")
+        if name.strip().replace("-", "_") == action:
+            try:
+                return max(0.0, min(60.0, float(seconds)))
+            except ValueError:
+                return 0.0
+    return 0.0
 
 
 class RequestRejected(ValueError):
@@ -525,6 +546,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                     # (request_lanes.py).
                     with self._lane(lane_from_header(self.headers.get("X-NBA-GM-Lane"))):
                         started = time.perf_counter()
+                        league_changes.forget()
                         result = dispatch_app_action(
                             action,
                             action_payload,
@@ -537,6 +559,16 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                         result.pop("root", None)
                         result.pop("save_dir", None)
                         result["actions"] = ["list_saves", "runtime_status", "teams"]
+                    # PASS61-STALE: the league's change counter this answer was computed at (league_changes.py): the
+                    # page compares it with the newest it has seen, so an answer from before a move is never shown as
+                    # current, and a newer counter tells it to ask what moved.
+                    seq = league_changes.take()
+                    held = test_answer_delay(action, self.headers.get("X-NBA-GM-Test-Delay"))
+                    if held:
+                        time.sleep(held)  # PASS61-STALE: tests only (off unless NBA_GM_TEST_ANSWER_DELAY is set)
+                    if seq is not None:
+                        self.write_json({"ok": True, "result": result, "league_seq": seq})
+                        return
             self.write_json({"ok": True, "result": result})
         except RequestRejected as exc:
             self.reject(exc)
