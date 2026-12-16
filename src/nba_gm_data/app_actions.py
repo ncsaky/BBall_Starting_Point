@@ -4772,15 +4772,23 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     move are the plan the game will set (an arriving player gets the coach's minutes for him: never none, never his old
     team's), and `base` defaults to the GM's five now, so the page compares the five now with the five after the move,
     each read on its own (`base_five`; a player the move sends away is read in the five now only). `before`: each of
-    the GM's players' role now; `projection`: what the minutes are (the GM's plan, the coach's projection, a rule)."""
+    the GM's players' role now; `projection`: what the minutes are (the GM's plan, the coach's projection, a rule).
+
+    PASS 6.1: `team` reads another team's roster as its coach plans it (`foreign`: true; no moves, nothing of the
+    GM's changes: the managed team stays the GM's). `group`: the players the fit map holds when they are not one five
+    (more than five, or fewer); the read adds `group` {ids, pairs}, each pair in its own likely five (fit_map.read)."""
     from . import fit_map as FM
     context = dashboard_read_context(canonical, save_path)
     save, active = context["save"], context["active"]
-    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    user_team = str(save.get("meta", {}).get("user_team_id") or "")
+    team_id = user_team
+    if payload.get("team"):
+        team_id = str(resolve_team(active, str(payload["team"])).get("id") or user_team)
+    foreign = team_id != user_team
     players = {str(p.get("id")): p for p in active.get("players", [])}
     mine = [pid for pid, p in players.items() if p.get("team_id") == team_id]
-    without = {str(i) for i in payload.get("without") or [] if str(i) in mine}
-    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4]
+    without = {str(i) for i in payload.get("without") or [] if str(i) in mine} if not foreign else set()
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4] if not foreign else []
     roster = [pid for pid in mine if pid not in without] + adding
     ids = [str(i) for i in payload.get("ids") or [] if str(i) in roster] or roster
     ids = list(dict.fromkeys(ids))
@@ -4797,8 +4805,9 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     # players the move sends away).
     asked_base = [str(i) for i in payload.get("base") or [] if str(i) in ids or str(i) in without]
     swaps = bool(payload.get("swaps", True))
-    key = json.dumps([context.get("revision"), ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus, asked_base],
-                     sort_keys=True, default=str)
+    group = [str(i) for i in payload.get("group") or [] if str(i) in ids] if payload.get("group") is not None else None
+    key = json.dumps([context.get("revision"), team_id, ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus,
+                      asked_base, group], sort_keys=True, default=str)
     hit = _LINEUP_FIT_CACHE.get(key)
     if hit is not None:
         return hit
@@ -4824,12 +4833,17 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     leaving = [pid for pid in (base or []) if pid not in ids]
     for pid in leaving:
         minutes[pid] = float(now["minutes"].get(pid, 0.0))
-    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=swaps, focus=focus, base=base, leaving=leaving)
-    out.update({"team_id": team_id, "adding": adding, "without": sorted(without)})
+    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=swaps, focus=focus, base=base, leaving=leaving,
+                  group=group)
+    out.update({"team_id": team_id, "adding": adding, "without": sorted(without), "foreign": foreign})
+    if foreign:
+        team = next((t for t in active.get("teams", []) if str(t.get("id")) == team_id), {})
+        out["team"] = {"id": team_id, "abbrev": str(team.get("abbrev") or ""), "name": str(team.get("name") or team.get("abbrev") or "")}
     out["before"] = {pid: {"name": players[pid].get("name"), "plan": {"starts": pid in now["five"], "minutes": round(now["minutes"].get(pid, 0.0), 1),
                                                                    "text": FM.plan_text(pid in now["five"], now["minutes"].get(pid, 0.0))}}
                      for pid in mine} if move else {}
     source = after["source"] if move and not asked_minutes else "shown" if asked_minutes else after["source"]
+    source = "theirs" if foreign else source
     out["projection"] = {"source": source, "move": move, **PROJECTION_WORDS.get((source, move), PROJECTION_WORDS[("plan", False)])}
     _cache_put(_LINEUP_FIT_CACHE, key, out, 24)
     return out
@@ -4837,6 +4851,7 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
 
 # What the map's minutes and five are, in the page's words (PASS 6): a label and the hover text behind it.
 PROJECTION_WORDS = {
+    ("theirs", False): {"label": "Their coach's minutes", "why": "Each player's minutes as their coach plans them, with everyone available."},
     ("plan", False): {"label": "Your minutes plan", "why": "Each player's minutes in your plan, with everyone available."},
     ("shown", False): {"label": "Your minutes as set", "why": "Each player's minutes as the chart shows them, with everyone available."},
     ("coach", False): {"label": "The coach's projection", "why": "You have not set minutes: the coach's own minutes, with everyone available."},

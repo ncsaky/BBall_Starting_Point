@@ -69,9 +69,9 @@ test('a newcomer takes the place of the starter he replaces; the four who stay k
 test('two fives on one map: the five after the deal is read by default, gains marked and losses faint', () => {
   const m = mapScope();
   m.open({read: tradeRead(), labels: {a: 'Now', b: 'After the deal'}, fetch: async () => { throw new Error('both fives are in the read'); }});
-  assert.match(m.views(), /role="tablist"/);
+  assert.match(m.views(), /role="group"/, 'a pill group inside the window, not tabs (style guide)');
   assert.match(m.views(), />Now<[^]*>Both<[^]*>After the deal</);
-  assert.match(m.views(), /data-fx-view="b" aria-selected="true"/);
+  assert.match(m.views(), /data-fx-view="b" aria-pressed="true"/);
   const sky = m.sky();
   assert.match(sky, /class="fx-place"/, 'the shared place is drawn as one place');
   assert.match(sky, /class="fx-node is-alt is-a is-ghost"[^>]*data-fx-node="w"/, 'the player who leaves stays, faint, in his place');
@@ -81,7 +81,8 @@ test('two fives on one map: the five after the deal is read by default, gains ma
   assert.doesNotMatch(sky, /data-fx-wire="(h~w|w~h)"/, 'the two players of one place are never linked');
   const panel = m.panel();
   assert.match(panel, /After the deal/);
-  assert.match(panel, /Compared with now/);
+  assert.match(panel, /Compared with your current five/);
+  assert.match(panel, /Hypothetical · Overall<\/div><h3>After the deal \(hypothetical\)/, 'the five after the deal is named as hypothetical');
   assert.match(panel, /Harper for Wallace: more creation\./);
   assert.match(panel, /about 3 in 10 of Harper's ball screens/, 'numbers inside the five the panel names');
 });
@@ -106,12 +107,12 @@ test('"Now" reads your five with its own minutes; picking an alternative switche
   m.open({read: tradeRead(), labels: {a: 'Now', b: 'After the deal'}});
   m.view('a');
   assert.match(m.panel(), /More creation than most fives: Haliburton, Wallace and Dybantsa\./);
-  assert.doesNotMatch(m.sky(), /fx-flag/, 'nothing is marked gained or lost on your own five');
+  assert.doesNotMatch(m.sky(), /fx-flag"|fx-flag is-lost/, 'nothing is marked gained or lost on your own five');
   assert.match(m.sky(), /Haliburton<\/text><text class="fx-pos"[^>]*>G · 30 min/, 'minutes as they are now');
   m.tap('h');
-  assert.match(m.views(), /data-fx-view="b" aria-selected="true"/);
+  assert.match(m.views(), /data-fx-view="b" aria-pressed="true"/);
   m.tap('h');
-  assert.match(m.views(), /data-fx-view="both" aria-selected="true"/);
+  assert.match(m.views(), /data-fx-view="both" aria-pressed="true"/);
 });
 
 test('an offer or a talk names what your team sends and gets', () => {

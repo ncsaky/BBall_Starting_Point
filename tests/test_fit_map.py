@@ -164,12 +164,18 @@ class FitMapTests(unittest.TestCase):
         self.assertIn("change", after)
 
     def test_a_pair_can_have_several_links_each_its_own_kind(self):
-        pairs = {}
-        for row in [*self.read["pairs"], *self.read["five"]["links"]]:
-            pairs.setdefault((min(row["a"], row["b"]), max(row["a"], row["b"]), row.get("read_in")), []).append(row["kind"])
-        for key, kinds in pairs.items():
+        """PASS 6.1: a pair can hold several relationships at once (each screens for the other, a screener who is also
+        the handler's rival for shots, two rim protectors who also share the shots); each is its own row, once."""
+        pairs, rows = {}, {}
+        fives = [self.read["five"], *self.read["swaps"].values()]
+        for five in fives:
+            for row in five["links"]:
+                pairs.setdefault((tuple(sorted(five["ids"])), min(row["a"], row["b"]), max(row["a"], row["b"])), []).append(row)
+        for key, found in pairs.items():
+            # Directional relationships (who sets whose screens) are one row each way; the rest once per pair.
+            kinds = [(r["kind"], r["a"], r["b"]) if r["kind"] not in FM.SYMMETRIC else (r["kind"],) for r in found]
             self.assertEqual(len(kinds), len(set(kinds)), key)
-        self.assertTrue(any(len(kinds) > 1 for kinds in pairs.values()), "some pair has more than one link")
+        self.assertTrue(any(len(found) > 1 for found in pairs.values()), "some pair has more than one relationship")
 
     def test_numbers_only_inside_a_named_five(self):
         """Ball-screen and shot-share numbers are said only for the five on show (named on the panel); a pair read in
@@ -246,8 +252,167 @@ class FitMapTests(unittest.TestCase):
             for n in r["notes"]["off"]:
                 self.assertNotIn("in volume", n["text"])
 
+    # ---- PASS 6.1: relationships with a tone and a strength in their own five; a group; another team.
+    def test_each_relationship_has_a_tone_and_its_own_strength(self):
+        """Ball screens and shot demand are neutral (who screens changes the coverage more than the points; shared
+        shots cost nothing in themselves), an open roll and a cover help, two rim protectors cost; a cost or a worth in
+        points comes from the game's own formula and is said in words."""
+        tones = {"screens": "neutral", "share": "neutral", "roll": "helps", "cover": "helps", "rim_overlap": "costs"}
+        self.assertNotIn("stopper", FM.KIND_CAT, "the stopper link is gone: the matchup rule reads it as cover")
+        for row in self.rows():
+            self.assertNotEqual(row["kind"], "stopper")
+            self.assertEqual(row["tone"], tones[row["kind"]], row)
+            self.assertGreaterEqual(row["strength"], 0.0, row)
+            if row["kind"] in ("rim_overlap", "cover"):
+                self.assertRegex(row["amount"], r"^Beside .* is worth (under 1 point|about \d+(\.5)? points?) per 100 possessions "
+                                                r"(less|more) than beside an average (guard|wing|big)\.$", row)
+                self.assertEqual("less" in row["amount"], row["kind"] == "rim_overlap", row)
+            else:
+                self.assertNotIn("amount", row, row)
+
+    def test_a_relationship_has_its_own_strength_in_each_five(self):
+        """The same two players in two fives: the strength is the one of the five it is read in (a screener sets more
+        of a handler's screens when the other big sits), and its words match its own number."""
+        def key(row):
+            return (row["a"], row["b"], row["kind"])
+        base = {key(row): row for row in self.read["five"]["links"]}
+        differ = 0
+        for five in self.read["swaps"].values():
+            for row in five["links"]:
+                if row["kind"] in ("screens", "share"):
+                    n = max(1, round(row["n"] * 10))
+                    self.assertIn("all" if n >= 10 else f"about {n} in 10", row["text"], row)
+                mine = base.get(key(row))
+                if mine and (mine.get("n"), mine.get("size")) != (row.get("n"), row.get("size")):
+                    differ += 1
+        self.assertGreater(differ, 0, "some relationship is in both fives at another strength")
+
+    def test_a_shown_size_is_the_engine_rule_for_that_pair_in_that_five(self):
+        """Review (Dec 15): the number on a relationship is the pair's interaction in the five it is read in, from the
+        engine's own rule, and its sentence says exactly what it is. Washington's two rim protectors in their coach's
+        five (Davis and Sarr in this career): the engine's rim term (stage2 TeamState: .6 x the five's best rim
+        protection + .4 x its average) with both, each replaced by an average player of his size, and both replaced,
+        times the points one unit of it takes off a typical offense."""
+        from nba_gm_data import pair_fit as PF
+        from nba_gm_data.save import canonical_with_save, load_save
+        from nba_gm_data.stage2 import game as G
+        from nba_gm_data.stage2.engine import league_constants
+        lg = league_constants(ROOT)
+
+        def engine_rim(cards):
+            team = G.TeamState("t", "T", list(cards), [48.0] * 5, [0, 1, 2, 3, 4], [c.group for c in cards], 0.0, 0.0, lg)
+            team.on = [0, 1, 2, 3, 4]
+            team.refresh()
+            return team.rim
+
+        active = canonical_with_save(self.canonical, load_save(Path(self.save_path)))
+        avg = PF._avg_cards(ROOT)
+        read = self.call("lineup_fit", {"team": "WAS"})
+        rows = [row for row in read["five"]["links"] if row["kind"] == "rim_overlap"]
+        self.assertTrue(rows, "Washington's five holds two rim protectors in this career")
+        row = rows[0]
+        ids = list(read["five"]["ids"])
+        cast = FM.players(ROOT, active, ids)
+        cards = [cast[i].card for i in ids]
+        i, j = ids.index(row["a"]), ids.index(row["b"])
+        put = lambda rep: [rep.get(k, c) for k, c in enumerate(cards)]  # noqa: E731
+        # Each replaced by an average player of his size (the group his listed position gives him).
+        ai, aj = avg[cast[row["a"]].group], avg[cast[row["b"]].group]
+        units = engine_rim(cards) - engine_rim(put({i: ai})) - engine_rim(put({j: aj})) + engine_rim(put({i: ai, j: aj}))
+        size = units * FM._rim_points(ROOT)
+        self.assertLess(size, -0.4)
+        self.assertAlmostEqual(row["size"], size, places=2)
+        hi, lo = sorted((cast[row["a"]], cast[row["b"]]), key=lambda p: (-p.card.rim_d, p.pid))
+        self.assertEqual(row["amount"], f"Beside {hi.short}, {lo.short}'s rim protection is worth {FM.points(size)} per 100 "
+                                        f"possessions less than beside an average {hi.group}.")
+        # The same pair in another five (an average-sized third big beside them): its own number, from the same rule.
+        bench = [pid for pid in read["players"] if pid not in ids]
+        bigs = sorted((pid for pid in bench if FM.players(ROOT, active, [pid])[pid].group == "big"),
+                      key=lambda pid: -read["players"][pid]["minutes"])
+        if bigs:
+            out = next(k for k in range(5) if k not in (i, j))
+            other = ids[:out] + [bigs[0]] + ids[out + 1:]
+            again = self.call("lineup_fit", {"team": "WAS", "five": other, "base": ids})
+            cast2 = FM.players(ROOT, active, other)
+            cards2 = [cast2[pid].card for pid in other]
+            put2 = lambda rep: [rep.get(k, c) for k, c in enumerate(cards2)]  # noqa: E731
+            want = (engine_rim(cards2) - engine_rim(put2({i: ai})) - engine_rim(put2({j: aj}))
+                    + engine_rim(put2({i: ai, j: aj}))) * FM._rim_points(ROOT)
+            same = [r for r in again["five"]["links"] if r["kind"] == "rim_overlap" and {r["a"], r["b"]} == {row["a"], row["b"]}]
+            if want <= -0.4:
+                self.assertEqual(len(same), 1)
+                self.assertAlmostEqual(same[0]["size"], want, places=2)
+            else:
+                self.assertEqual(same, [], "below the smallest size worth a line")
+        # A share's words are the sentence's own (the browser shows them, never its own rounding).
+        for five in (read["five"], self.read["five"]):
+            for r in five["links"]:
+                if r["kind"] in ("screens", "share"):
+                    self.assertIn(r["share"], r["text"], r)
+        # The cover, when there is one, says from the stopper's side exactly what its number is.
+        for r in read["five"]["links"] + self.read["five"]["links"]:
+            if r["kind"] == "cover":
+                self.assertRegex(r["amount"], r"^Beside \S.*, \S.* guarding their top scorer is worth (under 1 point|about \d+(\.5)? points?) "
+                                              r"per 100 possessions more than beside an average (guard|wing|big)\.$")
+
+    def test_ball_screens_are_named_only_in_a_named_five(self):
+        """Who sets a handler's screens hangs on exactly who else plays: never said for a pair read in its likely five."""
+        for row in self.read["pairs"]:
+            if row.get("read_in") == "likely":
+                self.assertNotEqual(row["kind"], "screens", row)
+
+    def test_a_group_is_read_pair_by_pair_never_six_on_the_floor(self):
+        five = list(self.read["five"]["ids"])
+        bench = sorted((pid for pid in self.read["players"] if pid not in five), key=lambda pid: -self.read["players"][pid]["minutes"])
+        for group in (five + bench[:2], five[:4]):
+            with self.subTest(size=len(group)):
+                read = self.call("lineup_fit", {"group": group, "swaps": False})
+                self.assertEqual(read["group"]["ids"], group)
+                self.assertNotIn("notes", read["group"], "nothing said about the group as one five")
+                for row in read["group"]["pairs"]:
+                    self.assertTrue({row["a"], row["b"]} <= set(group), row)
+                    together = [row["a"], row["b"], *row["with"]]
+                    self.assertEqual(len(together), 5, row)
+                    self.assertEqual(len(set(together)), 5, "one five, never six on the floor")
+                    if row["read_in"] == "five":
+                        self.assertEqual(set(together), set(five), "two of the shown five are read in it")
+                    else:
+                        self.assertEqual(row["read_in"], "likely")
+                        self.assertFalse({row["a"], row["b"]} <= set(five) and len(group) > 5)
+                        if row["kind"] in ("screens", "share"):
+                            self.assertNotRegex(row["text"], r"\d+ in 10", row)
+        # A group of six reads each pair in a five drawn from the group first.
+        six = five + bench[:1]
+        read = self.call("lineup_fit", {"group": six, "swaps": False})
+        for row in read["group"]["pairs"]:
+            self.assertTrue(set(row["with"]) <= set(six) or len(six) < 5, row)
+
+    def test_another_teams_read_is_theirs_and_leaves_yours_alone(self):
+        from nba_gm_data.save import canonical_with_save, load_save
+        before = hashlib.md5(Path(self.save_path).read_bytes()).hexdigest()
+        save = load_save(Path(self.save_path))
+        active = canonical_with_save(self.canonical, save)
+        mine = save["meta"]["user_team_id"]
+        other = next(t for t in active["teams"] if str(t.get("id")) != str(mine))
+        theirs = {str(p["id"]) for p in active["players"] if p.get("team_id") == other["id"]}
+        read = self.call("lineup_fit", {"team": other["abbrev"], "without": list(self.read["five"]["ids"][:1]), "adding": []})
+        self.assertTrue(read["foreign"])
+        self.assertEqual(read["team"]["abbrev"], other["abbrev"])
+        self.assertEqual(read["team_id"], str(other["id"]))
+        self.assertTrue(set(read["players"]) <= theirs, "their roster only")
+        self.assertEqual(len(read["five"]["ids"]), 5)
+        self.assertEqual(read["without"], [], "a move of yours never applies to their team")
+        self.assertEqual(read["projection"]["source"], "theirs")
+        self.assertEqual(read["projection"]["label"], "Their coach's minutes")
+        self.assertEqual(hashlib.md5(Path(self.save_path).read_bytes()).hexdigest(), before, "looking stores nothing")
+        again = self.call("lineup_fit", {})
+        self.assertFalse(again["foreign"])
+        self.assertEqual(again["five"]["ids"], self.read["five"]["ids"], "your own read is still yours")
+        with self.assertRaises(ValueError):
+            self.call("lineup_fit", {"team": "NOT-A-TEAM"})
+
     def test_shared_shot_demand_stays_neutral(self):
-        self.assertIn("not a problem", FM.WHY["share"])
+        self.assertIn("cost nothing in themselves", FM.WHY["share"])
         for row in self.rows():
             if row["kind"] == "share":
                 self.assertNotRegex(row["text"].lower(), r"hurt|clash|conflict|worse|problem")
