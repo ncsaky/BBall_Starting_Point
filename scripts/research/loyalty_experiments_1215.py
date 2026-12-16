@@ -167,8 +167,13 @@ def run(name: str, canonical: dict[str, Any]) -> dict[str, Any]:
         record["trade"] = make_trade(canonical, path, spec)
         record["right_after"] = measure(canonical, path, teams, record["trade"]["out_ids"], start)
     began = time.time()
-    result = dispatch_app_action("advance_save", {"save_name": path.name, "days": DAYS, "seed": SEED}, root=ROOT, save_dir=SAVES)
-    record["sim"] = {"status": result.get("status"), "seconds": round(time.time() - began, 1)}
+    # The base day (Feb 5 2035) is the trade deadline: the sim stops there until the deadline is confirmed, as the
+    # GUI's "continue past the deadline" button does. Confirmation only counts on the deadline day itself.
+    payload = {"save_name": path.name, "days": DAYS, "seed": SEED, "trade_deadline_confirmed": "2035-02-05"}
+    result = dispatch_app_action("advance_save", payload, root=ROOT, save_dir=SAVES)
+    inner = result.get("result") or {}
+    record["sim"] = {"status": result.get("status"), "through_date": inner.get("through_date") or result.get("through_date"),
+                     "games": inner.get("games_simulated"), "seconds": round(time.time() - began, 1)}
     record["after"] = measure(canonical, path, teams, (record.get("trade") or {}).get("out_ids") or [], start)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{name}.json").write_text(json.dumps(record, indent=1, default=str))
