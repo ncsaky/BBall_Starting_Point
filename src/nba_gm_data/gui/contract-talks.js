@@ -1056,7 +1056,11 @@
   // ask (the free-agent table's, what rival teams bid against) is labelled as that, never as his own terms.
   function sides3(t, ui) {
     const tb = tableOf(t);
-    if (!tb.you && !tb.him) return "";
+    // A counter that ran out: asking his price again is the way back to a figure (it costs the same patience as asking).
+    // The line stands even with nothing else on the table (his own call's figure ran out before any offer of yours).
+    const again = canAskAgain(t) ? chip(`data-ct-act="ask" data-ct-cost title="${esc(ASK_COST_WORDS)}"`, "Ask his price again", "o3-askagain") : "";
+    const lapsed = t.lapsed && !t.counter ? `<p class="o3-sub o3-lapsed"><span>His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</span>${again}</p>` : "";
+    if (!tb.you && !tb.him) return lapsed;
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
     const since = t.standingBid && tb.you === t.standingBid ? `On the table since ${t.standingBid.since}` : "";
     // No verdict on where your offer landed (OFFER-OPEN-1215: no hot/cold words; "lands" places it in his range).
@@ -1068,11 +1072,8 @@
     // talks (extension, his own free agency, the open market) and standing beside his counter's figure and terms.
     const use = acceptable(t) ? ACCEPT_BUTTON : "";
     const side = (cls, who, o, extra, tone = "") => `<div class="o3-side is-${cls}"><span class="o3-who">${esc(who)}</span>${o
-      ? `<b class="o3-fig">${esc(contract(o.aav, o.years))}</b><span class="o3-terms">${esc(market ? "What teams bid against, league-wide" : termsLine(t, o) || (Number(o.years) === 1 ? "One season" : ""))}</span>${marksMarkup([...promiseMarks(o), ...(o.guaranteed === false ? ["Non-guaranteed"] : [])])}${extra ? `<span class="o3-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}`
+      ? `<b class="o3-fig">${esc(contract(o.aav, o.years))}</b><span class="o3-terms">${esc(market && cls === "him" ? "What teams bid against, league-wide" : termsLine(t, o) || (Number(o.years) === 1 ? "One season" : ""))}</span>${marksMarkup([...promiseMarks(o), ...(o.guaranteed === false ? ["Non-guaranteed"] : [])])}${extra ? `<span class="o3-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}`
       : `<b class="o3-fig is-none">—</b><span class="o3-terms">${cls === "you" ? "None yet" : "Not asked yet"}</span>`}</div>`;
-    // A counter that ran out: asking his price again is the way back to a figure (it costs the same patience as asking).
-    const again = canAskAgain(t) ? chip(`data-ct-act="ask" data-ct-cost title="${esc(ASK_COST_WORDS)}"`, "Ask his price again", "o3-askagain") : "";
-    const lapsed = t.lapsed && !t.counter ? `<p class="o3-sub o3-lapsed"><span>His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</span>${again}</p>` : "";
     return `<div class="o3-sides">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="o3-gap">${tb.gap ? `<span>${esc(tb.gap)}</span>` : ""}${use}</div>${side("him", himWho, tb.him, until)}</div>${lapsed}`;
   }
   // His latest words, under the figures (the whole conversation is one press away).
@@ -1172,7 +1173,7 @@
     const rate = {rising: raise, flat: 0, declining: -raise}[pathOf(t, d)] ?? 0;
     return years < 2 || !rate ? 1 : 1 / meanOf(Array.from({length: years}, (_, i) => 1 + rate * i));
   }
-  const PLOT = {L: 38, R: 14, T: 12, B: 22, SPAN: 8.5, HMAX: 360};
+  const PLOT = {L: 38, R: 14, T: 20, B: 22, SPAN: 8.5, HMAX: 360};
   const LANE_Y = {a1: -9, a2: -22, b1: 18, b2: 31};
   // Where everything on the plot sits, in the plot's own units (the drawing and the pointer read the same numbers).
   function plotModel(t, ui, data, width, height) {
@@ -1214,43 +1215,55 @@
         const used = lanes[lane] ||= [];
         if (!used.some(([a, b]) => left < b + 6 && left + w > a - 6)) { used.push([left, left + w]); return {lane, left, w, y: rowY + LANE_Y[lane]}; }
       }
-      const lane = order[order.length - 1];
-      (lanes[lane] ||= []).push([left, left + w]);
-      return {lane, left, w, y: rowY + LANE_Y[lane]};
+      return null;   // no free lane: the mark goes unlabelled (its hover still names it) rather than printed over another
     };
+    // The largest-legal line is named over its top end, in the strip above the deals (beside the OVR word), so no label
+    // on his row can run into it; the click hint (right end, under his row) holds its place in its lane.
+    let ceilLab = null;
+    if (top != null && top <= xMax + 1e-9) {
+      const x = X(top), w = 13 * 6.2;
+      ceilLab = {x, w, left: Math.max(L, Math.min(W - R - w, x - w / 2)), y: 12};
+    }
+    if (edit && !draftV) (lanes.b1 ||= []).push([W - R - 4 - 21 * 6.2, W - R - 4]);
     const shown = marks.filter((m) => m.v > 0).map((m) => ({...m, x: X(m.v)}));
     const draft = draftV ? {k: "draft", n: "Your draft", v: draftV, x: X(draftV)} : null;
     if (draft) draft.label = place(draft.n, draft.x, ["b1"]);
     const name = lastName(t.player?.name) || "Him";
     const nameLab = place(name, L + 4, ["a1", "b1"], "start");
-    const order = {counter: 0, ask: 0, last: 1, now: 2};
-    [...shown].sort((a, b) => order[a.k] - order[b.k]).forEach((m) => { m.label = place(m.n, m.x, ["a1", "a2", "b1", "b2"]); });
+    // His figure first, then his last salary, then your last offer (also in the figures above the plot); your last offer
+    // under your draft's own mark goes unlabelled, the draft's label standing for both.
+    const order = {counter: 0, ask: 0, now: 1, last: 2};
+    [...shown].sort((a, b) => order[a.k] - order[b.k]).forEach((m) => {
+      m.label = m.k === "last" && draft && Math.abs(m.x - draft.x) < 6 ? null : place(m.n, m.x, ["a1", "a2", "b1", "b2"]);
+    });
     // The draft's legal range in the plot's unit; a drag never leaves the plot.
     const lo = dom.lo / ratio, hi = Math.min(top ?? dom.hi / ratio, xMax);
-    return {W, H, L, R, T, B, his, y0, y1, xMax, step, X, Y, rowY, pts, marks: shown, draft, name, nameLab, top, ratio, lo, hi, edit, rule: c?.rule || "", topFirst: c?.top ?? null};
+    return {W, H, L, R, T, B, his, y0, y1, xMax, step, X, Y, rowY, pts, marks: shown, draft, name, nameLab, top, ceilLab, ratio, lo, hi, edit, rule: c?.rule || "", topFirst: c?.top ?? null};
   }
   function plotSvg(t, ui, data, m) {
     const {W, H, L, R, T, B, X, Y, rowY} = m;
-    const grid = [`<text class="o3-xlab" x="${L}" y="${H - 6}">0</text>`];
+    const grid = [`<text class="o3-xlab" x="${L}" y="${H - 6}">$0</text>`];
     for (let v = m.step; v <= m.xMax + 1e-9; v += m.step) {
-      const x = X(v).toFixed(1);
-      grid.push(`<line class="o3-grid" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}"/><text class="o3-xlab" x="${x}" y="${H - 6}">$${Number(v.toFixed(1))}M</text>`);
+      const x = X(v), edge = x > W - R - 14;   // the last figure ends at the plot's edge instead of running past it
+      grid.push(`<line class="o3-grid" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="o3-xlab${edge ? " is-end" : ""}" x="${(edge ? W - 1 : x).toFixed(1)}" y="${H - 6}">$${Number(v.toFixed(1))}M</text>`);
     }
     const ys = [];
-    for (let v = Math.ceil(m.y0); v <= Math.floor(m.y1); v += 1) if (Math.round(v - m.his) % 2 === 0 && Math.abs(v - m.his) >= 1) ys.push(`<text class="o3-ylab" x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}">${v}</text>`);
-    ys.push(`<text class="o3-ylab is-his" x="${L - 6}" y="${(rowY + 3.5).toFixed(1)}">${esc(m.his.toFixed(1))}</text><text class="o3-axis" x="${L - 6}" y="${H - 6}">OVR</text>`);
+    // OVR figures every 2 points, every 4 on a short plot, never crowding his own row's figure.
+    const every = ((H - T - B) / (m.y1 - m.y0)) * 2 < 15 ? 4 : 2;
+    for (let v = Math.ceil(m.y0); v <= Math.floor(m.y1); v += 1) if (Math.round(v - m.his) % every === 0 && Math.abs(v - m.his) >= 1) ys.push(`<text class="o3-ylab" x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}">${v}</text>`);
+    ys.push(`<text class="o3-ylab is-his" x="${L - 6}" y="${(rowY + 3.5).toFixed(1)}">${esc(m.his.toFixed(1))}</text><text class="o3-axis" x="${L - 6}" y="12">OVR</text>`);
     const pts = m.pts.map((p) => {
       const r = p.r, label = esc(`${r.name}, ${r.team || ""}, age ${r.age}, ${r.overall} OVR, ${money(r.annual_salary)} a season, ${r.years_left} left`);
       const attrs = `tabindex="${p.i === 0 ? 0 : -1}" role="button" data-o3-pt="${p.i}" aria-label="${label}. Opens his card."`;
       if (p.over) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${(p.x - 4).toFixed(1)} ${(p.y - 4.5).toFixed(1)} l7 4.5 l-7 4.5 z" ${attrs}/>`;
       return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" ${attrs}/>`;
     }).join("");
-    const lab = (cls, text, l) => `<text class="o3-lab ${cls}" x="${l.left.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(text)}</text>`;
+    const lab = (cls, text, l) => (l ? `<text class="o3-lab ${cls}" x="${l.left.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(text)}</text>` : "");
     const row = `<line class="o3-row-line" x1="${L}" x2="${W - R}" y1="${rowY.toFixed(1)}" y2="${rowY.toFixed(1)}"/>${lab("is-name", m.name, m.nameLab)}`;
     let ceil = "";
-    if (m.top != null && m.top <= m.xMax + 1e-9) {
-      const x = X(m.top), w = 13 * 6.4, left = x - 6 - w >= L ? x - 6 : x + 6;
-      ceil = `<line class="o3-ceil" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="o3-ceil-lab${left > x ? " is-after" : ""}" x="${left.toFixed(1)}" y="${T + 9}">Largest legal</text>`;
+    if (m.ceilLab) {
+      const {x, left, y} = m.ceilLab;
+      ceil = `<line class="o3-ceil" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T - 4}" y2="${H - B}"/><text class="o3-ceil-lab" x="${left.toFixed(1)}" y="${y}">Largest legal</text>`;
     }
     const qs = m.marks.map((k) => {
       const shape = k.k === "now" ? `<line x1="${k.x.toFixed(1)}" x2="${k.x.toFixed(1)}" y1="${(rowY - 6).toFixed(1)}" y2="${(rowY + 6).toFixed(1)}"/>` : `<circle cx="${k.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5.5"/>`;
@@ -1271,17 +1284,20 @@
     return `<svg class="o3-plot${m.edit ? " is-edit" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${geo} role="group" aria-label="${esc(`Signed contracts of players like him: average salary a season across, current OVR up. ${said}`.trim())}"><rect class="o3-hitbg" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>${grid.join("")}${ys.join("")}${ceil}${row}${pts}${qs}${hint}${ghost}${handle}</svg>`;
   }
   function compsSvg(t, ui, data, width, height) { return plotSvg(t, ui, data, plotModel(t, ui, data, width, height)); }
+  // One line over the plot (Pass 6.1): which deals these are, how they were chosen (the i), and the dots' key. Across is
+  // the average salary a season at the coming season's cap: said in the i and in the plot's own label.
+  const axisWords = (data) => `Across: each deal's average salary a season, adjusted to the ${shortSeason(data.start_season)} cap`;
   function compsHead(data) {
     const rows = data.comparables || [];
-    const basis = infoMark((data.basis || []).map((line) => [null, line]), "o3-basis-info");
+    const basis = infoMark([...(data.basis || []), axisWords(data)].map((line) => [null, line]), "o3-basis-info");
     const few = data.close_count < 3 ? `<span class="o3-few">${data.close_count ? `Only ${data.close_count} within 4 OVR of him` : "None within 4 OVR of him"}</span>` : "";
-    return `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}</div>`;
+    const keys = rows.length ? `<span class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span></span>` : "";
+    return `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}${keys}</div>`;
   }
-  const compsLegend = (data) => `<p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span><span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
   // The whole comparables area as markup (the page draws the plot after measuring the room it has: fillCompare).
   function compsMarkup(t, ui, data, width, height) {
     if (!data) return compare3();
-    return `${compsHead(data)}<div class="o3-plotbox">${compsSvg(t, ui, data, width, height)}</div>${compsLegend(data)}`;
+    return `${compsHead(data)}<div class="o3-plotbox">${compsSvg(t, ui, data, width, height)}</div>`;
   }
   // Hover words (one floating tip over the page, so no column edge clips them): a signed deal, or a mark on his row.
   function tipMarkup(r, data) {
@@ -1664,7 +1680,7 @@
       if (inst.dragging) return;
       hidePlotTip();
       const t = inst.talks, ui = inst.ui, data = ui.comps;
-      box.innerHTML = `${compsHead(data)}<div class="o3-plotbox"></div>${compsLegend(data)}`;
+      box.innerHTML = `${compsHead(data)}<div class="o3-plotbox"></div>`;
       const pb = box.querySelector(".o3-plotbox");
       const w = pb?.clientWidth || box.clientWidth || 440, h = pb?.clientHeight || 180;
       const model = plotModel(t, ui, data, w, h);

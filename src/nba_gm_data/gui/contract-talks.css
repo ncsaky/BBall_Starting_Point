@@ -1158,7 +1158,7 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 /* The comparables: one line of what was compared, the plot, one line of key */
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-panel--offer { display: flex; flex-direction: column; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-panel--offer > .o3-form { flex: 1 0 auto; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-compare { display: flex; flex-direction: column; flex: 1 1 0; min-height: 168px; padding: var(--gm-space-2) 0 var(--gm-space-1); border-bottom: 1px solid var(--gm-line); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-compare { display: flex; flex-direction: column; flex: 1 1 0; min-height: 132px; padding: var(--gm-space-2) 0 var(--gm-space-1); border-bottom: 1px solid var(--gm-line); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-panel--offer > :is(.o3-plain, .o3-wait, .ct-back, .ct-gone, .o3-h) { flex: none; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-panel--offer > .o3-compare { margin-top: var(--gm-space-2); border-top: 1px solid var(--gm-line); border-bottom: 0; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-compare-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 2px var(--gm-space-3); margin-bottom: var(--gm-space-1); color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
@@ -1169,12 +1169,12 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 :is(.o3-ylab, .o3-xlab, .o3-axis) { fill: var(--gm-ink-2); font: var(--gm-weight-semibold) 11px var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ylab { text-anchor: end; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-xlab { text-anchor: middle; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-axis { text-anchor: end; fill: var(--gm-ink-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-axis { text-anchor: end; fill: var(--gm-ink-2); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-pt { fill: rgba(255, 255, 255, .04); stroke: rgba(255, 255, 255, .42); stroke-width: 1; cursor: default; transition: fill var(--gm-motion-quick) var(--gm-ease); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-pt.is-close { fill: rgba(255, 255, 255, .78); stroke: rgba(255, 255, 255, .95); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-pt:is(:hover, :focus-visible, .is-on) { fill: var(--gm-ink); stroke: var(--gm-focus); stroke-width: 2; outline: 0 !important; box-shadow: none !important; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceil { stroke: var(--gm-ink-2); stroke-width: 1; stroke-dasharray: 6 4; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceil-lab { fill: var(--gm-ink-2); text-anchor: end; font: var(--gm-weight-semibold) 11px var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceil-lab { fill: var(--gm-ink-2); text-anchor: start; font: var(--gm-weight-semibold) 11px var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q circle { stroke-width: 2; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q text { text-anchor: end; font: var(--gm-weight-bold) 11px var(--gm-font); paint-order: stroke; stroke: rgba(6, 14, 26, .85); stroke-width: 3px; stroke-linejoin: round; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-ask circle, html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-counter circle { fill: var(--gm-warn); stroke: rgba(6, 14, 26, .8); }
@@ -1183,9 +1183,8 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-last text { fill: var(--gm-accent); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-draft circle { fill: var(--gm-accent); stroke: rgba(6, 14, 26, .8); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-draft text { fill: var(--gm-accent); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-legend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gm-space-4); margin: var(--gm-space-1) 0 0; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-legend { display: inline-flex; align-items: center; gap: 2px var(--gm-space-3); margin: 0 0 0 auto; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-legend > span { display: inline-flex; align-items: center; gap: 5px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-legend > span:last-child { margin-left: auto; color: var(--gm-ink-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-key { width: 8px; height: 8px; border-radius: var(--gm-radius-pill); background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-key.is-close { background: rgba(255, 255, 255, .78); }
 
@@ -1262,7 +1261,6 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-lab.is-name { fill: var(--gm-ink); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-lab:is(.is-ask, .is-counter) { fill: var(--gm-warn); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-lab:is(.is-last, .is-draft) { fill: var(--gm-accent); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceil-lab.is-after { text-anchor: start; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-now line { stroke: var(--gm-ink-2); stroke-width: 2; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag { cursor: ew-resize; outline: 0; pointer-events: auto; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag .o3-hit { fill: transparent; stroke: none; }
@@ -1285,3 +1283,9 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-bar .o3-send { flex: none; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-lapsed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-1) var(--gm-space-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-room:empty { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-xlab.is-end { text-anchor: end; }
+/* Short screens (1280x720): the plot gives up some height so the offer's rows stay in view. */
+@media (max-height: 760px) {
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-compare { min-height: 128px; padding-top: var(--gm-space-1); }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-plotbox { min-height: 96px; }
+}

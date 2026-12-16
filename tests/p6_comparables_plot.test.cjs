@@ -90,7 +90,7 @@ test("his row marks what he is paid now, his figure, your last offer and the lar
   assert.match(html, /class="o3-ceil"[^>]*\/><text class="o3-ceil-lab[^"]*"[^>]*>Largest legal</);
   const m = plotModel(t, ui(), data, 440, 214);
   // No two labels on his row overlap.
-  const labs = [m.nameLab, m.draft.label, ...m.marks.map((k) => k.label)];
+  const labs = [m.nameLab, m.draft.label, ...m.marks.map((k) => k.label)].filter(Boolean);   // a crowded mark goes unlabelled
   for (let i = 0; i < labs.length; i++) for (let j = i + 1; j < labs.length; j++) {
     const [a, b] = [labs[i], labs[j]];
     if (a.lane === b.lane) assert.ok(a.left + a.w <= b.left || b.left + b.w <= a.left, `labels ${i} and ${j} overlap`);
