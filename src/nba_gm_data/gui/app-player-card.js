@@ -1443,5 +1443,7 @@ async function freeAgencyAdvanceStage() {
   await ensureViewData(true);
   render();
   showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next phase"}`);
+  // PASS61: contract results and calls that came on the way (this advance has no live updates): one notice each.
+  if (result.contract_alerts?.length && typeof showSimTalkNotices === "function") showSimTalkNotices(result.contract_alerts);
 }
 

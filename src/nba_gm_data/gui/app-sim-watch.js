@@ -275,12 +275,25 @@ async function refreshSimInbox() {
   try {
     const fresh = await action("user_trade_offers", savePayload());
     if (state.currentSave !== save || !fresh) return state.data.dashboardOffers;
-    state.data.offers = fresh;
-    state.data.dashboardOffers = fresh;
-    const count = Number(fresh.offer_count ?? (fresh.offers || []).length);
-    for (const counts of [state.home?.save?.pending_counts, state.home?.pending?.pending_counts]) if (counts) counts.user_trade_offers = count;
-    window.CardBoard?.updateOfferCount?.(count);
+    adoptSimInbox(fresh);
   } catch { /* keep the copy already held */ }
+  return state.data.dashboardOffers;
+}
+
+function adoptSimInbox(fresh) {
+  state.data.offers = fresh;
+  state.data.dashboardOffers = fresh;
+  const count = Number(fresh.offer_count ?? (fresh.offers || []).length);
+  for (const counts of [state.home?.save?.pending_counts, state.home?.pending?.pending_counts]) if (counts) counts.user_trade_offers = count;
+  window.CardBoard?.updateOfferCount?.(count);
+}
+
+// PASS61: the inbox the sim's result carried (app-sim.js), taken once: a sim's end needs no second read of the save.
+function takeSimInbox() {
+  const fresh = globalThis.SimInboxFresh;
+  globalThis.SimInboxFresh = null;
+  if (!fresh || fresh.save !== state.currentSave || !fresh.inbox) return null;
+  adoptSimInbox(fresh.inbox);
   return state.data.dashboardOffers;
 }
 
@@ -295,17 +308,18 @@ async function simWatchEnded() {
   const target = simNotices.offers.find((row) => String(row.id) === String(simNotices.lookId)) || simNotices.offers[0];
   simNotices.lookAfter = false;
   simNotices.lookId = "";
-  if (simNotices.offers.length) await refreshSimInbox();
+  const carried = takeSimInbox();
+  if (simNotices.offers.length && !carried) await refreshSimInbox();
   dropLapsedOfferNotices();
   if (!look || simNotices.save !== state.currentSave) return renderSimNotices();
   window.SimRecap?.cancel();
-  await openSimOffers(target);
+  await openSimOffers(target, carried);
 }
 
 // Where a notice leads: a conversation (a team asked about, would move, or is shopping a player) opens the inbox on
 // that talk's card; a plain offer opens the inbox. Never an empty window: a talk or offer that is gone says so instead.
-async function openSimOffers(notice) {
-  const inbox = await refreshSimInbox();
+async function openSimOffers(notice, carried = null) {
+  const inbox = carried || await refreshSimInbox();
   const held = (inbox?.offers || []).length > 0;
   const gone = Boolean(notice) && !inboxHoldsNotice(inbox, notice);
   simNotices.offers = notice ? simNotices.offers.filter((row) => String(row.id) !== String(notice.id)) : [];

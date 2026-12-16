@@ -9863,6 +9863,8 @@ def sim_recap_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
 
 def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     prepared_save = copy_plain(normalized_read_save(canonical, save_path)) if save_path.exists() else None
+    from .contract_talks import alert_ids
+    alerts_before = alert_ids(prepared_save) if prepared_save is not None else set()   # PASS61: contract_alerts below
     saved_seed = (prepared_save or {}).get("meta", {}).get("seed")
     seed = int(payload["seed"] if payload.get("seed") is not None else (saved_seed if saved_seed is not None else 1))
     deadline_stop = None
@@ -10065,7 +10067,22 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
             "rookie_option_checkpoint": option_stop, "lottery_checkpoint": lottery_checkpoint, "result": result,
             "home": snapshot["home"], "dashboard_snapshot": snapshot, "injury_stops": injury_stops(),
-            "talk_stops": talk_stops(), **sim_end_home_answers(canonical, save_path)}
+            "talk_stops": talk_stops(), "contract_alerts": new_contract_alerts(canonical, save_path, alerts_before, result),
+            **sim_end_home_answers(canonical, save_path)}
+
+
+def new_contract_alerts(canonical: dict[str, Any], save_path: Path, before: set[str], result: dict[str, Any]) -> list[dict[str, Any]]:
+    """PASS61: the contract-talk alerts this advance added (a call, a counter, a result), for the buttons that advance
+    without the live updates (the draft's and the market's "Next phase"): the page shows each as a notice, as a watched
+    sim does. A watched sim has shown them already (the page keeps each notice once). Reuses the read Home was just
+    built from; a dropped first day (Stop) added nothing."""
+    if result.get("dropped_day"):
+        return []
+    try:
+        from .contract_talks import new_alerts
+        return new_alerts(dashboard_read_context(canonical, save_path)["save"], before)
+    except Exception:  # noqa: BLE001 - the notices are extras; the advance itself is done
+        return []
 
 
 def sim_end_home_answers(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

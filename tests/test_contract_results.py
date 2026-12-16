@@ -395,3 +395,24 @@ class WatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NextPhaseAlertsTests(unittest.TestCase):
+    """PASS61 integration: the draft's and the market's "Next phase" advance without live updates, so the advance's
+    answer carries the contract-talk alerts it added (the page shows each as a notice)."""
+
+    def _context(self, alerts):
+        return {"save": {ct.BOOK_KEY: {"alerts": alerts}}}
+
+    def test_only_the_alerts_this_advance_added(self):
+        with patch.object(aa, "dashboard_read_context", return_value=self._context([{"id": "old"}, {"id": "new", "result": True}])):
+            self.assertEqual(aa.new_contract_alerts({}, Path("x.json"), {"old"}, {"status": "advanced"}),
+                             [{"id": "new", "result": True}])
+
+    def test_a_dropped_first_day_added_nothing(self):
+        with patch.object(aa, "dashboard_read_context", side_effect=AssertionError("no read needed")):
+            self.assertEqual(aa.new_contract_alerts({}, Path("x.json"), set(), {"status": "stopped", "dropped_day": "2034-12-20"}), [])
+
+    def test_a_failed_read_costs_only_the_notices(self):
+        with patch.object(aa, "dashboard_read_context", side_effect=OSError("gone")):
+            self.assertEqual(aa.new_contract_alerts({}, Path("x.json"), set(), {"status": "advanced"}), [])

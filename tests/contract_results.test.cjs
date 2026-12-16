@@ -68,5 +68,31 @@ test('a result\'s button opens his talks, or his card for a promise', async () =
 test('the market holds before late summer only for a call or a result to act on', () => {
   const source = fs.readFileSync(path.join(gui, 'app-player-card.js'), 'utf8');
   assert.match(source, /if \(done && calls\.some\(\(row\) => row\.stops !== false\) && result\.result\?\.status !== "late_summer"\)/);
-  assert.match(read('index.html'), /app-sim-watch\.js\?v=p61-int1/);
+  assert.match(read('index.html'), /app-sim-watch\.js\?v=p61-int3/);
+});
+
+// PASS61 integration: the sim's result carries the inbox as the sim left it, so its end needs no second read of the
+// save (about 1-2 s on a big save); without it (a phase-only result, another save) the inbox is read as before.
+test('a sim\'s end takes the inbox its result carried instead of asking for it again', async () => {
+  const asked = [];
+  const fresh = {offers: [{id: 'o1', proposal: {id: 'o1'}}], offer_count: 1};
+  const {context, state} = watch({action: async (name) => { asked.push(name); return {offers: [], offer_count: 0}; },
+    savePayload: () => ({}), showToast() {}, closeAllModals() {}});
+  state.simulationRunning = false;
+  vm.runInContext("simNotices.save = 'save'; simNotices.offers = [{id: 'o1', team_id: 't'}];", context);
+  context.SimInboxFresh = {save: 'save', inbox: fresh};
+  await context.simWatchEnded();
+  assert.deepEqual(asked, [], 'no second read of the inbox');
+  assert.equal(state.data.dashboardOffers, fresh);
+  assert.equal(context.SimInboxFresh, null, 'taken once');
+  vm.runInContext("simNotices.offers = [{id: 'o1', team_id: 't'}];", context);
+  context.SimInboxFresh = {save: 'another save', inbox: fresh};
+  await context.simWatchEnded();
+  assert.deepEqual(asked, ['user_trade_offers'], 'a result from another save is not used');
+});
+
+test('the draft\'s and the market\'s "Next phase" show the contract results that came on the way', () => {
+  for (const file of ['app-clipboard.js', 'app-player-card.js']) {
+    assert.match(read(file), /if \(result\.contract_alerts\?\.length && typeof showSimTalkNotices === "function"\) showSimTalkNotices\(result\.contract_alerts\);/, file);
+  }
 });

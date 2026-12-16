@@ -369,6 +369,8 @@ async function advanceSave(payload, simulationId, opts = {}) {
     showToast(error.message || "Simulation failed. Your save has been refreshed.", true);
     throw error;
   }
+  // PASS61: the inbox as the sim left it (the final snapshot), for the offer notices' end-of-sim check (app-sim-watch.js).
+  globalThis.SimInboxFresh = result?.dashboard_snapshot?.offers && !result.dashboard_snapshot.phase_only ? {save: state.currentSave, inbox: result.dashboard_snapshot.offers} : null;
   // A W/L banner still playing (sim finished or was stopped mid-animation)
   // finishes on the completed game; then the final snapshot shows the real next opponent.
   const resultHold = state.simulationOpponentResult;
