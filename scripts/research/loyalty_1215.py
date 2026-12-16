@@ -440,18 +440,19 @@ def cmd_history(args: argparse.Namespace) -> None:
 # complaint line (46 for a star, 43 rotation, 38 bench, +-4 for voice, +3 if winning comes first), the league's median
 # belief in the team (55), a close friend traded away today (-6), a broken no-trade promise today (-4 to every teammate).
 READ = {
-    "fresh_deal": 3.0, "fresh_full_days": 60, "fresh_end_days": 180,     # traded soon after a new deal with this team
-    "tenure_per_season": 0.5, "tenure_from": 3, "tenure_cap": 3.0,        # long service: 0.5 a season past 3, at most 3
-    "icon": 4.0,                                                           # a franchise icon (franchise_ties)
-    "title_together": 1.5,                                                 # to a teammate who won a title here with him
-    "popular_per_fan": 0.5, "popular_cap": 2.0,                            # to the rest: 0.5 per teammate who counts him a friend
+    "fresh_deal": 2.0, "fresh_full_days": 60, "fresh_end_days": 180,     # traded soon after a new deal with this team
+    "tenure_per_season": 0.4, "tenure_from": 3, "tenure_cap": 2.5,        # long service: 0.4 a season past 3, at most 2.5
+    "icon": 2.5,                                                           # a franchise icon (franchise_ties)
+    "title_together": 1.0,                                                 # to a teammate who won a title here with him
+    "popular_per_fan": 0.4, "popular_cap": 1.5,                            # to the rest: 0.4 per teammate who counts him a friend
     "left_standing": {"star": 1.5, "rotation": 1.0, "bench": 0.5},        # who left
     "asked_wish": 0.25, "asked_elsewhere": 0.5,                            # he had asked out: understood
-    "upgrade_soften": 0.6, "upgrade_lift": 1.0,                            # the team clearly got better
-    "dump": 2.0,                                                           # a winning team shed salary for less talent
+    "upgrade_soften": 0.6, "upgrade_lift": 1.0,                            # the team clearly got better (no lift if a star
+                                                                           # arrives: the game's +2 already covers it)
+    "dump": 1.5,                                                           # a .500-or-better team shed salary for less talent
     "same_boat": 1.5,                                                      # a teammate who just signed here, or whose deal ends
     "survivor_standing": {"star": 1.0, "rotation": 1.0, "bench": 0.6},
-    "read_cap": 6.0, "combined_cap": 9.0,                                  # per trade; with the friend rule, under 10 (sharp drop)
+    "read_cap": 5.0, "combined_cap": 9.0,                                  # per trade; with the friend rule, under 10 (sharp drop)
 }
 CAP_2034 = 277_140_000.0
 
@@ -479,7 +480,7 @@ def proposed_read(dep: dict[str, Any], mate: dict[str, Any]) -> tuple[float, dic
     lift = 0.0
     if dep["purpose"] == "upgrade":
         hurt *= READ["upgrade_soften"]
-        lift = READ["upgrade_lift"] * (1.5 if mate["winning_first"] else 1.0)
+        lift = 0.0 if dep.get("star_arrives") else READ["upgrade_lift"] * (1.5 if mate["winning_first"] else 1.0)
     elif dep["purpose"] == "dump":
         hurt += READ["dump"] * (1.5 if mate["winning_first"] else 1.0)
     person = READ["survivor_standing"][mate["standing"]] * mate["loyalty_scale"] * mate["voice_scale"]
@@ -586,7 +587,9 @@ def cmd_design(args: argparse.Namespace) -> None:
                 lad = ladder.get(d["player_id"]) or {}
                 wish = [w.get("team_id") for w in lad.get("wish") or []] if lad.get("stage") == "wants_out" else None
                 asked = None if wish is None else ("wish" if d["to"] in wish else "elsewhere")
-                dep = {**d, "asked": asked, "purpose": purposes[d["from"]]["purpose"]}
+                star_arrives = any("a star arrives" in r for s2 in row["survivors"] if s2.get("team") == d["from"]
+                                   for r in s2.get("reasons") or [])
+                dep = {**d, "asked": asked, "purpose": purposes[d["from"]]["purpose"], "star_arrives": star_arrives}
                 trade_out["departures"].append({k: dep.get(k) for k in ("name", "from", "to", "tenure", "icon", "deal_days",
                                                                          "friends_there", "titles_there", "standing", "kinds",
                                                                          "asked", "purpose")})
