@@ -218,3 +218,33 @@ test('updating the offer count also redraws the sidebar to-do list (the "offers 
   assert.match(body, /renderProgress\(\)/);
   assert.match(body, /renderNav\(\)/);
 });
+
+test("the team page's Call menu lists the team's players from the Trade Room's read (PASS61 review: it never opened)", async () => {
+  const handlers = {};
+  const appended = [];
+  const asked = [];
+  const ctx = load({context: {
+    document: {
+      addEventListener: (type, fn) => { handlers[type] = fn; },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({dataset: {}, style: {}, setAttribute() {}, innerHTML: ''}),
+      body: {appendChild: (el) => appended.push(el)},
+    },
+    window: {innerWidth: 1280},
+    CSS: {escape: (v) => v},
+    tradeAssetsFor: async (team) => { asked.push(team); return {players: [{id: 'p1', name: 'Trae Young', position: 'PG', age: 36, contract: '$40.0M × 1'}, {id: 'p2', name: 'Gone Guy', _inactive: true}]}; },
+    playerHeadshotMarkup: () => '<img alt="">',
+  }});
+  const button = {dataset: {tradeCallMenu: 'ATL'}, getBoundingClientRect: () => ({bottom: 100, left: 40})};
+  handlers.click({target: {closest: (selector) => (selector === '[data-trade-call-menu]' ? button : null)}, preventDefault() {}});
+  for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(asked, ['ATL']);
+  assert.equal(ctx.toast, undefined, 'no "Could not load the roster."');
+  assert.equal(appended.length, 1);
+  const html = appended[0].innerHTML;
+  assert.match(html, /Call ATL about/);
+  assert.match(html, /data-trade-call="p1" data-trade-call-team="ATL"/);
+  assert.match(html, /<strong>Trae Young<\/strong><small>PG · 36 · \$40\.0M<\/small>/);
+  assert.doesNotMatch(html, /Gone Guy/, 'a player no longer active is left out');
+});

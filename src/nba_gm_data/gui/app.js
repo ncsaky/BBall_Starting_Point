@@ -680,6 +680,7 @@ async function action(name, payload = {}, options = {}) {
   let asked = false;   // PASS61-STALE: counted among the requests on their way (trade-fresh.js waits for them to be drawn)
   // The revision this request was built against: one that waited behind another is checked against the OLD revision.
   const askedRevision = state.multiplayer.league?.revision;
+  const askedSave = state.currentSave || null;   // PASS61: an answer landing after a save switch is not the new save's
   try {
     if (working) release = await globalThis.Smooth.enter(name, options);
     if (
@@ -717,7 +718,7 @@ async function action(name, payload = {}, options = {}) {
     if (!response.ok || data.ok === false) throw new Error(data.error || `${response.status} ${response.statusText}`);
     feedbackSucceeded = true;
     // PASS61-STALE: the league's change counter this answer was computed at (trade-fresh.js keeps the trade screens up).
-    globalThis.TradeFresh?.saw?.(data.league_seq, name, data.result);
+    globalThis.TradeFresh?.saw?.(data.league_seq, name, data.result, askedSave);
     globalThis.soundForAction?.(name, data.result);
     return data.result;
   } finally {

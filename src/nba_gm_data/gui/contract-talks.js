@@ -1833,8 +1833,11 @@
         if (!q) return true;
         const {m} = q, held = Number(inst.ui.draft?.aav) || 0;
         const first = ev.key === "Home" ? m.lo * m.ratio : ev.key === "End" ? m.hi * m.ratio : held + step * (ev.shiftKey && Math.abs(step) < 1 ? 10 : 1);
+        // The handle keeps the focus through the redraw, only when the salary really moved (a sent or ended talk does not).
+        const before = Number(inst.ui.draft?.aav);
         inst.refocusDrag = true;
         setPlotSalary(first / m.ratio);
+        if (Number(inst.ui.draft?.aav) === before) inst.refocusDrag = false;
         return true;
       }
       const pt = ev.target?.closest?.("[data-o3-pt]");

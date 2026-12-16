@@ -846,6 +846,15 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 /* The deal's rows have the room: the name is never cut while the box is this wide. */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tiles-head { grid-template-columns: 56px minmax(160px, 1.5fr) minmax(92px, 1fr) 84px 28px 78px 20px !important; }
+/* Below 1440 wide the conversation beside the deal leaves each side about 460px: tighter columns keep the
+   Contract column and the remove button in view instead of behind a sideways scroll (PASS61 playthrough). */
+@media (max-width: 1439.98px) {
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile,
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tiles-head { grid-template-columns: 44px minmax(112px, 1.5fr) minmax(80px, 1fr) 58px 26px 72px 18px !important; }
+}
+/* Redirect drops under the name when both don't fit, so the name keeps one line. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile-top { flex-wrap: wrap; row-gap: 0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile-top .th-redirect { margin-left: 0; }
 
 /* "What it does", sharpened: a bar beside each rating and each player's minutes (the tick is now, the bar is after);
    rows a little taller; the payroll without a box of its own, so the three sections read as one page each. */

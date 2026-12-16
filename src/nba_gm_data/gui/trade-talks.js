@@ -490,18 +490,29 @@
     document.querySelectorAll(".tt-call-menu").forEach((menu) => menu.remove());
   }
 
+  // A player in the team page's Call menu (the chip the old in-card builder drew). PASS61 review: the menu still called
+  // that builder's helpers after a clean-up removed them, so it never opened.
+  function callChip(player, team) {
+    const face = g("playerHeadshotMarkup") ? g("playerHeadshotMarkup")(player, "tt-chip-face") : "";
+    const salary = String(player.contract || "").split(",")[0].split(" ×")[0];
+    const sub = [player.position, player.age != null ? player.age : "", salary].filter((v) => v !== "" && v != null).join(" · ");
+    return `<button type="button" class="tt-pick" role="menuitem" data-trade-call="${attr(player.id)}" data-trade-call-team="${attr(team)}"><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${esc(player.name || player.id)}</strong><small>${esc(sub)}</small></span></button>`;
+  }
+
   async function openCallMenu(btn) {
     const team = btn.dataset.tradeCallMenu;
     if (document.querySelector(`.tt-call-menu[data-team="${CSS.escape(team)}"]`)) return closeCallMenu();
     closeCallMenu();
-    const assets = await teamAssets(team);
-    const players = (assets.players || []).slice(0, 18);
+    // The Trade Room's own read of a team's list (kept while nothing in the league changes).
+    const load = g("tradeAssetsFor") || ((name) => g("action")("team_assets", {...(g("savePayload")?.() || {}), team: name}));
+    const assets = await load(team);
+    const players = (assets?.players || []).filter((p) => !p._inactive).slice(0, 18);
     const box = btn.getBoundingClientRect();
     const menu = document.createElement("div");
     menu.className = "tt-call-menu";
     menu.dataset.team = team;
     menu.setAttribute("role", "menu");
-    menu.innerHTML = `<header>${logo(team)}<strong>Call ${esc(team)} about</strong></header><div class="tt-picks">${players.map((p) => chipMarkup(p).replace('class="tt-pick', `data-trade-call="${attr(p.id)}" data-trade-call-team="${attr(team)}" class="tt-pick`)).join("")}</div>`;
+    menu.innerHTML = `<header>${logo(team)}<strong>Call ${esc(team)} about</strong></header><div class="tt-picks">${players.map((p) => callChip(p, team)).join("")}</div>`;
     menu.style.top = `${Math.round(box.bottom + 6)}px`;
     menu.style.left = `${Math.round(Math.max(8, Math.min(box.left, window.innerWidth - 440)))}px`;
     document.body.appendChild(menu);

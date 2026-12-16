@@ -479,7 +479,8 @@ test('accepting a talk in the offers list: the list as it is now goes up before 
 });
 
 test('wiring: the counter on every answer, requests counted, lists and reads checked, tiles and lines drawn', () => {
-  assert.match(app, /globalThis\.TradeFresh\?\.saw\?\.\(data\.league_seq, name, data\.result\)/);
+  assert.match(app, /globalThis\.TradeFresh\?\.saw\?\.\(data\.league_seq, name, data\.result, askedSave\)/);
+  assert.match(app, /const askedSave = state\.currentSave \|\| null;/, 'the save open when the request was sent');
   assert.match(app, /globalThis\.TradeFresh\?\.asking\?\.\(1, name\);\s*asked = true;/);
   assert.match(app, /if \(asked\) globalThis\.TradeFresh\?\.asking\?\.\(-1, name\);/);
   assert.match(app, /if \(!found\) globalThis\.TradeFresh\?\.dropped\?\.\(team, item\);/);
@@ -523,4 +524,45 @@ test('evaluateBuiltTrade: a late read is not stored; a current one is', async ()
   ctx.seq = 6;
   await ctx.evaluateBuiltTrade();
   assert.equal(ctx.state.tradeCandidate.league_seq, 6);
+});
+
+// PASS61 review (output/p61/review/gui.md, findings 1 and 2).
+test("an answer that lands after a switch to another save is kept on the answer but not taken as that save's counter", async () => {
+  const ctx = page();
+  ctx.TradeFresh.saw(5, 'home', {}, 's1');
+  assert.equal(ctx.TradeFresh.known, 5);
+  ctx.state.currentSave = 's2';
+  const late = {};
+  ctx.TradeFresh.saw(40, 'team_assets', late, 's1');   // asked on s1, landed after the switch to s2
+  assert.equal(late.league_seq, 40, 'the answer keeps the counter it was computed at');
+  assert.equal(ctx.TradeFresh._state.save, 's1', "s2 does not take s1's counter");
+  ctx.TradeFresh.saw(3, 'home', {}, 's2');
+  assert.equal(ctx.TradeFresh._state.save, 's2');
+  assert.equal(ctx.TradeFresh.known, 3, "s2's own counter");
+  ctx.TradeFresh.saw(4, 'trade_talk', {}, 's2');
+  await ctx.flush();
+  assert.deepEqual(ctx.calls.filter(([name]) => name === 'league_changes').map(([, payload]) => payload.since), [3], "s2's moves are caught up");
+  assert.equal(ctx.TradeFresh._state.fetched, 6);
+});
+
+test('a move that empties the deal keeps its note over the lists until it is closed or the teams change', async () => {
+  const ctx = page({changes: [OKONGWU]});
+  ctx.state.selectedTo = [{kind: 'player', id: 'okongwu', name: 'Onyeka Okongwu'}];
+  ctx.TradeFresh.saw(5, 'home', {});
+  ctx.TradeFresh.saw(6, 'trade_talk', {});
+  await ctx.flush();
+  assert.deepEqual([...ctx.state.selectedTo], [], 'the only piece is out of the deal');
+  const inserted = [];
+  const body = {querySelector: (selector) => (selector === '.tr-steps' ? {insertAdjacentHTML: (where, html) => inserted.push(html)} : null)};
+  ctx.TradeFresh.afterBuilder(body, {view: 'pick', empty: true});
+  assert.equal(inserted.length, 1, 'said over the lists, not dropped without a word');
+  assert.match(inserted[0], /Onyeka Okongwu was traded to DEN: he is out of this deal\./);
+  assert.doesNotMatch(inserted[0], /check/i, 'no deal is left to check');
+  ctx.TradeFresh.afterBuilder(body, {view: 'pick', empty: true});
+  assert.equal(inserted.length, 2, 'still there on the next redraw');
+  ctx.TradeFresh.afterBuilder(body, {view: 'pick', empty: false});
+  assert.equal(inserted.length, 2, 'a deal being built on the lists shows it on The deal instead');
+  ctx.state.tradePartner = 'BOS';
+  assert.equal(ctx.TradeFresh.goneTiles('ATL'), '');
+  assert.equal(ctx.state.tradeGone, null, 'another partner: the note has served');
 });

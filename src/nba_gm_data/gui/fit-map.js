@@ -767,7 +767,9 @@
       const target = event.target.closest?.("[data-fx-node], [data-fx-wire]");
       if (target && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); target.dispatchEvent(new MouseEvent("click", {bubbles: true})); return; }
       const id = event.target.closest?.("[data-fx-node]")?.dataset.fxNode;
-      if (id && (event.key === "Delete" || event.key === "Backspace")) { event.preventDefault(); removeFromMap(id); M.root.querySelector(".fx-sky svg")?.focus?.(); return; }
+      // Off the map by keyboard: the focus goes to his Add button on the bench (Enter puts him back), else the first
+      // player left on the map, so a keyboard user keeps their place (the map's picture itself takes no focus).
+      if (id && (event.key === "Delete" || event.key === "Backspace")) { event.preventDefault(); removeFromMap(id); (M.root.querySelector(`[data-fx-add="${cssId(id)}"]`) || M.root.querySelector("[data-fx-node]"))?.focus?.(); return; }
       const step = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
       if (id && step && sideOf(id) !== "a") {
         event.preventDefault();

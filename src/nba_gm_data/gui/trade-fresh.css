@@ -3,6 +3,8 @@
 html body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder:is(.tr-page-deal, .is-deal):has(> .tf-note) { grid-template-rows: auto auto minmax(0, 1fr) !important; }
 html body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder:is(.tr-page-deal, .is-deal):has(> .tp-restored:not(.tf-note)):has(> .tf-note) { grid-template-rows: auto auto auto minmax(0, 1fr) !important; }
 #modalRoot .modal-trade-room .tf-note .tf-note-text { color: #fff; }
+/* A deal a move emptied: the line sits over the lists (trade-fresh.js afterBuilder). */
+html[data-glass] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-pick:has(> .tf-note) { grid-template-rows: auto auto minmax(0, 1fr) !important; }
 #modalRoot .modal-trade-room .tf-card-note { margin: 0 0 6px; padding: 5px var(--gm-space-2, 8px); border-left: 2px solid var(--gm-line-strong, rgba(255, 255, 255, .45)); font-size: var(--gm-size-row, 13px); line-height: 1.35; color: var(--gm-ink-2, #d5e1ea); }
 #modalRoot .modal-trade-room .tf-card-note.is-gone { border-left-color: var(--gm-bad, #ff9a9a); color: #fff; }
 #modalRoot .modal-trade-room .tf-card-note i { color: var(--gm-bad, #ff9a9a); font-style: normal; font-weight: var(--gm-weight-bold, 700); margin-right: 6px; }

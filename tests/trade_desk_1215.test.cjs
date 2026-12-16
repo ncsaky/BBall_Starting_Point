@@ -270,3 +270,17 @@ this.tradeEvaluationPanel = tradeEvaluationPanel;`, ctx);
   const computer = ctx.tradeEvaluationPanel({perspective_team_id: 'team_por', team_abbrev: 'POR', accepted: true, net_value: 9, acceptance_threshold: 2});
   assert.doesNotMatch(computer, /Net benefit|above line/);
 });
+
+test('a final offer with changed tiles: Accept waits until the deal on the table is back in the tiles (PASS61 review)', async () => {
+  const final = {...priced.talk, final: true, moves: ['accept', 'ask_more', 'walk_away']};
+  const ctx = desk();
+  ctx.state.data.offers = {offer_count: 1, offers: [{proposal: {id: 'atl-1'}, talk: final}]};
+  assert.equal(await ctx.TradeOffer.open({proposal: {id: 'atl-1'}, talk: final}), true);
+  assert.match(ctx.TradeOffer.panel(ctx.state.tradeNego), /data-talk-move="accept"(?![^>]*disabled)[^>]*>Accept trade</, 'as offered: Accept');
+  ctx.state.selectedFrom.splice(1, 1);
+  assert.equal(ctx.TradeOffer.edited(), true);
+  const html = ctx.TradeOffer.panel(ctx.state.tradeNego);
+  assert.match(html, /<button title="Your tiles differ from the deal on the table\. Put it back in the tiles to accept it\." disabled type="button"[^>]*data-talk-move="accept"/);
+  assert.match(html, /data-nego-load="table"[^>]*>(Undo changes|Load their offer)</, 'the way back to the deal on the table');
+  assert.match(html, /id="evaluateTrade"[^>]*>Check</);
+});

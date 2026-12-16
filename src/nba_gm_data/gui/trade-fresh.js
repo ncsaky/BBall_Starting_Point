@@ -54,13 +54,16 @@
 
   // ------------------------------------------------------------------ the counter on every answer (app.js action())
 
-  function saw(seq, name, result) {
+  // askedSave: the save open when the request was sent (app.js). An answer that lands after a switch to another save
+  // is that other save's counter: it is kept on the answer but never taken as this save's (GUI review).
+  function saw(seq, name, result, askedSave) {
     const n = Number(seq);
     const save = st().currentSave || null;
     if (seq === null || seq === undefined || !Number.isFinite(n) || !save) return;
     if (result && typeof result === "object" && !Array.isArray(result) && result.league_seq === undefined) {
       try { result.league_seq = n; } catch { /* a frozen answer keeps none */ }
     }
+    if (askedSave !== undefined && askedSave !== save) return;
     if (fresh.save !== save || fresh.known === null) { reset(save, n); return; }
     if (name === "league_changes") return;
     if (n > fresh.known) { fresh.known = n; schedule(); return; }
@@ -435,12 +438,14 @@
     }
   }
 
-  // The gone pieces and the note, while the Builder holds this deal's teams and something of it.
+  // The gone pieces and the note, while the Builder holds this deal's teams. A deal a move emptied keeps its note (on
+  // the lists, afterBuilder) until it is closed or the teams change: the pieces never vanish without a word.
   function shownGone() {
     const s = st();
     const gone = s.tradeGone;
     if (!gone || gone.save !== s.currentSave || (s.tradeTab || "builder") !== "builder") return null;
-    if ((gone.teams && gone.teams !== builderTeams().join("|")) || (!dealHasPieces() && !s.tradeNego)) { s.tradeGone = null; return null; }
+    const empty = !dealHasPieces() && !s.tradeNego;
+    if ((gone.teams && gone.teams !== builderTeams().join("|")) || (empty && !gone.items.length)) { s.tradeGone = null; return null; }
     return gone.items.length || gone.note ? gone : null;
   }
 
@@ -454,13 +459,14 @@
 
   // The line over the deal saying what moved (after the steps bar, as the Pocketed tab's restored line). With a
   // conversation open the talk says it in its own column, so there is no line.
-  function afterBuilder(body, {view} = {}) {
-    if (!body || view !== "deal") return;
+  function afterBuilder(body, {view, empty} = {}) {
+    // On the lists only when a move emptied the deal (there is no deal page to show it on, and nothing to check).
+    if (!body || !(view === "deal" || (view === "pick" && empty))) return;
     const gone = shownGone();
     const steps = body.querySelector(".tr-steps");
     if (!gone?.note || !steps || globalThis.TradeOffer?.active?.()) return;
     const strip = body.querySelector(".tp-restored:not(.tf-note)");
-    (strip || steps).insertAdjacentHTML("afterend", `<div class="tp-restored tf-note" role="status"><span class="tf-note-text">${esc(noteText(gone))}</span><button type="button" class="tp-remove g-plain" data-tf-dismiss aria-label="Close" title="Close">×</button></div>`);
+    (strip || steps).insertAdjacentHTML("afterend", `<div class="tp-restored tf-note" role="status"><span class="tf-note-text">${esc(view === "pick" ? gone.note : noteText(gone))}</span><button type="button" class="tp-remove g-plain" data-tf-dismiss aria-label="Close" title="Close">×</button></div>`);
     body.querySelector("[data-tf-dismiss]")?.addEventListener("click", () => {
       st().tradeGone = null;
       g("renderTradeRoom")?.();

@@ -467,15 +467,20 @@
   }
 
   // Changed tiles: Check (private) and Send (real), the way back to the table, and a final offer of your own.
+  // The deal on the table (or the one you started from) back in the tiles.
+  function backButton(nego, talk, table) {
+    return table
+      ? `<button type="button" class="tr-text-button" data-nego-load="table" title="Put the deal on the table back in the tiles">${fromTable(nego) ? "Undo changes" : talk.table === "agreed" ? "Load the agreed deal" : "Load their offer"}</button>`
+      : nego.base ? `<button type="button" class="tr-text-button" data-nego-load="base" title="Put the deal back as it was">Undo changes</button>` : "";
+  }
+
   function editedMoves(nego, talk, table) {
     const errors = (g("tradePickRuleErrors")?.() || []).length;
     const empty = !(g("tradeWorkspaceParticipants")?.() || []).some((row) => (row.selected || []).length);
     // As Make offer: a deal your Check found against the trade rules is not sent (nothing in the tiles changed since).
     const checked = state.tradeCandidate;
     const blocked = checked?.private_read ? checked.private_read.legal === false : checked?.legality?.status === "illegal";
-    const back = table
-      ? `<button type="button" class="tr-text-button" data-nego-load="table" title="Put the deal on the table back in the tiles">${fromTable(nego) ? "Undo changes" : talk.table === "agreed" ? "Load the agreed deal" : "Load their offer"}</button>`
-      : nego.base ? `<button type="button" class="tr-text-button" data-nego-load="base" title="Put the deal back as it was">Undo changes</button>` : "";
+    const back = backButton(nego, talk, table);
     const final = talk.kind === "offer" ? `<label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>` : "";
     const team = talk.partner_abbrev || nego.partner;
     return `${back}${final}<button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent." ${errors || empty ? "disabled" : ""}>Check</button>
@@ -497,7 +502,14 @@
     let actions;
     if (over) actions = `<button type="button" class="tr-button is-primary" data-nego-close>Close</button>`;
     else if (changed && moves.has("make_offer")) actions = editedMoves(nego, talk, table);
-    else actions = (parts.movesList ? parts.movesList(talk) : []).join("") + (changed ? `<button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent.">Check</button>` : "");
+    else {
+      // Tiles changed in a talk that takes no new offer (a final one): Accept would take the deal on the table, not
+      // the tiles, so it waits until that deal is back in the tiles (GUI review).
+      const wait = "Your tiles differ from the deal on the table. Put it back in the tiles to accept it.";
+      const list = (parts.movesList ? parts.movesList(talk) : []).map((html) => (changed && html.includes('data-talk-move="accept"')
+        ? html.replace("<button ", `<button title="${attr(wait)}" disabled `) : html));
+      actions = (changed ? backButton(nego, talk, table) : "") + list.join("") + (changed ? `<button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent.">Check</button>` : "");
+    }
     const thread = (talk.thread || []).map((line) => (parts.lineMarkup ? parts.lineMarkup(line, team) : `<p>${esc(line.text)}</p>`)).join("");
     return `<div class="trade-talk tn-desk is-${attr(over ? "ended" : talk.stage || "opener")}${changed ? " is-changed" : ""}" data-talk-id="${attr(nego.id)}">
       <header class="tn-head">${parts.logo ? parts.logo(team) : ""}<strong>${esc(team)}</strong>${parts.feelMarkup ? parts.feelMarkup(talk.standing) : ""}<span class="tn-head-end">${parts.chip ? parts.chip(talk) : ""}<button type="button" class="tr-text-button tn-all" data-nego-inbox title="Every conversation with other teams">All offers</button></span></header>
