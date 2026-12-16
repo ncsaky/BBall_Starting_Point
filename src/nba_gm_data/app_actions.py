@@ -9085,7 +9085,8 @@ def _close_overtaken_offers(canonical: dict[str, Any], save: dict[str, Any],
     """PASS1-1213 review: a trade made in the builder (or a release) closes, at once, the waiting offers and talks that
     used a piece it moved, as a trade made in talks does (the trade itself already closes an offer whose original deal
     held a moved piece; this also catches a price or a deal on the table in talks). Returns one line per talk the move
-    closed, whichever step closed it, for the page to say: before, a talk just vanished. ``waiting``: the offers that
+    closed, whichever step closed it, for the page to say: before, a talk just vanished (two talks with one team closed
+    for one reason give one line). ``waiting``: the offers that
     were open before the move (taken before the trade ran)."""
     from . import trade_talks as talks
     today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
@@ -9659,8 +9660,7 @@ def _accept_offer_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
         talk["thread"].append(talks._line("them", ("That deal can't go through anymore. " + words).strip()
                                           if (fresh.get("legality") or {}).get("status") != "legal"
                                           else "Things have changed on our end. That deal is off the table.", today))
-        if (talk.get("table") or {}).get("memory_n") is not None:
-            offers.mark_outcome(save, talk["partner_id"], talk["table"]["memory_n"], "changed")
+        offers.mark_table(save, talk, "changed")   # PASS61 review: a three-team deal's third team remembers it too
         talk["table"] = None
         talk["stage"] = "build"
         write_save(save_path, save)

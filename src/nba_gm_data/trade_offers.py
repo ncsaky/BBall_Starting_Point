@@ -611,6 +611,16 @@ def mark_outcome(save: dict[str, Any], partner: str | None, entry_n: Any, outcom
             row["outcome"] = outcome
 
 
+def mark_table(save: dict[str, Any], talk: dict[str, Any], outcome: str) -> None:
+    """How the deal on the table ended, for every team that remembers it: the partner and, for a three-team deal of
+    yours, the third team (PASS61 review: a withdrawal or a failed accept left the third team's memory at "yes")."""
+    table = talk.get("table") or {}
+    if table.get("memory_n") is not None:
+        mark_outcome(save, talk.get("partner_id"), table["memory_n"], outcome)
+    for team, entry_n in (table.get("memory_others") or {}).items():
+        mark_outcome(save, team, entry_n, outcome)
+
+
 def recent_offers(save: dict[str, Any], partner: str, today: str) -> int:
     return sum(1 for e in entries(save, partner) if 0 <= _days_between(e.get("date"), today) < PATIENCE_DAYS)
 
@@ -1050,9 +1060,7 @@ def withdraw(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
              today: str) -> None:
     """You withdraw your offer (or turn down his counter) and end these talks. He remembers it."""
     table = talk.get("table") or {}
-    partner = talk["partner_id"]
-    if table.get("memory_n") is not None:
-        mark_outcome(save, partner, table["memory_n"], "withdrawn" if table.get("agreed") else "declined")
+    mark_table(save, talk, "withdrawn" if table.get("agreed") else "declined")
     talk["thread"].append(_line("you", "I'm withdrawing the offer." if table.get("agreed") or not table
                                 else "We'll pass on that.", today))
     talk["thread"].append(_line("them", "Understood.", today))

@@ -164,11 +164,21 @@ def note_write(previous: dict[str, Any] | None, working: dict[str, Any]) -> dict
                 for entry in found:
                     entry["seq"] = journal["seq"]
                     entry["date"] = day
-                journal["entries"] = (journal["entries"] + found)[-KEEP:]
+                journal["entries"] = _trim(journal["entries"] + found)
     except Exception:  # noqa: BLE001
         journal = (previous or {}).get("league_changes") or working.get("league_changes") or empty()
     working["league_changes"] = journal
     return journal
+
+
+def _trim(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The latest KEEP entries, each counter step whole or not at all: a step cut in half would give a page one step
+    behind a partial list with no reset (PASS61 review). A step dropped this way makes such a page read everything
+    again (changes_since's reset), as for any page further behind than the journal keeps."""
+    if len(entries) <= KEEP:
+        return entries
+    split = entries[-KEEP - 1].get("seq")
+    return [entry for entry in entries[-KEEP:] if entry.get("seq") != split]
 
 
 def remember(path: str | os.PathLike[str], journal: dict[str, Any]) -> None:
@@ -363,11 +373,32 @@ def recheck_user_trade(active: dict[str, Any], save: dict[str, Any], candidate: 
         issues = [str(i) for i in [*(legality.get("issues") or []), *(legality.get("manual_review") or [])] if i]
         said = next((w for w in map(talks.rule_words, issues) if w), "") or (_plain_issue(issues[0]) if issues else "")
         return {"candidate": fresh, "refusal": f"It can't go through anymore. {said or 'It no longer passes the trade rules.'}"}
-    refused = [team for team in offers.partner_ids(fresh, human) if not offers._evaluation(fresh, team).get("accepted")]
+    # A computer team's own three-team offer is judged by the rule it was made under, as the trade is when it runs
+    # (PASS61 review: a narrow plain no that its bounded rule accepts closed the offer as "changed course").
+    bounded = trusted and bool(candidate.get("bounded_ai_acceptance")) and bool((candidate.get("proposal") or {}).get("transfers"))
+    refused = _refusers(active, fresh, offers.partner_ids(fresh, human), bounded=bounded,
+                        joiners=set(candidate.get("joiner_team_ids") or []))
     if refused:
         names = ", ".join(offers._abbrev(active, team) for team in refused)
-        return {"candidate": fresh, "refusal": f"{names} won't do this deal now. Things have changed since it was checked."}
+        return {"candidate": fresh, "refused": refused,
+                "refusal": f"{names} won't do this deal now. Things have changed since it was checked."}
     return {"candidate": fresh, "refusal": None}
+
+
+def _refusers(active: dict[str, Any], fresh: dict[str, Any], partners: list[str], *, bounded: bool = False,
+              joiners: set[str] | None = None) -> list[str]:
+    """The computer teams in ``partners`` that won't do ``fresh`` today. Each team's own yes, or with ``bounded`` the
+    rule a computer team's three-team offer was made under (multi_team_trades.bounded_multi_team_accept: the main teams
+    within the two-team negotiation bounds, joining teams outright), the rule apply_multi_team_trade_to_state uses for
+    it. Only the teams that say no are named (all of them if the deal as a whole falls outside the rule)."""
+    from . import trade_offers as offers
+    plain_no = [team for team in partners if not offers._evaluation(fresh, team).get("accepted")]
+    if not bounded:
+        return plain_no
+    from .multi_team_trades import bounded_multi_team_accept
+    if bounded_multi_team_accept(active, fresh, set(joiners or ())):
+        return []
+    return plain_no or list(partners)
 
 
 def all_still_agree(active: dict[str, Any], save: dict[str, Any], fresh: dict[str, Any]) -> str | None:
@@ -421,7 +452,8 @@ def offer_still_agreed(active: dict[str, Any], save: dict[str, Any], offer: dict
     if not checked.get("refusal"):
         return None
     if "won't do this deal" in checked["refusal"]:
-        partners = offers.partner_ids(offer, offers._human_ids(save, active))
+        # Only the teams that now say no (PASS61 review: a partner that still said yes was blamed too).
+        partners = checked.get("refused") or offers.partner_ids(offer, offers._human_ids(save, active))
         names = ", ".join(sorted(offers._abbrev(active, team) for team in partners))
         return f"{names} changed course after a move of their own: that offer is off."
     return checked["refusal"]

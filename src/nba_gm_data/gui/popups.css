@@ -855,6 +855,31 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 /* Redirect drops under the name when both don't fit, so the name keeps one line. */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile-top { flex-wrap: wrap; row-gap: 0; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal:not(.is-multi) .tr-tile-top .th-redirect { margin-left: 0; }
+/* Three-team deals: each side is about 355px wide at 1440 and 300px at 1280. The older three-team rules target the
+   page's former class (.is-deal) and no longer apply, so the sides took the two-team columns (534px) and hid Value,
+   OVR and the remove button behind a sideways scroll. Face, To, Value, OVR and remove (no roles or contract, as
+   before); the name takes what is left and may wrap; the destination shows as its button alone (PASS61 playthrough). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tiles-head { grid-template-columns: 48px minmax(0, 1fr) 70px 60px 26px 18px !important; column-gap: 5px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile > .tr-tile-contract,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile-to .tr-route-logo { display: none !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile-readout { padding-left: 53px !important; }
+@media (max-width: 1439.98px) {
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile,
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tiles-head { grid-template-columns: 36px minmax(0, 1fr) 70px 38px 26px 18px !important; column-gap: 4px !important; }
+  /* The value stays as its number; the side's total keeps its bar. */
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile-value { grid-template-columns: minmax(0, 1fr) !important; }
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile-value > i { display: none !important; }
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-tile-readout { padding-left: 40px !important; }
+}
+/* The partner's picker keeps its size (its logo sat over "gives"); the total's bar gives way instead. The payroll
+   line wraps so "Under the tax" (or the apron it crosses) stays in view. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-side-head .tr-partner-picker { flex: none !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-side-head button.glass-select { width: 64px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-side-head .tr-side-total,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-side-head .tr-side-total-bar { min-width: 0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-salary-line { flex-wrap: wrap !important; row-gap: 2px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal.is-multi .tr-salary-line .tr-salary-status { flex: none !important; }
 
 /* "What it does", sharpened: a bar beside each rating and each player's minutes (the tick is now, the bar is after);
    rows a little taller; the payroll without a box of its own, so the three sections read as one page each. */

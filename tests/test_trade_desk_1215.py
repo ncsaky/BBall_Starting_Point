@@ -95,6 +95,14 @@ class RedirectedCounterTests(Desk):
         self.assertEqual(offers.entries(self.save, AI)[-1]["outcome"], "done")
         self.assertEqual(offers.entries(self.save, OTHER)[-1]["outcome"], "done")
 
+    def test_withdrawing_a_three_team_deal_is_remembered_by_both_teams(self):
+        # PASS61 review: the third team's memory stayed at "yes" after a withdrawal or a failed accept.
+        first = self.offer(["u3"])
+        talk = self.counter(first["offer"], REDIRECT, three())
+        offers.withdraw(self.active, self.save, first["offer"], talk, DAY)
+        self.assertEqual(offers.entries(self.save, AI)[-1]["outcome"], "withdrawn")
+        self.assertEqual(offers.entries(self.save, OTHER)[-1]["outcome"], "withdrawn")
+
     def test_a_no_from_the_third_team_says_who_and_the_talk_goes_on(self):
         first = self.offer(["u3"])
         talk = self.counter(first["offer"], REDIRECT, three(yes_other=False))

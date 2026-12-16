@@ -288,8 +288,8 @@ class StaleOfferTests(unittest.TestCase):
         waiting = _waiting_offers(save)
         save["user_trade_offers"][0]["offer_context"]["status"] = "stale_asset_moved"  # closed by the trade itself
         lines = _close_overtaken_offers(league(), save, waiting)
-        self.assertEqual(lines, ["AIT talks closed: their deal used Ann Guard.",
-                                 "AIT talks closed: their deal used Ann Guard."])
+        # PASS61-STALE: two talks with one team closed for one reason are said once (A and D both used Ann Guard).
+        self.assertEqual(lines, ["AIT talks closed: their deal used Ann Guard."])
         self.assertEqual(_close_overtaken_offers(league(), save), [], "nothing more to close, nothing said")
 
     def test_an_opener_goes_on_while_one_of_its_players_is_still_there(self):

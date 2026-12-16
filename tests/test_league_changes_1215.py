@@ -81,14 +81,28 @@ class JournalTests(unittest.TestCase):
             self.assertEqual(lc.seq_of(path), 1)
 
     def test_journal_keeps_the_latest_entries_only(self):
-        previous = {"league_changes": {"seq": 3, "entries": [{"seq": 3, "kind": "player", "id": f"p{i}"} for i in range(lc.KEEP)]},
+        # Steps 2 and 3 fill the journal; a write that moves one more piece pushes step 2 out. It goes whole: a step cut
+        # in half would give a page at counter 1 a partial list with no reset (PASS61 review).
+        half = lc.KEEP // 2
+        previous = {"league_changes": {"seq": 3, "entries": [{"seq": 2, "kind": "player", "id": f"a{i}"} for i in range(half)]
+                                       + [{"seq": 3, "kind": "player", "id": f"b{i}"} for i in range(lc.KEEP - half)]},
                     "roster_overrides": {}}
         working = {"roster_overrides": {"p_new": "team_den"}, "state": {"current_date": "2027-02-06"}}
         journal = lc.note_write(previous, working)
         self.assertEqual(journal["seq"], 4)
-        self.assertEqual(len(journal["entries"]), lc.KEEP)
+        self.assertEqual([entry["seq"] for entry in journal["entries"]], [3] * (lc.KEEP - half) + [4])
         self.assertEqual(journal["entries"][-1]["id"], "p_new")
         self.assertIs(working["league_changes"], journal)
+
+    def test_a_step_bigger_than_the_journal_resets_the_pages_behind_it(self):
+        entries = [{"seq": 4, "kind": "player", "id": "x"}] + [{"seq": 5, "kind": "player", "id": f"p{i}"} for i in range(lc.KEEP + 3)]
+        self.assertEqual(lc._trim(entries), [], "step 5 alone is more than the journal keeps")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "big.json"
+            path.write_text("{}")
+            lc.remember(path, {"seq": 5, "entries": []})
+            self.assertTrue(lc.changes_since(CANON, path, 4)["reset"], "a page one step behind reads everything again")
+            self.assertEqual(lc.changes_since(CANON, path, 5), {"seq": 5, "reset": False, "changes": []})
 
     def test_a_journal_that_cannot_be_built_never_costs_the_save(self):
         previous = {"league_changes": {"seq": 2, "entries": []}}
@@ -215,6 +229,45 @@ class RecheckTests(unittest.TestCase):
              patch("nba_gm_data.trade_offers._abbrev", side_effect=lambda active, team: team.replace("team_", "").upper()):
             said = lc.offer_still_agreed(CANON, save, offer, "team_was", "2027-02-05")
         self.assertEqual(said, "DEN changed course after a move of their own: that offer is off.")
+
+    # PASS61 review: a computer team's own three-team offer, made under the bounded rule (a main team's narrow plain no
+    # still counts as yes, multi_team_trades.bounded_multi_team_accept), is judged by that rule, as the trade is.
+    def three_team(self, **extra):
+        legs = [{"from_team_id": "team_was", "to_team_id": "team_den", "assets": [{"kind": "player", "id": "p_fall"}]},
+                {"from_team_id": "team_den", "to_team_id": "team_ind", "assets": [{"kind": "player", "id": "p_old"}]},
+                {"from_team_id": "team_ind", "to_team_id": "team_was", "assets": [{"kind": "pick", "id": "pick_future-ind-2037-1-own"}]}]
+        return {"proposal": {"id": "m", "transfers": legs}, "legality": {"status": "legal"}, "evaluation_seed": 7,
+                "evaluations": [{"perspective_team_id": "team_den", "accepted": True},
+                                {"perspective_team_id": "team_ind", "accepted": False}], **extra}
+
+    def test_a_three_team_offer_made_under_the_bounded_rule_is_judged_by_it(self):
+        offer = self.three_team(bounded_ai_acceptance=True, joiner_team_ids=["team_tor"])
+        fresh = self.three_team()   # IND's plain check says no, narrowly
+        with patch("nba_gm_data.multi_team_trades.bounded_multi_team_accept", return_value=True) as bounded:
+            out, _ = self.run_check(fresh, candidate=offer, trusted=True)
+        self.assertIsNone(out["refusal"], "the rule it was made under still says yes")
+        self.assertEqual(bounded.call_args.args[2], {"team_tor"}, "its joining teams, as the trade path passes them")
+        with patch("nba_gm_data.multi_team_trades.bounded_multi_team_accept", return_value=False):
+            out, _ = self.run_check(fresh, candidate=offer, trusted=True)
+        self.assertEqual(out["refused"], ["team_ind"], "only the team that says no is named")
+        self.assertEqual(out["refusal"], "IND won't do this deal now. Things have changed since it was checked.")
+
+    def test_the_bounded_rule_is_never_taken_from_the_page(self):
+        forged = self.three_team(bounded_ai_acceptance=True)
+        with patch("nba_gm_data.multi_team_trades.bounded_multi_team_accept", return_value=True) as bounded:
+            out, _ = self.run_check(self.three_team(), candidate=forged, trusted=False)
+        bounded.assert_not_called()
+        self.assertEqual(out["refused"], ["team_ind"])
+
+    def test_a_changed_offer_blames_only_the_teams_that_now_say_no(self):
+        save = fixture()
+        offer = self.three_team(bounded_ai_acceptance=True, offer_context={"created_date": "2027-01-30"})
+        refusal = {"candidate": {}, "refused": ["team_ind"],
+                   "refusal": "IND won't do this deal now. Things have changed since it was checked."}
+        with patch.object(lc, "recheck_user_trade", return_value=refusal), \
+             patch("nba_gm_data.trade_offers._abbrev", side_effect=lambda active, team: team.replace("team_", "").upper()):
+            said = lc.offer_still_agreed(CANON, save, offer, "team_was", "2027-02-05")
+        self.assertEqual(said, "IND changed course after a move of their own: that offer is off.")
 
 
 class ServerCounterTests(unittest.TestCase):

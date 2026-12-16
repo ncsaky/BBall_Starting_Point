@@ -225,12 +225,15 @@ _LOOP: dict[str, float] = {}
 
 
 def _loop() -> dict[str, Any]:
-    """The engine's coefficients as a game uses them (the overall strength applied, as Game.__init__ does)."""
+    """The engine's coefficients as a game uses them (the overall strength applied, as Game.__init__ does). Built
+    whole, then shared: two first calls at once each build the same numbers (scaling the shared dict in place could
+    scale a number twice; PASS61 review)."""
     if not _LOOP:
-        _LOOP.update(LOOP)
-        if _LOOP["strength"] != 1.0:
+        loop = dict(LOOP)
+        if loop["strength"] != 1.0:
             for key in STRENGTH_KEYS:
-                _LOOP[key] *= _LOOP["strength"]
+                loop[key] *= loop["strength"]
+        _LOOP.update(loop)
     return _LOOP
 
 
