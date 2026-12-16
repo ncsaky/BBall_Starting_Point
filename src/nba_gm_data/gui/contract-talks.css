@@ -1140,7 +1140,7 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-line .ct-box input::placeholder { color: var(--gm-ink-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceiling { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceiling b { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceiling em { font-style: normal; color: var(--gm-ink-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-ceiling em { display: block; font-style: normal; color: var(--gm-ink-2); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-track.is-empty input[type="range"]::-webkit-slider-thumb { background: transparent; border-color: var(--gm-ink-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-years { width: 190px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-years.is-unset .ct-thumb { opacity: 0; }
