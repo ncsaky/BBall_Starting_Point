@@ -713,6 +713,8 @@ async function action(name, payload = {}, options = {}) {
     const data = await response.json();
     if (!response.ok || data.ok === false) throw new Error(data.error || `${response.status} ${response.statusText}`);
     feedbackSucceeded = true;
+    // PASS61-STALE: the league's change counter this answer was computed at (trade-fresh.js keeps the trade screens up).
+    globalThis.TradeFresh?.saw?.(data.league_seq, name, data.result);
     globalThis.soundForAction?.(name, data.result);
     return data.result;
   } finally {

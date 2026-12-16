@@ -422,9 +422,9 @@ function nearLegalCard(candidate, index) {
   const rules = (candidate?.near_legal?.rules || []).map(rule => `<li><i class="trade-block-mark" aria-hidden="true">✕</i>${escapeHtml(rule.text)}</li>`).join("");
   return `<article class="trade-candidate-card market is-near-legal">
       <header class="trade-candidate-head"><div><strong>${escapeHtml(`${teamLabel(proposal.from_team_id || "")} ↔ ${teamLabel(proposal.to_team_id || "")}`)}</strong></div><span class="trade-legal-badge review">Breaks a rule</span></header>
-      <ul class="tr-near-rules">${rules}</ul>
+      ${globalThis.TradeFresh?.cardNote?.(candidate) || ""}<ul class="tr-near-rules">${rules}</ul>
       <div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>
-      <footer><button type="button" data-inspect-near="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button></footer>
+      <footer><button type="button" data-inspect-near="${index}" class="tr-button is-primary trade-accept-button" ${globalThis.TradeFresh?.cardGone?.(candidate) ? "disabled" : ""}>Open in builder</button></footer>
     </article>`;
 }
 
@@ -1119,6 +1119,7 @@ function tradeCandidateCard(candidate, index, mode) {
         <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}${candidate?.anything_else ? " · their other offer" : ""}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
         ${tradeLegalityBadge(candidate)}
       </header>
+      ${mode === "finder" ? globalThis.TradeFresh?.cardNote?.(candidate) || "" : ""}
       ${mode === "offer" ? incomingOfferPackage(tradeReceipts(proposal)) : `<div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>`}
       ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
       ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
@@ -1127,7 +1128,7 @@ function tradeCandidateCard(candidate, index, mode) {
       <footer>
         ${mode === "offer"
           ? `<div><button type="button" data-offer-reject="${index}" class="tr-text-button trade-reject-button">Decline</button><button type="button" data-offer-accept="${index}" class="tr-button is-primary trade-accept-button" ${legal === "legal" ? "" : "disabled"}>Accept Trade</button></div>`
-          : `${canElse ? `<button type="button" data-finder-else="${index}" class="tr-button trade-else-button" title="${escapeAttr(state.tradeFinderTargetTeam ? "Say what of yours you'd rather keep; they look for something else of about the same value" : "Say what you don't want; they look for something else of about the same value")}">Anything else?</button>` : ""}<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
+          : `${canElse ? `<button type="button" data-finder-else="${index}" class="tr-button trade-else-button" title="${escapeAttr(state.tradeFinderTargetTeam ? "Say what of yours you'd rather keep; they look for something else of about the same value" : "Say what you don't want; they look for something else of about the same value")}" ${globalThis.TradeFresh?.cardGone?.(candidate) ? "disabled" : ""}>Anything else?</button>` : ""}<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button" ${globalThis.TradeFresh?.cardGone?.(candidate) ? "disabled" : ""}>Open in builder</button>`}
       </footer>
     </article>`;
 }

@@ -1,6 +1,6 @@
 # PASS61-STALE · Stale trade screens and late answers (Pass 6.1 worker, Opus)
 
-Progress: 2/10 - reproducing stale screens (DESK landed: merging it next)
+Progress: 8/10 - wiring the trade screens to the change counter (Builder, talks, offers list, Finder, Pocketed, cards)
 
 ## Report
 (not yet: written at the end)

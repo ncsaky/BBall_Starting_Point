@@ -277,5 +277,19 @@
     }
   }, true);
 
-  globalThis.TeamPage = Object.freeze({open, close, isOpen, marked});
+  // PASS61-STALE: the team on show traded, signed or let a player go (trade-fresh.js): its page is read again and drawn
+  // where it is (the tab on the right kept), with one line saying what moved.
+  function team() { return isOpen() && shown ? shown.team : null; }
+  async function refresh(note = "") {
+    if (!shown || !isOpen()) return false;
+    const abbrev = shown.team, mine = ++seq;
+    const payload = await action("team_page", {...savePayload(), team: abbrev});
+    if (seq !== mine || !isOpen() || shown?.team !== abbrev) return false;
+    shown = {team: abbrev, payload};
+    draw(abbrev, payload);
+    if (note) rootEl()?.querySelector(".tp-head-actions")?.insertAdjacentHTML("beforebegin", `<span class="tf-team-note" role="status">${esc(note)}</span>`);
+    return true;
+  }
+
+  globalThis.TeamPage = Object.freeze({open, close, isOpen, marked, team, refresh});
 })();
