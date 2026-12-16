@@ -434,6 +434,208 @@ def cmd_history(args: argparse.Namespace) -> None:
     print("wrote", args.out)
 
 
+# ------------------------------------------------------------------------------- the PROPOSAL, dry-run (not game code)
+# What the players who stay read into a trade, as recommended in docs/agents/tasks/pass61-1215-loyalty.md. Every size
+# here is judgement, to be tuned on hands-off seasons; the game's own scales they are set against: the "direction"
+# complaint line (46 for a star, 43 rotation, 38 bench, +-4 for voice, +3 if winning comes first), the league's median
+# belief in the team (55), a close friend traded away today (-6), a broken no-trade promise today (-4 to every teammate).
+READ = {
+    "fresh_deal": 3.0, "fresh_full_days": 60, "fresh_end_days": 180,     # traded soon after a new deal with this team
+    "tenure_per_season": 0.5, "tenure_from": 3, "tenure_cap": 3.0,        # long service: 0.5 a season past 3, at most 3
+    "icon": 4.0,                                                           # a franchise icon (franchise_ties)
+    "title_together": 1.5,                                                 # to a teammate who won a title here with him
+    "popular_per_fan": 0.5, "popular_cap": 2.0,                            # to the rest: 0.5 per teammate who counts him a friend
+    "left_standing": {"star": 1.5, "rotation": 1.0, "bench": 0.5},        # who left
+    "asked_wish": 0.25, "asked_elsewhere": 0.5,                            # he had asked out: understood
+    "upgrade_soften": 0.6, "upgrade_lift": 1.0,                            # the team clearly got better
+    "dump": 2.0,                                                           # a winning team shed salary for less talent
+    "same_boat": 1.5,                                                      # a teammate who just signed here, or whose deal ends
+    "survivor_standing": {"star": 1.0, "rotation": 1.0, "bench": 0.6},
+    "read_cap": 6.0, "combined_cap": 9.0,                                  # per trade; with the friend rule, under 10 (sharp drop)
+}
+CAP_2034 = 277_140_000.0
+
+
+def _fresh_fade(days: int | None) -> float:
+    if days is None or days >= READ["fresh_end_days"]:
+        return 0.0
+    if days <= READ["fresh_full_days"]:
+        return 1.0
+    return (READ["fresh_end_days"] - days) / (READ["fresh_end_days"] - READ["fresh_full_days"])
+
+
+def proposed_read(dep: dict[str, Any], mate: dict[str, Any]) -> tuple[float, dict[str, float]]:
+    """(confidence change for one teammate who stays, the pieces before personal scaling) for one departure."""
+    fresh = READ["fresh_deal"] * _fresh_fade(dep["deal_days"]) * (READ["same_boat"] if mate["same_boat"] else 1.0)
+    service = READ["icon"] if dep["icon"] else min(READ["tenure_cap"],
+                                                   READ["tenure_per_season"] * max(0, dep["tenure"] - READ["tenure_from"]))
+    title = READ["title_together"] if mate["title_together"] else 0.0
+    popular = 0.0 if mate["bond"] > 0 else min(READ["popular_cap"], READ["popular_per_fan"] * dep["friends_there"])
+    scale = READ["left_standing"][dep["standing"]]
+    pieces = {"fresh_deal": fresh * scale, "service": service * scale, "title": title * scale, "popular": popular * scale}
+    hurt = sum(pieces.values())
+    if dep["asked"]:
+        hurt *= READ["asked_wish"] if dep["asked"] == "wish" else READ["asked_elsewhere"]
+    lift = 0.0
+    if dep["purpose"] == "upgrade":
+        hurt *= READ["upgrade_soften"]
+        lift = READ["upgrade_lift"] * (1.5 if mate["winning_first"] else 1.0)
+    elif dep["purpose"] == "dump":
+        hurt += READ["dump"] * (1.5 if mate["winning_first"] else 1.0)
+    person = READ["survivor_standing"][mate["standing"]] * mate["loyalty_scale"] * mate["voice_scale"]
+    return round(-min(READ["read_cap"], hurt * person) + lift, 2), {k: round(v, 2) for k, v in pieces.items()}
+
+
+def cmd_design(args: argparse.Namespace) -> None:
+    """Dry-run the proposal on the trades replayed by ``trades`` (same snapshots), next to what the game does today:
+    for every teammate who stays, his margin over his "direction" complaint line before, after today's effects, and after
+    today's effects plus the proposal; and the league's margins on each snapshot."""
+    from nba_gm_data.player_friends import ensure, friends_of
+    from nba_gm_data.player_people import (PRIORITY_KEYS, STORE_KEY, _priorities, concern_lines, expected_minutes,
+                                           personality, standing)
+    from nba_gm_data.save import player_attribute_summary
+    window = json.loads(Path(args.window).read_text(encoding="utf-8"))
+    logs = list(all_logs(Path(args.current)).values())
+    by_snapshot: dict[str, list[dict[str, Any]]] = {}
+    for row in window:
+        if row.get("departures"):
+            by_snapshot.setdefault(row["snapshot"], []).append(row)
+    out: dict[str, Any] = {"read": READ, "trades": [], "margins": {}}
+    for path in sorted(set(by_snapshot) | set(args.margins or [])):
+        canonical, save, active = load_league(path)
+        ensure(active, save)
+        if not active.get("player_contract_preferences"):
+            from nba_gm_data.contract_ai import with_extension_context
+            active = with_extension_context(active)
+            active["_allow_internal_caches"] = True
+        priorities = _priorities(active)
+        season = str(save["meta"]["season"])
+        players = {p["id"]: p for p in active.get("players", [])}
+        morale = save.get("player_morale") or {}
+        ladder = ((save.get(STORE_KEY) or {}).get("ladder") or {})
+        records = save.get("team_records") or {}
+
+        def salary(pid: str) -> float:
+            for contract in active.get("contracts", []) or []:
+                if contract.get("player_id") == pid:
+                    for r in contract.get("seasons") or []:
+                        if r.get("season") == season:
+                            return float(r.get("salary") or 0.0)
+            return 0.0
+
+        def ends_now(pid: str) -> bool:
+            for contract in active.get("contracts", []) or []:
+                if contract.get("player_id") == pid:
+                    seasons = [str(r.get("season")) for r in contract.get("seasons") or [] if float(r.get("salary") or 0) > 0]
+                    return bool(seasons) and max(seasons) == season
+            return False
+
+        def rating(pid: str) -> float:
+            return float(player_attribute_summary(active, pid).get("overall") or 0.0)
+
+        def line_of(pid: str) -> float:
+            return concern_lines(players[pid], expected_minutes(save, pid), priorities.get(pid))["direction"]
+
+        def winning_first(pid: str) -> bool:
+            mine = priorities.get(pid) or {}
+            if not mine:
+                return False
+            ranked = sorted(((float(mine.get(key) or 0.0), concern) for concern, key in PRIORITY_KEYS.items()), reverse=True)
+            return ranked[0][1] == "direction"
+
+        def win_share(team_id: str) -> float:
+            r = records.get(team_id) or {}
+            games = int(r.get("wins") or 0) + int(r.get("losses") or 0)
+            return int(r.get("wins") or 0) / games if games else 0.5
+
+        # The league's margins over the direction line, by how the team is doing.
+        margins = {"all": [], "winning": [], "losing": []}
+        for pid, p in players.items():
+            if not p.get("team_id") or pid not in morale:
+                continue
+            m = float(morale[pid].get("team_confidence", 55.0)) - line_of(pid)
+            margins["all"].append(m)
+            share = win_share(p["team_id"])
+            if share >= 0.6:
+                margins["winning"].append(m)
+            elif share <= 0.4:
+                margins["losing"].append(m)
+        out["margins"][str(save["state"]["current_date"])[:10]] = {
+            k: {**quantiles(v), **{f"within_{x}": round(sum(1 for m in v if 0 <= m <= x) / max(1, len(v)), 3) for x in (2, 4, 6, 9)},
+                "under": round(sum(1 for m in v if m < 0) / max(1, len(v)), 3)} for k, v in margins.items()}
+        for row in by_snapshot.get(path, []):
+            day = row["date"]
+            moved = {d["player_id"] for d in row["departures"]}
+            existing = {s["player_id"]: float(s["delta"].get("team_confidence", 0.0)) for s in row["survivors"]}
+            teams = sorted({d["from"] for d in row["departures"]})
+            trade_out = {"date": day, "teams": row["teams"], "departures": [], "mates": []}
+            purposes = {}
+            for team_id in teams:
+                outs = [d["player_id"] for d in row["departures"] if d["from"] == team_id]
+                ins = [d["player_id"] for d in row["departures"] if d["to"] == team_id]
+                best_out = max((rating(x) for x in outs if x in players), default=0.0)
+                best_in = max((rating(x) for x in ins if x in players), default=0.0)
+                shed = sum(salary(x) for x in outs) - sum(salary(x) for x in ins)
+                purpose = ("upgrade" if best_in >= best_out + 2.0 else
+                           "dump" if shed >= 0.08 * CAP_2034 and best_in < best_out - 2.0 and win_share(team_id) >= 0.5 else None)
+                purposes[team_id] = {"purpose": purpose, "best_out": round(best_out, 1), "best_in": round(best_in, 1),
+                                     "shed_m": round(shed / 1e6, 1), "win_share": round(win_share(team_id), 3)}
+            trade_out["purposes"] = purposes
+            reads: dict[str, list[tuple[float, dict[str, float], str]]] = {}
+            for d in row["departures"]:
+                lad = ladder.get(d["player_id"]) or {}
+                wish = [w.get("team_id") for w in lad.get("wish") or []] if lad.get("stage") == "wants_out" else None
+                asked = None if wish is None else ("wish" if d["to"] in wish else "elsewhere")
+                dep = {**d, "asked": asked, "purpose": purposes[d["from"]]["purpose"]}
+                trade_out["departures"].append({k: dep.get(k) for k in ("name", "from", "to", "tenure", "icon", "deal_days",
+                                                                         "friends_there", "titles_there", "standing", "kinds",
+                                                                         "asked", "purpose")})
+                for p in active.get("players", []):
+                    pid = p["id"]
+                    if p.get("team_id") != d["from"] or pid in moved or pid not in morale:
+                        continue
+                    deal = last_new_deal(logs, pid, d["from"], day)
+                    mine = priorities.get(pid) or {}
+                    loyalty = float(mine.get("loyalty", 50.0))
+                    voice = personality(pid)["voice"]
+                    mate = {"standing": standing(expected_minutes(save, pid)),
+                            "bond": next((f["bond"] for f in friends_of(save, pid) if f["id"] == d["player_id"]), 0.0),
+                            "title_together": bool(set(titles_with(save, pid, d["from"])) & set(d["titles_there"])),
+                            "same_boat": (deal is not None and _days(deal, day) <= 180) or ends_now(pid),
+                            "loyalty_scale": 1.25 if loyalty >= 70 else 0.8 if loyalty <= 40 else 1.0,
+                            "voice_scale": {"outspoken": 1.1, "patient": 0.9}.get(voice, 1.0),
+                            "winning_first": winning_first(pid)}
+                    value, pieces = proposed_read(dep, mate)
+                    reads.setdefault(pid, []).append((value, pieces, d["name"]))
+            for pid, rows in reads.items():
+                total = sum(r[0] for r in rows)
+                total = max(total, -READ["read_cap"]) if total < 0 else total
+                now = existing.get(pid, 0.0)
+                if total < 0 and now + total < -READ["combined_cap"]:
+                    total = min(0.0, -READ["combined_cap"] - now)
+                before = float(morale[pid].get("team_confidence", 55.0))
+                line = line_of(pid)
+                trade_out["mates"].append({
+                    "name": players[pid].get("name"), "team": players[pid].get("team_id"), "line": round(line, 1),
+                    "before": round(before, 2), "existing": round(now, 2), "proposal": round(total, 2),
+                    "margin_before": round(before - line, 2), "margin_existing": round(before + now - line, 2),
+                    "margin_with_proposal": round(before + now + total - line, 2),
+                    "crossed_existing": before >= line > before + now,
+                    "crossed_with_proposal": before >= line > before + now + total,
+                    "pieces": [{"left": r[2], "value": r[0], **r[1]} for r in rows],
+                    "stage": (ladder.get(pid) or {}).get("stage") or "content"})
+            out["trades"].append(trade_out)
+            hit = [m for m in trade_out["mates"] if m["proposal"] < -0.05]
+            print(day, row["teams"], [d["name"] for d in row["departures"]], purposes,
+                  f"teammates read it: {len(hit)}, mean {sum(m['proposal'] for m in hit) / max(1, len(hit)):.2f},"
+                  f" worst {min((m['proposal'] for m in hit), default=0):.2f};"
+                  f" crossed today {sum(m['crossed_existing'] for m in trade_out['mates'])},"
+                  f" with the proposal {sum(m['crossed_with_proposal'] for m in trade_out['mates'])}", flush=True)
+        del canonical, save, active
+    Path(args.out).write_text(json.dumps(out, indent=1, default=str))
+    print("wrote", args.out)
+
+
 def _plus(day: str, days: int) -> str:
     from datetime import date, timedelta
     return (date.fromisoformat(day[:10]) + timedelta(days=days)).isoformat()
@@ -456,8 +658,14 @@ def main(argv: list[str] | None = None) -> int:
     hi = sub.add_parser("history")
     hi.add_argument("--current", default=str(ROOT / "output/p61-loyalty/current/p6_was_dec16.json"))
     hi.add_argument("--out", default=str(ROOT / "output/p61-loyalty/trades_history.json"))
+    de = sub.add_parser("design", help="dry-run the proposed locker-room read on the replayed trades")
+    de.add_argument("--window", default=str(ROOT / "output/p61-loyalty/trades_window.json"))
+    de.add_argument("--current", default=str(ROOT / "output/p61-loyalty/current/p6_was_dec16.json"))
+    de.add_argument("--margins", nargs="*", help="also report the league's margins on these saves")
+    de.add_argument("--out", default=str(ROOT / "output/p61-loyalty/design_dryrun.json"))
     args = parser.parse_args(argv)
-    {"snapshots": cmd_snapshots, "feb05": cmd_feb05, "trades": cmd_trades, "history": cmd_history}[args.cmd](args)
+    {"snapshots": cmd_snapshots, "feb05": cmd_feb05, "trades": cmd_trades, "history": cmd_history,
+     "design": cmd_design}[args.cmd](args)
     return 0
 
 

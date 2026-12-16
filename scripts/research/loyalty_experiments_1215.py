@@ -37,15 +37,15 @@ EXPERIMENTS: dict[str, dict[str, Any]] = {
                 "back": ["rookie_player_2030-team-bkn-yusuf-mokoena"]},
     "icon": {"what": "AJ Dybantsa (8 seasons, franchise icon, two titles here, close friend of four teammates, the "
                      "owner's favourite) for San Antonio's closest salary", "from": WAS, "to": "team_sas",
-             "out": ["player_was-aj-dybantsa"], "back": "closest_salary"},
+             "out": ["player_was-aj-dybantsa"], "back": "closest_salary", "search": True},
     "promise": {"what": "Kasparas Jakucionis (extended Dec 21 with a no-trade promise, close friend of five) for "
                         "Oklahoma City's closest salary", "from": WAS, "to": "team_okc",
-                "out": ["player_mil-kasparas-jakucionis"], "back": "closest_salary"},
+                "out": ["player_mil-kasparas-jakucionis"], "back": "closest_salary", "search": True},
     "dump": {"what": "Efe Fall II (drafted here, four seasons, close friend of five, $18.5M) for Chicago's cheapest "
                      "player: a salary dump", "from": WAS, "to": "team_chi",
              "out": ["rookie_player_2030-team-was-efe-fall-ii"], "back": "cheapest"},
     "det_icon": {"what": "an AI team below the limits: Detroit's longest-serving star for New York's closest salary",
-                 "from": "team_det", "to": "team_nyk", "out": "longest_star", "back": "closest_salary"},
+                 "from": "team_det", "to": "team_nyk", "out": "longest_star", "back": "closest_salary", "search": True},
 }
 
 
@@ -121,7 +121,26 @@ def make_trade(canonical: dict[str, Any], path: Path, spec: dict[str, Any]) -> d
         out_ids = [max(rows, key=lambda r: (r[0]["seasons"], r[1]["id"]))[1]["id"]]
     out_salary = sum(salary(active, pid, season) for pid in out_ids)
     back = spec.get("back")
-    if back == "closest_salary":
+    if back == "closest_salary" and spec.get("search"):
+        # The first partner (the named team, then the rest) whose closest salary makes a trade the cap rules allow:
+        # the trade is forced past the computer's answer, never past the salary rules (apply re-checks them).
+        order = [dst] + sorted(t["id"] for t in active.get("teams", []) if t["id"] not in (src, dst))
+        found = None
+        for team_id in order:
+            for player in sorted(roster(active, team_id), key=lambda p: (abs(salary(active, p["id"], season) - out_salary), p["id"]))[:2]:
+                specs = [{"team": src, "recipient": team_id, "assets": [{"kind": "player", "id": x} for x in out_ids]},
+                         {"team": team_id, "recipient": src, "assets": [{"kind": "player", "id": player["id"]}]}]
+                act2, assets2, _ = compile_pick_rules(active, [], specs)
+                trial = evaluate_trade(act2, src, team_id, assets2[0], assets2[1], seed=1, date=today, context_ready=True)
+                if (trial.get("legality") or {}).get("status") == "legal":
+                    found = (team_id, player["id"])
+                    break
+            if found:
+                break
+        if not found:
+            raise SystemExit(f"no legal closest-salary partner for {out_ids}")
+        dst, back = found[0], [found[1]]
+    elif back == "closest_salary":
         back = [min(roster(active, dst), key=lambda p: (abs(salary(active, p["id"], season) - out_salary), p["id"]))["id"]]
     elif back == "cheapest":
         back = [min((p for p in roster(active, dst) if salary(active, p["id"], season) > 0),
@@ -142,7 +161,7 @@ def make_trade(canonical: dict[str, Any], path: Path, spec: dict[str, Any]) -> d
     if result.get("status") == "applied":
         write_save(path, save)
     names = {p["id"]: p.get("name") for p in active["players"]}
-    return {"out": [names.get(x, x) for x in out_ids], "out_ids": out_ids, "back": [names.get(x, x) for x in back],
+    return {"partner": dst, "out": [names.get(x, x) for x in out_ids], "out_ids": out_ids, "back": [names.get(x, x) for x in back],
             "back_ids": back, "out_salary": out_salary, "back_salary": sum(salary(active, x, season) for x in back),
             "computer_answer": answer, "status": result.get("status"), "promises_broken": result.get("promises_broken"),
             "forecast": forecast}
@@ -161,10 +180,16 @@ def run(name: str, canonical: dict[str, Any]) -> dict[str, Any]:
     teams = [WAS] + ([spec["to"]] if spec.get("to") and spec.get("to") != WAS else [])
     if spec.get("from") and spec["from"] not in teams:
         teams.insert(0, spec["from"])
+    if name == "control":   # the no-trade baseline measures every team an experiment touches (searched partners too)
+        partners = {json.loads(f.read_text()).get("trade", {}).get("partner") for f in OUT.glob("*.json")} if OUT.exists() else set()
+        teams = sorted({t for e in EXPERIMENTS.values() for t in (e.get("from"), e.get("to")) if t} | {WAS} | {t for t in partners if t})
     record: dict[str, Any] = {"name": name, "what": spec["what"], "days": DAYS, "seed": SEED}
     record["before"] = measure(canonical, path, teams, [], start)
     if name != "control":
         record["trade"] = make_trade(canonical, path, spec)
+        if record["trade"]["partner"] not in teams:     # a searched partner: measure it from here on
+            teams.append(record["trade"]["partner"])
+            record["before"]["teams"][record["trade"]["partner"]] = None
         record["right_after"] = measure(canonical, path, teams, record["trade"]["out_ids"], start)
     began = time.time()
     # The base day (Feb 5 2035) is the trade deadline: the sim stops there until the deadline is confirmed, as the
@@ -180,10 +205,70 @@ def run(name: str, canonical: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
+def summarize() -> None:
+    """Print each experiment against the no-trade control: team numbers, the source team's players who stayed, the
+    traded players, and anything that reached a later decision (complaint-ladder steps, news, owner, agencies)."""
+    control = json.loads((OUT / "control.json").read_text())
+    for path in sorted(OUT.glob("*.json")):
+        rec = json.loads(path.read_text())
+        if rec["name"] == "control":
+            continue
+        trade = rec["trade"]
+        src = EXPERIMENTS[rec["name"]]["from"]
+        print(f"\n== {rec['name']}: {rec['what']}")
+        print(f"   out {trade['out']} (salary {trade['out_salary'] / 1e6:.1f}M) back {trade['back']} "
+              f"({trade['back_salary'] / 1e6:.1f}M); computer would accept: {trade['computer_answer']['accepted_by_all']}; "
+              f"promises broken: {trade['promises_broken']}; sim {rec['sim']}")
+        for tid, team in rec["after"]["teams"].items():
+            base = control["after"]["teams"].get(tid) or {}
+            print(f"   {tid}: morale {rec['before']['teams'][tid]['morale']} -> {rec['right_after']['teams'][tid]['morale']}"
+                  f" -> {team['morale']} (control {base.get('morale')}); record {team['record']} (control {base.get('record')});"
+                  f" place {(rec['before']['teams'][tid]['place'] or {}).get('value')} -> {(team['place'] or {}).get('value')}"
+                  f" (control {(base.get('place') or {}).get('value')})")
+            notes = [r for r in (team["place"] or {}).get("recent") or [] if r.get("date", "") > "2035-02-04"]
+            if notes:
+                print(f"      place notes: {notes}")
+        rows = []
+        for pid, now in rec["after"]["teams"][src]["players"].items():
+            before = rec["before"]["teams"][src]["players"].get(pid)
+            right = rec["right_after"]["teams"][src]["players"].get(pid)
+            base = (control["after"]["teams"].get(src) or {}).get("players", {}).get(pid)
+            if not before or not right or pid in trade["out_ids"]:
+                continue
+            hit = {k: round((right[k] or 0) - (before[k] or 0), 2) for k in ("team_confidence", "overall", "role_satisfaction")}
+            gap = {k: round((now[k] or 0) - ((base or {}).get(k) or 0), 2) for k in ("team_confidence", "overall", "mood")} if base else {}
+            rows.append((hit["team_confidence"], now["name"], hit, before["mood"], right["mood"], now["mood"],
+                         (base or {}).get("mood"), now["stage"], (base or {}).get("stage"), gap))
+        print("   players who stayed (trade-day change; mood before -> right after -> after 28 days (control); stage (control); after minus control):")
+        for row in sorted(rows):
+            print(f"      {row[1]:<24} {row[2]}  mood {row[3]} -> {row[4]} -> {row[5]} ({row[6]})  {row[7]} ({row[8]})  {row[9]}")
+        for pid in trade["out_ids"] + trade["back_ids"]:
+            b = next((t["players"].get(pid) for t in rec["before"]["teams"].values() if pid in t["players"]), None)
+            r = next((t["players"].get(pid) for t in rec["right_after"]["teams"].values() if pid in t["players"]), None)
+            a = next((t["players"].get(pid) for t in rec["after"]["teams"].values() if pid in t["players"]), None)
+            if b and r and a:
+                print(f"   moved {a['name']:<22} confidence {b['team_confidence']} -> {r['team_confidence']} -> {a['team_confidence']};"
+                      f" mood {b['mood']} -> {r['mood']} -> {a['mood']}; stage {a['stage']} ({a['concern']})")
+        base_events = {(e.get("player_id"), e.get("date"), e.get("stage")) for e in control["after"]["events"]}
+        extra = [e for e in rec["after"]["events"] if (e.get("player_id"), e.get("date"), e.get("stage")) not in base_events]
+        print(f"   complaint-ladder steps not in the control: {len(extra)}")
+        for e in extra[:12]:
+            print(f"      {json.dumps(e, default=str)[:220]}")
+        news = [n for n in rec["after"]["news"] if n not in control["after"]["news"]]
+        print(f"   news not in the control: {news[:8]}")
+        print(f"   owner meter {rec['after']['owner_meter']} (control {control['after']['owner_meter']}); "
+              f"owner events {rec['after']['owner_events']}; agencies changed: "
+              f"{rec['after']['agencies'] != control['after']['agencies']}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", nargs="*", default=list(EXPERIMENTS))
+    parser.add_argument("--summarize", action="store_true", help="compare the finished experiments with the control")
     args = parser.parse_args()
+    if args.summarize:
+        summarize()
+        return 0
     from nba_gm_data.app_actions import load_app_canonical
     canonical = load_app_canonical(ROOT)
     for name in args.only:
