@@ -9318,6 +9318,8 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     view["talk_id"] = (offer.get("proposal") or {}).get("id") or offer.get("id")
     package = talks.current_package(talk)
     if package is not None:
+        # PASS61-DESK: the deal on the table as the trade workspace puts it in its tiles (teams, asset ids, conditions).
+        view["table_deal"] = talks.table_package(package)
         if talk.get("kind") == "offer" or (table.get("agreed") and package.get("transfers")):
             # PASS61-DESK: a three-team deal of yours they said yes to is checked the way it runs, in any talk.
             from .trade_offers import offer_candidate

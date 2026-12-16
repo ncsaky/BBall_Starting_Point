@@ -17,6 +17,11 @@
 
    Hooks: renderTradeBuilder calls TradeHelp.afterBuilder(body, {view, multi, candidate}); wireOfferButtons calls
    TradeHelp.wireOffers(root, offers); tradeDealTile asks TradeHelp.redirectControl(asset) for an incoming player.
+
+   PASS61-DESK: all of it works inside a conversation open in the Builder (trade-offer.js). Redirect shows on the
+   players coming to you in their offer or counter; "Use this" puts the three-team deal in the tiles with the talk's
+   team still the main partner, and Send counter offers it for real to every team in it. "Send X elsewhere" on an
+   inbox card opens that conversation in the Trade Room first. Find pick years reads the private Check's answers.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -227,7 +232,8 @@
   }
 
   async function loadLegs(legs, rules, undo) {
-    await g("inspectFinderMultiTeam")(null, legs);
+    // PASS61-DESK: in a conversation the talks' team stays the main partner (its column stays open).
+    await g("inspectFinderMultiTeam")(null, legs, globalThis.TradeOffer?.active?.()?.partner || "");
     state.tradePickRules = (rules || []).map((rule, i) => ({...rule, key: rule.key || `condition-${i + 1}`, enabled: true,
       fallback_pick_ids: [...(rule.fallback_pick_ids || [])]}));
     state.tradeHelpUndo = undo;
@@ -240,7 +246,13 @@
     await loadLegs(item.legs, item.pick_rules, {kind: "builder", saved: snapshot()});
   }
 
-  async function useFromOffers(item) {
+  async function useFromOffers(item, view, offer) {
+    // PASS61-DESK: a conversation opens in the Trade Room first; the three-team deal goes in its tiles, to check and
+    // send as your counter (its column has the way back to their offer and to the inbox).
+    if (offer?.talk && globalThis.TradeOffer?.open && await globalThis.TradeOffer.open(offer)) {
+      await loadLegs(item.legs, item.pick_rules, null);
+      return;
+    }
     if (!g("openTradeRoomModal")) return;
     await g("openTradeRoomModal")("builder");
     if (state.modal?.kind !== "tradeRoom") return;
@@ -307,7 +319,7 @@
     if (view !== "deal" || !body) return;
     const aside = body.querySelector(".tr-verdict");
     if (!aside) return;
-    if (!multi && !state.tradeTalkCounter) wireRedirect(body);
+    if (!multi) wireRedirect(body);
     const undo = state.tradeHelpUndo;
     if (undo) {
       const back = document.createElement("button");
@@ -322,8 +334,10 @@
     }
     const userSide = (g("tradeWorkspaceParticipants")?.() || []).find((row) => row.team === userAbbrev());
     const sendsPicks = (userSide?.selected || []).some((asset) => asset.kind === "pick");
+    // A private Check carries each team's read, not its yes (PASS61-DESK: "Would likely accept" is the only yes).
     const answers = (candidate?.evaluations || []).filter((row) => !isUser(row.perspective_team_id));
-    if (multi && candidate?.proposal?.transfers && sendsPicks && answers.some((row) => !row.accepted)) {
+    const short = answers.some((row) => (row.read ? row.read.band !== "yes" : !row.accepted));
+    if (multi && candidate?.proposal?.transfers && sendsPicks && short) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "tr-button th-open";
@@ -368,7 +382,7 @@
       const row = sendButtons(incomingPlayers(deal));
       if (!row) return;
       card.insertAdjacentHTML("beforeend", row);
-      wireSend(card, deal, () => [...card.children].filter((node) => !node.matches("header, .th-panel")), card, useFromOffers);
+      wireSend(card, deal, () => [...card.children].filter((node) => !node.matches("header, .th-panel")), card, (item, view) => useFromOffers(item, view, offer));
     });
   }
 
