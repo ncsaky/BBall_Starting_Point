@@ -47,6 +47,8 @@ def request_simulation_stop_from_game() -> None:
     """Stop at the end of the day, exactly as the Stop button does."""
     event = _stop_event.get()
     if event is not None:
+        if isinstance(event, SimulationStop):
+            event.by_game = True   # PASS61-STOP: the game has a reason of its own to show; its day is never dropped
         event.set()
 
 
@@ -115,6 +117,7 @@ class SimulationStop(Event):
     def __init__(self) -> None:
         super().__init__()
         self.by_user = False
+        self.by_game = False
         self.shown = False
 
     def stop_by_user(self) -> None:
@@ -131,7 +134,8 @@ def first_day_may_drop() -> bool:
     or call), and the game has no reason of its own to stop that it means to show (a hurt player, an agent's call).
     Then the first day can be dropped instead of played out, saved and shown (save.drop_first_day_if_stopped)."""
     event = _stop_event.get()
-    if not (isinstance(event, SimulationStop) and event.is_set() and event.by_user and not event.shown):
+    if not (isinstance(event, SimulationStop) and event.is_set() and event.by_user
+            and not event.by_game and not event.shown):
         return False
     watch = _watch.get() or {}
     return not (watch.get("injuries") or watch.get("talks"))

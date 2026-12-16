@@ -1,6 +1,6 @@
 # PASS61-STOP · Pass 6.1 worker STOP: how long Stop really takes (Dec 15)
 
-Progress: 6/8 - proving the first-day drop gives identical saves
+Progress: 8/8 - merging the pass branch, final tests and the report
 
 ## Brief (from the coordinator, Dec 15; the user's words quoted)
 "Independent investigation — simulation Stop. Measure the remaining delay from pressing Stop through acknowledgment,

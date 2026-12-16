@@ -74,6 +74,18 @@ class FirstDayDropTests(unittest.TestCase):
         self.assertEqual((result["through_date"], days), ("2026-11-29", ["2026-11-29"]))
         write.assert_called_once()
 
+    def test_any_stop_the_game_asked_for_keeps_the_day_whatever_it_noted(self):
+        stop = SimulationStop()
+
+        def game_then_user(target):
+            request_simulation_stop_from_game()   # a reason of the game's own, kept anywhere (or nowhere) in the watch
+            stop.stop_by_user()
+
+        result, days, write = self.run_days(self.fixture(), stop, before_check=game_then_user)
+        self.assertEqual((result["through_date"], days), ("2026-11-29", ["2026-11-29"]))
+        self.assertTrue(stop.by_game)
+        write.assert_called_once()
+
     def test_once_a_game_or_offer_has_been_shown_the_day_is_finished(self):
         stop = SimulationStop()
 
