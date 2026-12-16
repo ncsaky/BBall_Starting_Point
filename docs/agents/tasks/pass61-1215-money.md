@@ -1,6 +1,6 @@
 # PASS61-MONEY · What signing one player leaves for the next; contract results reach the user (Pass 6.1 worker, Opus)
 
-Progress: 1/10 - reading the rules, the brief and the code
+Progress: 3/10 - running Wallace's real re-signing paths on a June 2035 copy
 
 ## Plan (M = 10)
 1. Read rules, AGENTS.md, style guide, Pass 6 report, CALL / offer notes. Make this file.
@@ -96,4 +96,20 @@ browser tests for touched GUI. Report at the top of this file per the rules, dec
 - One heavy job at a time, nice -n 10. No run_tests_parallel. No Azure. No financial-rule changes.
 
 ## Resume state
-- Dec 15: task file made. Nothing else yet.
+- Dec 15 (before a usage-limit stop): steps 1-2 done, Part 2 user case reproduced. Scratch scripts in
+  `output/p61-money/probe/` (look.py, dec19_paths.py, jak_repro.py, wallace_hypo.py, to_june.py). Copies:
+  `pristine/` (untouched Dec 19), `work_a/` (Jakucionis extended $28M x 2 via talks, now Dec 21),
+  `pristine_dec21/` (save_copy of work_a: Dec 21 with the extension), `summer/` (pristine_dec21 simmed headless to
+  Jun 17 2035, re_signing phase; 309 s), `user_backup_read/mar08/save.json` (read-only extract of the user's backup).
+- Numbers reproduced exactly: after Jakucionis's $28M x 2, 2035-36 tax payroll $358.25M (11 players), $39.15M under
+  the second apron ($397.39M), $16.43M under the first ($374.68M), $1.04M under the tax line ($359.28M); no hard cap
+  for 2035-36 (2034-35 is hard-capped at the first apron: full mid-level used Jun 29 2034).
+- Wallace: full Bird for 2035-36 (4 seasons since 2031-32, previous $29.21M), limit $103.5M (35% max), 5 years, 8%.
+  cap_ledger.quote at $70M x 4/5 for 2035-36: ok via Bird, apron payroll $428.25M ($30.85M over the second apron).
+  Tax at $428.25M: $191.39M (+$11.48M payout given up = $202.87M). Extension today: first-year limit $40.89M (140%
+  of salary), but the game caps every extension season at second-apron room: $39.15M after Jakucionis (was $40.89M);
+  he waits for free agency either way; $70M extension refused ("between $1.8M and $40.8M").
+- Part 2 repro (jak_repro.py on work_a): delayed extension answer on Dec 21 = two news lines ("WAS extends ..." and
+  "... agreed to an extension."), no notice, no stop.
+- Next: summer paths on copies of `summer/` (re-sign Wallace $70M; mid-level first then Wallace; Wallace then
+  mid-level; salary-adding trade over the second apron), then the payroll-room action + module, then Part 2.
