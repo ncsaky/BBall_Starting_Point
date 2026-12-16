@@ -556,7 +556,22 @@
     const nego = active();
     if (!desk || !nego) return;
     const thread = desk.querySelector(".tn-thread");
-    if (thread) thread.scrollTop = thread.scrollHeight;
+    if (thread) {
+      thread.scrollTop = thread.scrollHeight;
+      // The read and the fit lines come in after the column is drawn and take the thread's room: the latest line stays
+      // in view, unless you have scrolled back through the talk.
+      // (Only your own scrolling counts: the column shrinking the thread fires a scroll event of its own first.)
+      let pinned = true, yours = false;
+      ["wheel", "touchstart", "pointerdown", "keydown"].forEach((name) => thread.addEventListener(name, () => { yours = true; }, {passive: true}));
+      thread.addEventListener("scroll", () => { if (yours) pinned = thread.scrollTop + thread.clientHeight >= thread.scrollHeight - 6; }, {passive: true});
+      if (typeof ResizeObserver === "function") {
+        const watch = new ResizeObserver(() => {
+          if (!thread.isConnected) watch.disconnect();
+          else if (pinned) thread.scrollTop = thread.scrollHeight;
+        });
+        watch.observe(thread);
+      }
+    }
     desk.querySelectorAll("[data-talk-move]").forEach((button) => button.addEventListener("click", () => {
       move(button.dataset.talkMove, {player_id: button.dataset.talkPlayer || undefined, all: button.hasAttribute("data-talk-all") || undefined,
         scope: button.dataset.talkScope || undefined}).catch(fail);
