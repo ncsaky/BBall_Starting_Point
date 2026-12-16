@@ -1,6 +1,6 @@
 # PASS61-STOP · Pass 6.1 worker STOP: how long Stop really takes (Dec 15)
 
-Progress: 1/8 - reading the Stop path end to end
+Progress: 3/8 - measuring Stop on copies (ordinary days, busy market days, playback)
 
 ## Brief (from the coordinator, Dec 15; the user's words quoted)
 "Independent investigation — simulation Stop. Measure the remaining delay from pressing Stop through acknowledgment,
@@ -29,5 +29,22 @@ How (coordinator):
   app_actions.py (advance_save path), request_lanes.py, save-timing parts of save.py only if evidence demands, tests.
 - Not: gui/app-sim-watch.js, sim_watch.py (MONEY), Trade Room, contract files.
 
+## Plan (M = 8)
+1. Read the Stop path (page, server, day loop, save write, rebuild of Home's data). (done)
+2. Instruments: timed server wrapper, page probe, headless driver, timeline script (output/p61-stop/tools/). (done)
+3. Baseline measurements on copies: Dec 19 (ordinary), Feb 2 (Feb 3-5 = busiest market days), playback.
+4. Find where the time goes (stopwatches).
+5. Implement safe, evidence-backed improvements.
+6. Determinism proof (stopped at D then continued == straight through) and save integrity checks.
+7. Before/after, interleaved, old code on 8818 vs new on 8816.
+8. Tests, report, WIP commit.
+
 ## Resume state
 - Dec 15 20:45: worktree clean at 695f337a; task file made; reading code. Memory 71% free, disk 29 GB free.
+- Dec 15 21:00: tools in `output/p61-stop/tools/`: `serve_stop.py` (server with stopwatches, log
+  `logs/server-<new|old>.jsonl`), `probe.js` (page marks), `stopdrive.mjs` (one sim + one Stop), `run1.sh` (fresh copy
+  per run), `batch.sh`, `server.sh <new|old>`, `timeline.py`. Local bases in `output/p61-stop/base/`: `stop_was_dec19`,
+  `stop_was_feb05`, `stop_was_feb02` (dec19 simmed headless to Feb 2 2035; next three days are the busiest market
+  days: 4, 7, 18 AI trade slots). Frozen old code: detached worktree `.claude/worktrees/p61-stop-before` (695f337a).
+- First trace (Dec 19, Stop while day 3 shows): 7.3 s = finish the day's AI market 2.7 + save 1.0 + rebuild Home's
+  data 3.0 + page 0.6. No pace waits (the server is behind the page on these days).
