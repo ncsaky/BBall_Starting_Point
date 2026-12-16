@@ -63,3 +63,8 @@ How (coordinator):
   every file of the save untouched (tools/drop_files.py: sizes, hashes, times). Found (not from this change): Feb 2 -> 5
   stopped after Feb 3 then continued differs from straight through in one recorded number of one trade negotiation
   (NOP-LAL over Noa Essengue, round gap 1.06 vs 0.55; trade_market.py observer); checking it on the old code.
+- Dec 15 23:40: old code (p61-stop-before) shows the same one-number negotiation gap on Feb 2 -> 5 stopped after Feb 3:
+  pre-existing, not from this pass. First before/after batch (b1) showed the Stop landing during the day's first game
+  (its setup takes ~1.2 s) after the last safe point: added a third safe point once the first game is played but not
+  yet recorded or shown. Proofs again (runs/proof4-*.log): Dec 19 week and Feb 2 -> 5 dropped there: identical.
+  Batch b1 abandoned; b2 (same cases, one warm-up per server) is the before/after.

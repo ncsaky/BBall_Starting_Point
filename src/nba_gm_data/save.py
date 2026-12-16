@@ -2955,10 +2955,13 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         game_id = str(game.get("externalGameId"))
         if game_id in simulated_game_ids:
             continue
-        # PASS61-STOP: before the first game (after it, a game has been shown and this does nothing). Dropping here
-        # leaves the players moved for tonight in this advance's own copies of the league and the save, never shared.
+        # PASS61-STOP: before the first game, and again once it is played but not yet recorded or shown (the day's
+        # first game carries the night's setup, about a second); after that a game has been shown and these do nothing.
+        # Dropping here leaves the players moved for tonight in this advance's own copies of the league and the save,
+        # never shared, and the game is played again, the same way, by the next sim.
         drop_first_day_if_stopped()
         result = play_save_game(context, game_id, effective_seed, save)
+        drop_first_day_if_stopped()
         record_game_result(save, canonical, game, result)
         add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
         simulated_game_ids.add(game_id)
