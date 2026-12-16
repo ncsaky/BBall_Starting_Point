@@ -1,6 +1,154 @@
 # PASS61-FIT · Richer, engine-checked fit relationships; a fit map you can drag (Pass 6.1 worker, Opus)
 
-Progress: 5/9 - building the richer links (research finding committed)
+Progress: 9/9 - report written; ready for review
+
+## Report (Dec 15): ready for review
+
+**TL;DR**
+- The fit map is free now. You can drag players from the roster onto it and off it, move anyone anywhere (positions are kept per team and map), and put six, seven or more players on it. Any team's map opens from its team page without touching Home or your team.
+- Every relationship comes from a rule the game really applies and was measured in games. A pair can hold several at once (Wembanyama and Castle set each other's screens and also compete for shots), and each one has its own strength in the five it is read in.
+- The current five is labelled "Now: your current five" and every other five is labelled hypothetical. A relationship both fives share at different strengths shows both strengths in the Now, Both and hypothetical views. No game rules changed.
+
+### What changed for the player
+
+**The map**
+- **Dragging:**
+  - Drag a roster player onto the map to add him. Dropping him on a player swaps the two, as before.
+  - Drag a player off the map onto the roster to take him off.
+  - Drag anyone to a new place on the map.
+- **Kept positions:** where you put people is kept for that save, team and map. Your Team's map, the trade map and each other team's map have their own layouts. "Reset layout" puts everyone back.
+- **Keyboard and button ways for every drag:**
+  - The "+" beside each roster name adds that player.
+  - "Take off the map" in his panel, or Delete on his circle, removes him.
+  - Arrow keys move a selected player; Shift makes the steps bigger.
+  - Undo and Reset work as before.
+- **More or fewer than five on the map** ("Seven players on the map"):
+  - Each pair is read in a real five.
+  - Pairs inside your current five are listed once under "In your current five".
+  - Every other pair is listed under "Each in its own five", with its five named ("In a five with Dybantsa, Haliburton and Wallace").
+  - Never six on the floor, no Now/Both switch, and nothing said about the group as one five.
+  - Back to five players, the five is read as one again.
+- **One line per pair:**
+  - The line takes its lead class's colour and carries one icon per relationship, side by side.
+  - Its spoken label lists them all ("Wembanyama & Castle: Ball screens, Shot demand").
+  - Pointing at the line or selecting it lists each relationship with its sentence and strength.
+- **Labels:** the labels of two stacked alternatives now sit beside their circles instead of over them.
+
+**Comparison wording**
+- "Now: your current five" (another team's map: "Now: their current five"). Any other five is labelled "Hypothetical: Jakučionis for Murray-Boyles", or "After the deal (hypothetical)" after a trade. The switch reads Now / Both / Hypothetical.
+- A hypothetical five's panel says "Compared with your current five", then lists Gained, Lost and "Another strength than now".
+- **Shared relationships at different strengths:**
+  - Every view shows both numbers, for example: "Now: sets about 5 in 10 of Dybantsa's ball screens · Hypothetical: about 6 in 10".
+  - Its icon carries a small gold ± mark.
+  - The Both view lists them under "In both fives, at another strength".
+  - A relationship at the same strength in both fives is not flagged.
+
+**Another team's map**
+- Each team page's "Core and roles" tab has a "Fit map ↗" button, styled like Home's.
+- It opens, for example, "Oklahoma City Thunder: fit map": their current five, "Minutes: their coach's minutes", and the line "Their team as their coach plans it: nothing of yours changes."
+- Trying their players is only a preview. Closing the map returns to their page.
+- Checked in the browser: Home still shows Washington, and Your Team's fit read is still Washington's.
+
+### The relationships: research in short
+**How it was measured**
+- The game's own engine (nothing in it changed), on Washington's ten most-used players: all 252 of their fives, against three real opponents, 150 games each.
+- Plus four look-alike tests on other rosters.
+- The full table, with engine paths and inputs, is under Research below.
+
+| Relationship (class) | What the game does | Shown as | Measured (points per 100 possessions) |
+|---|---|---|---|
+| Ball screens (Complement) | Picks each ball screen's screener by how often each teammate screens. The defense picks its coverage by who screens. | Who sets most of a handler's screens in this five, and the coverage his screens draw. Neutral. | Changes the coverage, not the points. A guard's screen draws a switch or show about twice as often as a big's; points per screen play differ by under 0.03. |
+| Pick and roll (Complement) | A roll behind a show or a trap is open more often. | Helps (strict conditions kept). | Small: at most 0.02 points a roll. |
+| Toughest matchup (Cover) | The coach puts his best on-ball defender on their biggest scorer. | Helps, in points per 100. | About +0.2 for Washington's pairs. |
+| Two rim protectors (Overlap) | The game counts a five's best rim protector most and the rest at their average. | Costs, in points per 100. | −0.26 to −0.75: the three biggest pair effects on Washington. |
+| Shot demand (Competition) | Each shot goes to a player by how much he wants the ball. | Neutral, with each player's points a shot. | Shots move between the two. It helps when the better shooter takes them (Dybantsa and Tatum +0.32). |
+
+**What is not drawn as a relationship**
+- **Dropped,** because they were too small or had the wrong sign: drawing their best defender, two stoppers, and the offensive and defensive glass.
+- **Never pair lines:** creation, three-point spacing, perimeter defense, rotations and pace. The game averages these over the five, so they stay notes about a five.
+- **Scale:** five-level quality dwarfs all of this. Washington's fives range over 17 points per 100, and the biggest pair effect is under 1.
+
+**Look-alikes whose relationships differ** (Washington, measured)
+- **Bigs:** Kessler and VanDijk (centres, 81 and 78 overall). Beside Murray-Boyles, Kessler does 0.56 points per 100 worse than VanDijk would. Both overlap with Murray-Boyles at the rim, and Kessler more so.
+- **Forwards:** Murray-Boyles and González (both defensive forwards). Beside Kessler, Murray-Boyles is 0.80 worse. He is the team's second-best rim protector, so he overlaps with Kessler; González does not.
+- **Wings:** González and Tatum beside Dybantsa: −0.60 for Tatum. Tatum and Dybantsa both want the ball, and shots Dybantsa takes from Tatum are worth more (1.05 against 0.93 points a shot).
+- **Guards:** Haliburton and Wallace (point guards, 83 overall each).
+  - Haliburton runs about 9 ball screens a game in these fives (Wallace 3.6), most of them set by Kessler.
+  - Wallace's own screens draw switches and shows.
+  - A real measured difference beside Jakučionis (−0.62) is not explained by any one rule, so the map says nothing about it.
+
+**Examples on the map** (Dec 19 save)
+- **San Antonio:** Wembanyama and Castle each set some of the other's ball screens and compete for shots: one line, two icons.
+- **Memphis:** Boozer and Touray overlap at the rim (costs under 1 point per 100) and compete for shots.
+- **Washington, Jakučionis for Murray-Boyles:**
+  - Kessler sets about 6 in 10 of Dybantsa's screens (now about 5) and 6 in 10 of Haliburton's (now 4).
+  - The two-rim-protector cost (about 2 points per 100) is gone.
+  - Haliburton and Dybantsa's shot demand stays about 6 in 10 and is not flagged.
+- **League-wide:** across the 30 teams' current fives, 12 pairs hold more than one relationship. By kind: ball screens 54, shot demand 29, pick and roll 8, two rim protectors 5, toughest matchup 1.
+- **Fewer, more specific lines:**
+  - Washington's whole-roster read now lists 10 relationships instead of 31.
+  - Most of the cut lines were "who screens for whom" and shot-demand lines repeated for pairs read in guessed fives (9 and 8), plus second screeners for the same handler and the two old "stopper" lines.
+
+### Evidence
+Screenshots are in `.claude/worktrees/p61-fit/output/p61-fit/shots/`, at 1280x720 and 1440x900.
+- **Before** (`before-1280/`, `before-1440/`, the Pass 6 code): map, hypothetical, both, now, and the team page with no Fit map button.
+- **After** (`after-1280/`, `after-1440/`):
+  - `map.png` ("Now: your current five"), `hypothetical.png`, `now.png`.
+  - `both.png`, `both-pair.png`: Kessler with Dybantsa and Haliburton in both fives, both strengths shown.
+  - `moved.png` then `moved-after-reload.png`: Wallace dragged to a new place, still there after a page reload.
+  - `seven.png`: VanDijk dragged on from the roster and Joksimovic added by his button, seven on the map.
+  - `drag-off.png`: Joksimovic dragged off, six on the map.
+  - `team-page.png` (the Fit map button), `other-team-map.png` (Oklahoma City), `home-after.png` (Home still Washington).
+  - `sas-pair.png`, `mem-pair.png`: pairs with two relationships.
+- **Research data:** `output/p61-fit/research/`. The script is `scripts/research/fit_pairs_1215.py`.
+
+### Tests run
+- **Python, focused** (nice -n 10): 93 tests, all pass.
+  - `test_fit_map`: 21 tests, six of them new. They cover several relationships per pair, tones and strengths per five, screens only in a named five, a group read pair by pair, another team's read, and the old link being gone.
+  - Also run: `test_lineup_fit`, `test_pair_fit`, `test_roster_fit`, `test_team_fit`, `test_team_page`, `test_rookie_fit`, `test_lineup_roles`.
+- **Browser:**
+  - New `tests/fit_map_free.test.cjs`, 7 tests:
+    - several relationships on one line;
+    - a shared relationship's two strengths in Now, Both and hypothetical;
+    - a deal's five, and a five made from it;
+    - positions kept and reset;
+    - a group of six or seven, with players taken off by Delete, by button, or by Undo;
+    - another team's map;
+    - the team page button.
+  - Updated `tests/fit_map_compare.test.cjs`.
+  - Then every browser test once: 1,111 pass, 0 fail.
+- **The full Python suite was NOT run** (workers don't run it). It should run before merging, since `app_actions.py` changed.
+
+### Speed
+- Each read behind a drag takes about 0.02 s once the first read is done (groups of 4 to 8 players).
+- Another team's first read takes 0.7 s.
+- The very first fit read after the server starts takes about 26 s on this save. That is pre-existing: 27.7 s with the Pass 6 code, mostly the 50 bench swaps and the league ladders.
+
+### Decisions and open questions
+1. Ball screens and shot demand are drawn as neutral facts, with no "helps" or "costs". The games showed who screens changes the coverage, not the points, and shared shots cost nothing in themselves. If the user wants only lines that help or cost, a filter could hide the neutral ones.
+2. The toughest-matchup relationship is rare (one current five in the league). It needs a clearly better on-ball defender taking their top scorer off a much weaker one.
+3. With more than five on the map, a pair in your current five is read in it. Any other pair is read in the five the two would most likely share, players on the map first.
+4. Positions are kept in the browser (per save, team and map), not in the save file, so they don't travel with a save to another computer.
+5. A measured difference that no single rule explains (Haliburton or Wallace beside Jakučionis) is left unsaid rather than guessed.
+
+### Files touched
+- `src/nba_gm_data/fit_map.py`: relationships with a tone and a strength per five; the group read; another team's read.
+- `src/nba_gm_data/app_actions.py`: `lineup_fit` takes `team` and `group`; another team gets their coach's minutes.
+- `src/nba_gm_data/gui/fit-map.js` and `fit-map.css`: the free map, the wording, both strengths, the group panel, the team page button style.
+- `src/nba_gm_data/gui/home-depth.js`: Home's map passes its team and layout name.
+- `src/nba_gm_data/gui/team-page.js`: the Fit map button on Core and roles.
+- `src/nba_gm_data/gui/index.html`: cache tags.
+- `scripts/research/fit_pairs_1215.py` (new).
+- `tests/fit_map_free.test.cjs` (new), `tests/fit_map_compare.test.cjs`, `tests/test_fit_map.py`.
+- **Not touched:** anything the simulation reads (`stage2/`), `pair_fit.py`, `lineup_fit.py`, `roster_fit.py`, `trade-fit.js`.
+
+### Seams
+- **Trade Room:** `trade-fit.js` is unchanged.
+  - `FitMap.load` and `FitMap.open` keep their API. The new options are optional: `team`, `layout`, `foreign`, `request`, `title`.
+  - The trade map keeps its own layout.
+  - A sixth player on the trade map reads a group with the trade's players in and out.
+- **Team page roster:** the bench rows under Guards, Wings and Bigs are cramped at 1280 and 1440 (one word per line, labels overlapping). The before shots show the same, so it is not from this task.
+- **First fit read:** about 26 s after a server start (pre-existing; see Speed).
 
 ## Plan (M = 9)
 1. Read the rules, notes, approved player model and the existing fit code.
@@ -187,3 +335,7 @@ Several relationships per pair, each a row {kind, class, side, tone, strength fo
   per-five strength (rim overlap and cover in points per 100 from the engine formulas, screens as share, shot demand
   with the share rule), drop "stopper"; then fit-map.js (drag on/off, stable positions, >5 players, other team's map,
   comparison wording), lineup_fit `team`, team page button, tests, screenshots.
+- Dec 15 late: Phase B done and committed (relationships with tone and per-five strength, free map, groups, other
+  team's map from its team page, comparison wording, both strengths in every view). Tests: fit Python modules (93) and
+  every browser test (1,111) pass; screenshots before/after at both sizes in output/p61-fit/shots/. Report at the top.
+  Server on 8812 stopped. Nothing left but review.

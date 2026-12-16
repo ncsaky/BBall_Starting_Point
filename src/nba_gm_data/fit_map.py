@@ -10,8 +10,8 @@ agency. Three layers, kept apart and labelled:
   takes their top scorer so a weaker defender guards someone easier), Overlap (two players doing one job with
   diminishing returns: two rim protectors) and Competition (two players who both want a large share of the shots).
   Each row says how strong it is in this five: a share of the handler's screens or of the five's shots, or points per
-  100 possessions worked out from the engine's own formula (two rim protectors, the cover, shot demand), so the same
-  pair can be stronger in one five than in another.
+  100 possessions worked out from the engine's own formula (two rim protectors, the cover), so the same pair can be
+  stronger in one five than in another. Shot demand claims no points: the share rule matched the games only loosely.
   Team-wide skills (creation, three-point spacing, perimeter defense, rotations, pace) enter the engine as five-man
   averages: they are never drawn as a link between two players.
 - Notes for a five: the few team-level facts that stand out for these five (who takes the shots, who anchors the rim,
