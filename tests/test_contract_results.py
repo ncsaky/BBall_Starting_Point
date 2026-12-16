@@ -265,6 +265,68 @@ class FreeAgentTests(unittest.TestCase):
             self.assertEqual(alerts, [("market_closed", False)] if told else [])
 
 
+class OtherContractResultTests(unittest.TestCase):
+    """Results outside the talks: an offer sheet settled, a qualifying offer taken, a two-way player at his limit."""
+
+    def test_your_offer_sheet_matched_or_your_player_gone_on_the_clock_tells_once(self):
+        import test_offer_sheets as tos
+        from nba_gm_data import offer_sheets as os_
+        for user, expire, what in (("b", False, "sheet_matched"), ("t", True, "sheet_lapsed"), ("x", False, None)):
+            league, save, sheet = tos.Matching("test_the_deadline_and_who_decides").signed(user_team=user)
+            save["state"]["current_date"] = sheet["match_deadline"]
+            with patch("nba_gm_data.save.canonical_with_save", return_value=league):
+                os_.resolve_due({}, save, expire_user=expire)
+            told = results(save)
+            if what is None:
+                self.assertEqual(told, [], "another team's sheet is only news")
+                continue
+            [alert] = told
+            self.assertEqual((alert["what"], alert["stops"], alert["team_id"], alert["button"]), (what, False, user, "See him"))
+            self.assertEqual(alert["line"], "3 years, $56.7M")
+            # The sheet's own headline is the news line: the notice adds none.
+            self.assertEqual([n["headline"] for n in save["news_items"]].count(alert["text"]), 1)
+            self.assertEqual(talks_news(save), [])
+
+    def test_your_restricted_free_agent_taking_his_qualifying_offer_tells_once(self):
+        import test_offer_sheets as tos
+        from nba_gm_data import offseason_decisions as od
+        for user, told in (("t", True), ("b", False)):
+            league, save = tos.world(user_team=user)
+            with patch("nba_gm_data.save.canonical_with_save", return_value=league):
+                self.assertTrue(od.accept_qualifying_offer({}, save, "rfa", "test"))
+            alerts = results(save)
+            self.assertEqual(len(save["news_items"]), 1)
+            if not told:
+                self.assertEqual(alerts, [])
+                continue
+            [alert] = alerts
+            self.assertEqual((alert["what"], alert["stops"], alert["title"], alert["line"]),
+                             ("qo_signed", False, "Young Wing took his qualifying offer", "$7.0M for one year"))
+            self.assertEqual(alert["text"], save["news_items"][0]["headline"])
+
+    def test_your_two_way_at_his_game_limit_stops_a_watched_sim(self):
+        import test_roster_edge as tre
+        from nba_gm_data import two_way as tw
+        for user, stops in (("t", True), ("human", False)):
+            league, save = tre.world(today="2027-11-01", phase="regular_season", count=11, user_team=user)
+            save["meta"]["season"] = tre.SEASON
+            tw.sign(save, tre.player(league, "fa_0"), "t", when="2027-10-01")
+            rec = tw.contracts(save)["fa_0"]
+            rec["active_games"] = {tre.SEASON: int(rec["active_limit"][tre.SEASON]) - 1}   # one game from his limit
+            with progress_listener(lambda e: None, stop_event=threading.Event()):
+                tw.undress(save, league, [("t", "fa_0")], "2027-11-01")
+                self.assertEqual(simulation_stop_requested(), stops)
+                stopped = talk_stops()
+            alerts = results(save)
+            if not stops:
+                self.assertEqual((alerts, stopped), ([], []))
+                continue
+            [alert] = alerts
+            self.assertEqual((alert["what"], alert["stops"], alert["title"]), ("two_way_limit", True, "Young 0 reached his two-way limit"))
+            self.assertEqual(stopped, [alert])
+            self.assertEqual([n["headline"] for n in save["news_items"]].count(alert["text"]), 1, "the limit's own line only")
+
+
 class MarketFlowTests(unittest.TestCase):
     TOLD = {"id": "r1", "name": "Told", "what": "signed", "result": True, "stops": False, "text": "Told signed: $5.0M × 2."}
     ACT = {"id": "r2", "name": "Act", "what": "bid_blocked", "result": True, "stops": True,

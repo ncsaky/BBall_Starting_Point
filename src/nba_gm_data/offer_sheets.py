@@ -529,7 +529,28 @@ def settle(canonical: dict[str, Any], save: dict[str, Any], sheet: dict[str, Any
         "teams": [holder, bidder], "assets": {"player_id": sheet["player_id"], "name": sheet.get("name"),
                                               "salaries": sheet["salaries"]}, "notes": reason})
     add_news(save, "offer_sheet", headline, date_value=today)
+    _tell_user(save, sheet, by, headline)
     return {"ok": True, "sheet": dict(sheet), "headline": headline}
+
+
+def _tell_user(save: dict[str, Any], sheet: dict[str, Any], by: str, headline: str) -> None:
+    """PASS61-MONEY: a sheet settled while the days went by that the user is part of (his sheet for another team's
+    player, which that team matched or let go; or his own player leaving when his deadline passed): a notice beside
+    the headline (contract_talks.contract_result). The user's own Match or Pass needs none."""
+    users = _users(save)
+    bidder, holder = sheet["bidder_team_id"], sheet["rights_team_id"]
+    if by == "user" or not ({bidder, holder} & users):
+        return
+    name = str(sheet.get("name") or "He")
+    if bidder in users:
+        what, title = (("sheet_won", f"{name} joins you") if sheet.get("status") == "passed"
+                       else ("sheet_matched", f"{_abbrev(holder)} kept {name}"))
+    else:
+        what, title = "sheet_lapsed", f"{name} left on his offer sheet"
+    from .contract_talks import contract_result
+    contract_result(save, {"player_id": sheet["player_id"], "player_name": name, "team_id": bidder if bidder in users else holder,
+                           "kind": "offer_sheet"}, _today(save), what, headline, title=title,
+                    line=f"{len(sheet['salaries'])} years, {_m(sum(sheet['salaries']))}", news=False)
 
 
 def resolve_due(canonical: dict[str, Any], save: dict[str, Any], *, force_ai: bool = False,

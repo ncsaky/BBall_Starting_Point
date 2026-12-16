@@ -98,6 +98,24 @@ class PayrollRoomTests(unittest.TestCase):
         self.assertEqual(row["hard_cap"]["level"], "first_apron")
         self.assertAlmostEqual(row["bird"]["most_millions"], round((LINES["first_apron"] - row["payroll_millions"] * 1e6) / 1e6, 2), delta=0.01)
 
+    def test_the_planner_takes_the_first_way_the_rules_allow(self):
+        rows = [ext_row("a", 42.0), ext_row("b", 42.0)]
+        plan = lambda aav, years: pr.build(self.save, self.active, self.team, "2027-07-03", rows, player_id="a",
+                                           draft={"aav": aav, "years": years}, kind="plan")
+        now = plan(25.0, 2)
+        self.assertEqual((now["draft"]["ok"], now["draft"]["route_text"]), (True, "Extension now"))
+        later = plan(50.0, 4)       # past his extension limit and its length: his Bird rights next summer
+        self.assertEqual((later["draft"]["ok"], later["draft"]["route_text"], later["draft"]["start_season"]),
+                         (True, "Re-signing next summer with full Bird rights", NEXT))
+        row = next(r for r in later["players"] if r["player_id"] == "b")
+        self.assertAlmostEqual(row["payroll_millions"] - row["payroll_before_millions"], 50.0, places=2)
+        refused = plan(200.0, 2)
+        self.assertFalse(refused["draft"]["ok"])
+        self.assertEqual(refused["draft"]["reason"], "An extension can pay him at most $42.0M now. Can't pay him with Bird "
+                                                     "rights: Above his maximum salary ($56.3M).")
+        row = next(r for r in refused["players"] if r["player_id"] == "b")
+        self.assertEqual(row["payroll_millions"], row["payroll_before_millions"], "a refused plan changes nothing")
+
     def test_nothing_private_leaves(self):
         out = pr.build(self.save, self.active, self.team, "2027-07-03", [ext_row("b", 42.0)], player_id="a",
                        draft={"aav": 25.0, "years": 2}, kind="extension")

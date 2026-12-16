@@ -1785,13 +1785,15 @@ def next_offer_date(save: dict[str, Any], after: str, before: str) -> str | None
 # for all relevant contract outcomes, with one clear notification per result and appropriate simulation stops for
 # actionable events."). Each result the days bring in the user's talks is announced once: one news line (for a
 # signing, the league's own line about the deal), an alert kept with the offers above (``result``) and the sim watch's
-# notice (sim_watch.watch_talk_result). ``stops``: a result the user can act on while his talks are open (his answer
-# without a counter, an agreed deal that could not be completed, a free agent's bid withdrawn) also stops a watched sim
-# at the end of that day, as his call does. The rest only tell: a signing, a lapse, a deadline, a hold that ends, the
-# market closing, a minutes promise missed or broken. Inside a calendar jump a result keeps its own day and is
-# announced at the jump's end (``delivered``). Nothing private: his terms only when they are a deal or his own offer.
-RESULT_STOPS = frozenset({"failed", "answered", "bid_blocked"})
-RESULT_BUTTONS = {"signed": "See the deal", "promise_missed": "See him", "promise_broken": "See him"}
+# notice (sim_watch.watch_talk_result). ``stops``: a result the user can act on while it matters (his answer without
+# a counter while talks are open, an agreed deal that could not be completed, a free agent's bid withdrawn, a two-way
+# player at his game limit) also stops a watched sim at the end of that day, as his call does. The rest only tell: a
+# signing, a lapse, a deadline, a hold that ends, the market closing, a minutes promise missed or broken, an offer
+# sheet settled, a qualifying offer taken. Inside a calendar jump a result keeps its own day and is announced at the
+# jump's end (``delivered``). Nothing private: his terms only when they are a deal or his own offer.
+RESULT_STOPS = frozenset({"failed", "answered", "bid_blocked", "two_way_limit"})
+RESULT_BUTTONS = {"signed": "See the deal", "promise_missed": "See him", "promise_broken": "See him", "sheet_won": "See him",
+                  "sheet_matched": "See him", "sheet_lapsed": "See him", "qo_signed": "See him", "two_way_limit": "See him"}
 
 
 def contract_result(save: dict[str, Any], who: dict[str, Any], arrived: str, what: str, text: str, *, title: str = "",
