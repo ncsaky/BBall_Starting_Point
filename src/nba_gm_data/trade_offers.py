@@ -694,6 +694,12 @@ def _record(active: dict[str, Any], save: dict[str, Any], partner: str, user_id:
     from .trade_market import evaluation_price
     evaluation = _evaluation(candidate, partner)
     give, get = words(active, package, user_id)
+    # PASS61-DESK: a three-team deal is remembered as one ("... for a 2035 first-round pick in a three-team deal with
+    # ORL"): the memo of it reads wrong without the team that took the player.
+    others = sorted({t for leg in package.get("transfers") or [] for t in (leg["from_team_id"], leg["to_team_id"])}
+                    - {user_id, partner}, key=str)
+    if others:
+        get += f" in a three-team deal with {_and([_abbrev(active, t) for t in others])}"
     players = sorted(a["id"] for side in ("from_assets", "to_assets") for a in package.get(side) or []
                      if a.get("kind") == "player") if not package.get("transfers") else sorted(
         a["id"] for leg in package["transfers"] for a in leg["assets"] if a.get("kind") == "player")

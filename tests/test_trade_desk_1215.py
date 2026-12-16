@@ -87,6 +87,9 @@ class RedirectedCounterTests(Desk):
         self.assertEqual(talks.moves(talk), ["accept", "make_offer", "walk_away"])
         self.assertEqual(offers.entries(self.save, AI)[-1]["answer"], "yes")
         self.assertEqual(offers.entries(self.save, OTHER)[-1]["answer"], "yes")
+        # Each GM remembers it as the three-team deal it was, naming the other team.
+        self.assertTrue(offers.entries(self.save, AI)[-1]["get_words"].endswith(" in a three-team deal with OTH"))
+        self.assertTrue(offers.entries(self.save, OTHER)[-1]["get_words"].endswith(" in a three-team deal with AIT"))
         self.assertEqual(self.save["trade_market"]["dealings"][OTHER]["last_kind"], "offer")
         offers.done(self.save, talk)                       # it went through: both teams remember it so
         self.assertEqual(offers.entries(self.save, AI)[-1]["outcome"], "done")
