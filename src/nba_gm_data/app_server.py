@@ -52,6 +52,26 @@ API_TOKEN_HEADER = "X-NBA-GM-Token"
 BACKUP_UPLOAD_HEADER = "X-NBA-GM-Backup-Upload"
 
 
+def test_answer_delay(action: str, header: str | None = None) -> float:
+    """PASS61-STALE, tests only: seconds to hold an action's answer after it was computed, before it is sent (a slow
+    answer arriving after the league moved on). Off unless the server was started with NBA_GM_TEST_ANSWER_DELAY: a list
+    such as "evaluate_trade=6,make_trade_offer=6", or "header" to hold any request that carries X-NBA-GM-Test-Delay."""
+    spec = os.environ.get("NBA_GM_TEST_ANSWER_DELAY") or ""
+    if spec.strip() == "header":
+        try:
+            return max(0.0, min(60.0, float(header or 0)))
+        except ValueError:
+            return 0.0
+    for part in spec.split(","):
+        name, _, seconds = part.partition("=")
+        if name.strip().replace("-", "_") == action:
+            try:
+                return max(0.0, min(60.0, float(seconds)))
+            except ValueError:
+                return 0.0
+    return 0.0
+
+
 class RequestRejected(ValueError):
     def __init__(self, status: int, message: str):
         super().__init__(message)
@@ -535,6 +555,9 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                         result.pop("root", None)
                         result.pop("save_dir", None)
                         result["actions"] = ["list_saves", "runtime_status", "teams"]
+                    held = test_answer_delay(action, self.headers.get("X-NBA-GM-Test-Delay"))
+                    if held:
+                        time.sleep(held)  # PASS61-STALE: tests only (off unless NBA_GM_TEST_ANSWER_DELAY is set)
             self.write_json({"ok": True, "result": result})
         except RequestRejected as exc:
             self.reject(exc)
