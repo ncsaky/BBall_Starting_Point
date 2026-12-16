@@ -105,6 +105,53 @@ def draft_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str,
             "signed_season": payment["season"], "route": payment.get("route"), "label": payment.get("label")}
 
 
+def plan_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
+                  draft: dict[str, Any], today: str, ext: dict[str, Any] | None) -> dict[str, Any]:
+    """The payroll page's planner: his next deal at a flat first-year salary, by the first way the rules allow it.
+    One of your free agents now: the signing check (as above). Otherwise an extension now when it fits the extension
+    page's limit (his first-year limit, every season under the second apron) and he is willing to extend; else his
+    Bird rights when his deal ends after this season (cap_ledger.quote for that season, a triggered hard cap
+    included). Anything else comes back refused with the rule's own words."""
+    from .contract_talks_fa import talks_kind
+    kind = talks_kind(save, str(player.get("id")))[0]
+    flat = {**draft, "salary_path": "flat"}
+    if kind in {"re_signing", "free_agent"}:
+        return draft_contract(active, save, team, player, flat, today, kind)
+    years = max(1, min(5, int(draft.get("years") or 1)))
+    aav = float(draft.get("aav") or 0.0)
+    base = {"player_id": player.get("id"), "name": player.get("name"), "kind": "plan", "years": years,
+            "aav_millions": round(aav, 2), "salary_path": "flat", "option": "none"}
+    if aav <= 0:
+        return {**base, "ok": False, "reason": "No salary in the plan yet."}
+    team_id = str(team["id"])
+    now = _extension_now(active, save, team_id, str(player.get("id")), ext)
+    fits_extension = bool(now and now["eligible"] and not now["waits"] and now.get("most_millions") is not None
+                          and years <= int((ext or {}).get("safe_years") or 0) and aav <= float(now["most_millions"]) + 0.005)
+    if fits_extension:
+        out = draft_contract(active, save, team, player, flat, today, "extension")
+        return {**out, "kind": "plan", "route_text": "Extension now"}
+    seasons = dict(cap_ledger.team_contracts(active, save, team_id)).get(str(player.get("id"))) or []
+    last = last_paid_season(seasons)
+    cap_season = cap_ledger.cap_year(save)
+    ext_words = (f"An extension can pay him at most ${now['most_millions']:.1f}M now" if now and now["eligible"]
+                 and now.get("most_millions") is not None and not now["waits"] else
+                 "He won't extend now" if now and now["waits"] else "He can't extend now")
+    if not last or _start(last) > _start(cap_season):
+        return {**base, "ok": False, "reason": f"{ext_words}, and his deal runs through {last or 'later seasons'}."}
+    from .contract_ai import bird_rights
+    season = _label(_start(last) + 1)
+    rights = bird_rights(save, player, team_id, last, {"player_id": player.get("id"), "seasons": seasons})
+    q = cap_ledger.quote(active, save, team_id, player, aav * 1_000_000, years, season=season, route="bird",
+                         bird=rights, raise_rate=0.0, today=today, team_abbrev=str(team.get("abbrev") or ""))
+    if not q.get("ok"):
+        return {**base, "ok": False, "reason": f"{ext_words}. {q.get('message') or 'His Bird rights do not reach this.'}"}
+    payment = q["payment"]
+    return {**base, "ok": True, "reason": "", "start_season": payment["season"],
+            "seasons": cap_ledger.contract_seasons({**payment, "option": "none"}), "signed_season": payment["season"],
+            "route": payment.get("route"), "label": payment.get("label"),
+            "route_text": f"Re-signing next summer with {payment.get('label')}"}
+
+
 # ---------------------------------------------------------------------------------------------- who B is
 def others(active: dict[str, Any], save: dict[str, Any], team_id: str, today: str,
            extension_rows: dict[str, dict[str, Any]], exclude: str | None) -> list[dict[str, Any]]:
@@ -279,13 +326,15 @@ def build(save: dict[str, Any], active: dict[str, Any], team: dict[str, Any], to
     drafted = None
     if player_id and draft:
         player = next((p for p in active.get("players", []) if str(p.get("id")) == str(player_id)), None)
-        if player is not None:
+        if player is not None and kind == "plan":
+            drafted = plan_contract(active, save, team, player, draft, today, ext_rows.get(str(player_id)))
+        elif player is not None:
             if kind is None:
                 from .contract_talks_fa import talks_kind
                 kind = talks_kind(save, str(player_id))[0] or "free_agent"
             drafted = draft_contract(active, save, team, player, draft, today, kind)
-            if drafted["ok"]:
-                view, hsave = hypothetical(active, save, team_id, str(player_id), drafted["seasons"], drafted["signed_season"])
+        if drafted and drafted["ok"]:
+            view, hsave = hypothetical(active, save, team_id, str(player_id), drafted["seasons"], drafted["signed_season"])
     used = bool(drafted and drafted.get("ok"))
     rows = [player_room(view, hsave, active, save, team_id, today, other, ext_rows.get(str(other["player"].get("id"))),
                         used, str(team.get("abbrev") or ""))

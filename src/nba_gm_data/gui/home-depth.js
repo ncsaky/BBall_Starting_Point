@@ -923,7 +923,7 @@
     const dash = state.data.dashboard || {}, rows = rosterNow(), seasons = contractSeasons(rows).slice(0, 4);
     if (!rows.length) return;
     state.modal = {kind: "teamPayroll", title: "Payroll", subtitle: "", flyFrom: ".depth-payroll-open",
-      body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}</div>`};
+      body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}${globalThis.PayrollRoom ? "<div data-payroll-room></div>" : ""}</div>`};
     renderModal();
     standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
   }

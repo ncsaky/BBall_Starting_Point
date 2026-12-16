@@ -1,0 +1,104 @@
+/* payroll-room.css (PASS61-MONEY): what a contract for one player leaves for the others (payroll-room.js). A small
+   table on the glass: Player | Ext now | Bird | a bar along his first-year salary in the four colours of where it
+   takes the team (no tax, tax, first apron, second apron). Narrow hosts (the talks page's payroll column) put the bar
+   on its own line under each name. */
+.prm-host { container: prm / inline-size; position: relative; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
+.prm-host.is-waiting .prm-table { opacity: .6; transition: opacity var(--gm-motion-quick) var(--gm-ease); }
+.prm { position: relative; margin-top: var(--gm-space-3); }
+.prm-none { margin: var(--gm-space-2) 0 0; color: var(--gm-ink-2); font-size: var(--gm-size-row); }
+
+/* Title and colour key on one line. */
+.prm-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px var(--gm-space-3); padding-bottom: var(--gm-space-1); }
+.prm-head h4 { margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+.prm-key { display: flex; flex-wrap: wrap; gap: 2px var(--gm-space-2); color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
+.prm-key-item { display: inline-flex; align-items: center; gap: 4px; cursor: help; white-space: nowrap; }
+.prm-swatch { display: inline-block; width: 10px; height: 7px; border-radius: 2px; text-decoration: none; }
+
+/* The zone colours: a ramp from fine to most restricted, each distinct on the tinted glass. */
+.prm-host { --prm-under: #86e0a2; --prm-tax: #f2c46d; --prm-first: #f5964f; --prm-second: #ff6b6b; }
+.prm-swatch.is-under, .prm-z.is-under { background: var(--prm-under); }
+.prm-swatch.is-tax, .prm-z.is-tax { background: var(--prm-tax); }
+.prm-swatch.is-first, .prm-z.is-first { background: var(--prm-first); }
+.prm-swatch.is-second, .prm-z.is-second { background: var(--prm-second); }
+.prm-swatch.is-ghost { width: 0; height: 10px; border-left: 1.5px dashed rgba(255, 255, 255, .85); border-radius: 0; }
+.prm-swatch.is-ext { width: 7px; height: 7px; border-radius: 1px; background: var(--gm-accent); transform: rotate(45deg); }
+
+/* The table: one solid line under the header, stripes, whole-row hover. */
+.prm-table { display: grid; }
+.prm-hrow, .prm-row { display: grid; grid-template-columns: minmax(84px, 1fr) 58px 66px minmax(120px, 1.4fr); align-items: center; column-gap: var(--gm-space-2); padding: 0 var(--gm-space-2); }
+.prm-hrow { min-height: 24px; border-bottom: 2px solid var(--gm-line-strong); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+.prm-hrow .prm-c { text-align: center; }
+.prm-hrow .prm-c-name { text-align: left; padding-left: 28px; }
+.prm-hrow .prm-c-ext, .prm-hrow .prm-c-bird { cursor: help; }
+.prm-row { min-height: var(--gm-row-h-popup); border-bottom: 1px solid var(--gm-line-row); transition: background var(--gm-motion-quick) var(--gm-ease); }
+.prm-row.is-alt { background: rgba(255, 255, 255, .035); }
+.prm-row:hover, .prm-row.is-read { background: var(--gm-glass-tile-hover); }
+.prm-season { display: flex; align-items: baseline; gap: var(--gm-space-2); padding: 7px var(--gm-space-2) 3px; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); cursor: help; }
+.prm-season b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); text-transform: uppercase; letter-spacing: .02em; }
+.prm-season em { font-style: normal; color: var(--gm-warn); }
+
+.prm-c { min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.prm-c-name { display: flex; align-items: center; gap: 6px; text-align: left; }
+.prm-face { flex: none; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, .12); }
+.prm-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.prm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); }
+button.prm-name { padding: 0; border: 0; background: none; cursor: pointer; text-align: left; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 3px; }
+button.prm-name:hover { text-decoration-color: var(--gm-ink); }
+.prm-c-ext, .prm-c-bird { color: var(--gm-ink); font-weight: var(--gm-weight-bold); cursor: help; }
+.prm-c-ext.is-bound { color: var(--prm-second); }
+.prm-c-bird.is-capped { color: var(--prm-second); }
+.prm-c.is-none { color: var(--gm-ink-3); font-weight: var(--gm-weight-regular); }
+.prm-c-bird i { margin-right: 3px; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+
+/* The bar: zones along his first-year salary, no track behind (the empty space is salary his rights don't reach). */
+.prm-c-bar { position: relative; align-self: stretch; display: flex; align-items: center; }
+.prm-bar { position: relative; display: block; width: 100%; height: 18px; outline: none; cursor: crosshair; }
+.prm-bar:focus-visible { box-shadow: 0 0 0 2px var(--gm-focus); border-radius: 3px; }
+.prm-z { position: absolute; top: 5px; height: 8px; }
+.prm-z:first-child { border-radius: 2px 0 0 2px; }
+.prm-z:last-of-type { border-top-right-radius: 2px; border-bottom-right-radius: 2px; }
+.prm-ghost { position: absolute; top: 1px; bottom: 1px; width: 0; border-left: 1.5px dashed rgba(255, 255, 255, .85); transform: translateX(-.75px); }
+.prm-cap { position: absolute; top: 1px; bottom: 1px; width: 2px; background: var(--gm-ink); transform: translateX(-1px); }
+.prm-ext { position: absolute; top: 5px; width: 8px; height: 8px; border-radius: 1px; background: var(--gm-accent); box-shadow: 0 0 0 1.5px rgba(9, 18, 32, .85); transform: translateX(-4px) rotate(45deg); }
+.prm-axis { position: relative; display: block; width: 100%; height: 14px; }
+.prm-axis span { position: absolute; top: 0; transform: translateX(-50%); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/14px var(--gm-font); white-space: nowrap; }
+.prm-axis span:first-child { transform: none; }
+.prm-axis span:last-child:not(:first-child) { transform: translateX(-100%); }
+
+/* The readout under the pointed-at bar. */
+.prm-tip { position: absolute; left: 0; right: 0; z-index: 5; padding: 6px var(--gm-space-2); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); background: var(--gm-glass-popup); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.35 var(--gm-font); pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
+.prm-tip[hidden] { display: none; }
+.prm-tip b { font-weight: var(--gm-weight-bold); }
+
+/* The planner (Your Team's payroll): his name, a first-year salary, years, and the way the rules allow it. */
+.prm-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-1) var(--gm-space-2); margin: 0 0 var(--gm-space-2); padding: 6px var(--gm-space-2); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile); }
+.prm-plan > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+.prm-salary { display: inline-flex; align-items: center; gap: 2px; color: var(--gm-ink-2); font-weight: var(--gm-weight-semibold); }
+.prm-salary input { width: 58px; height: 24px; padding: 0 6px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-tile); background: transparent; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); text-align: right; }
+.prm-salary input:focus { outline: 2px solid var(--gm-focus); outline-offset: 0; }
+.prm-years { position: relative; display: inline-grid; grid-template-columns: repeat(5, 26px); height: 24px; padding: 0; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .16); }
+.prm-thumb { position: absolute; top: 0; left: 0; width: 26px; height: 24px; border-radius: var(--gm-radius-pill); background: var(--gm-pick); transform: translateX(calc(var(--k, 0) * 26px)); transition: transform var(--gm-motion-move) var(--gm-ease); }
+.prm-years button { position: relative; z-index: 1; padding: 0; border: 0; background: none; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/24px var(--gm-font); cursor: pointer; }
+.prm-years button[aria-checked="true"] { color: #fff; }
+.prm-clear { padding: 0 2px; border: 0; background: none; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/24px var(--gm-font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.prm-clear:hover { color: var(--gm-ink); }
+.prm-route { flex-basis: 100%; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
+.prm-refused { flex-basis: 100%; color: var(--gm-bad); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
+
+/* Narrow (the talks page's payroll column): each bar on its own line under the name and limits. */
+@container prm (max-width: 430px) {
+  .prm-hrow, .prm-row { grid-template-columns: minmax(0, 1fr) 58px 66px; row-gap: 0; }
+  .prm-c-bar { grid-column: 1 / -1; }
+  .prm-hrow .prm-c-bar { padding: 2px 0 1px; }
+  .prm-row { padding-top: 4px; padding-bottom: 2px; }
+  .prm-bar { height: 16px; }
+  .prm-z, .prm-ext { top: 4px; }
+}
+
+/* Your Team's payroll pop-up: the chart and the season's figures on the left, the room on the right. */
+#modalRoot .modal-team-payroll:has([data-payroll-room]) { width: min(1120px, 95vw); }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) { display: grid; grid-template-columns: minmax(0, 580px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: var(--gm-space-5); }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) > .salary-horizon-chart { grid-column: 1; grid-row: 1; }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) > .assets-cap-figures { grid-column: 1; grid-row: 2; }
+#modalRoot .modal-team-payroll .depth-payroll > [data-payroll-room] { grid-column: 2; grid-row: 1 / span 2; min-height: 0; overflow: auto; }
+#modalRoot .modal-team-payroll .depth-payroll > [data-payroll-room] .prm { margin-top: 0; }

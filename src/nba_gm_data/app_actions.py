@@ -5668,10 +5668,11 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
 
 def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """PASS61-MONEY: what a draft contract for one of the user's players (``player_id`` with ``draft`` {aav, years,
-    salary_path, option}; or none) leaves for his other players whose deals are coming up: each one's limits by route
-    (extension today, Bird rights when his deal ends), the team's lines and payroll in that season with the draft in
-    it, the tax his salary would cost and what crossing each apron shuts. Read-only (payroll_room.build, from the
-    read cache's league): nothing is written, and nobody's asking price or valuation is sent."""
+    salary_path, option}, or none; ``kind`` "plan" for the payroll page's planner) leaves for his other players whose
+    deals are coming up: each one's limits by route (extension today, Bird rights when his deal ends), the team's
+    lines and payroll in that season with the draft in it, the tax his salary would cost and what crossing each apron
+    shuts. Read-only (payroll_room.build, from the read cache's league): nothing is written, and nobody's asking price
+    or valuation is sent."""
     from . import payroll_room
 
     context = dashboard_read_context(canonical, save_path)
@@ -5687,7 +5688,7 @@ def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dic
     draft = payload.get("draft") if isinstance(payload.get("draft"), dict) else None
     kind = str(payload.get("kind") or "") or None
     return payroll_room.build(save, active, team, today, candidates, player_id=str(payload.get("player_id") or "") or None,
-                              draft=draft, kind=kind if kind in {"extension", "re_signing", "free_agent"} else None)
+                              draft=draft, kind=kind if kind in {"extension", "re_signing", "free_agent", "plan"} else None)
 
 
 def contract_talks_catch_up(canonical: dict[str, Any], save_path: Path, player_id: str) -> bool:

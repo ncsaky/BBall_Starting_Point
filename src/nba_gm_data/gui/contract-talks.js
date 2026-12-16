@@ -1336,7 +1336,7 @@
     const links = fa ? `<div class="o3-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
     const chart = t.status === "signed" ? payrollMarkup(t) : `<div class="cx-payroll" data-ct-live-payroll></div>`;
     return `<section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">Payroll</h4>${links}</div>
-      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div></div></section>`;
+      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div><div data-payroll-room></div></div></section>`;
   }
   // Whose contracts end each season (his own when the draft or deal ends there), options marked.
   function endsMarkup(p) {
@@ -1532,6 +1532,7 @@
       const shown = hasDraft(inst.ui.draft) ? withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option}) : base;
       box.innerHTML = payrollMarkup({payroll: shown});
       if (ends) { ends.innerHTML = endsMarkup(shown); alignEnds(box, ends); }
+      globalThis.PayrollRoom?.follow(el.querySelector("[data-payroll-room]"), {playerId: t.player?.id, draft: hasDraft(inst.ui.draft) ? {aav: d.aav, years: d.years, salary_path: inst.ui.draft.path || "", option: d.option} : null});
     }
     // Each season's names sit under that season's bar: the row copies the chart's column positions.
     function alignEnds(box, ends) {
