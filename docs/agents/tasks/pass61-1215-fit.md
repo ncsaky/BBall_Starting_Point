@@ -1,6 +1,6 @@
 # PASS61-FIT · Richer, engine-checked fit relationships; a fit map you can drag (Pass 6.1 worker, Opus)
 
-Progress: 9/9 - report written; ready for review
+Progress: 9/9 - review fix done (sizes say what they are; shares in the game's words); ready for review
 
 ## Report (Dec 15): ready for review
 
@@ -8,6 +8,13 @@ Progress: 9/9 - report written; ready for review
 - The fit map is free now. You can drag players from the roster onto it and off it, move anyone anywhere (positions are kept per team and map), and put six, seven or more players on it. Any team's map opens from its team page without touching Home or your team.
 - Every relationship comes from a rule the game really applies and was measured in games. A pair can hold several at once (Wembanyama and Castle set each other's screens and also compete for shots), and each one has its own strength in the five it is read in.
 - The current five is labelled "Now: your current five" and every other five is labelled hypothetical. A relationship both fives share at different strengths shows both strengths in the Now, Both and hypothetical views. No game rules changed.
+
+**Fixed after review (Dec 15)**
+- **Points on a relationship:** the number on two rim protectors and on the toughest matchup is the pair's effect in the five on the map: what the two are worth together, less what each would be worth beside an average player of the other's size. The research table averaged that over every Washington five and centred it, so it read smaller (Kessler and Murray-Boyles: −0.73 by the same formula, −0.75 in games). In the current five it is −1.77, because no third rim protector is on the floor.
+  - The sentence now says exactly what the number is: "Beside Kessler, Murray-Boyles's rim protection is worth about 2 points per 100 possessions less than beside an average big."
+  - A game check of that pair in that five measured −1.42 ± 0.40, against the formula's −1.77. With VanDijk on the floor too, it measured −0.89 ± 0.41, against the formula's −0.40.
+  - The research table now uses the map's own formula; its earlier formula column used a rough scale.
+- **Shares:** the browser rounded ball-screen and shot shares itself, so 0.45 showed as "about 5 in 10" next to a sentence saying 4 (the games say 0.43). It now shows the game's own words.
 
 ### What changed for the player
 
@@ -38,7 +45,7 @@ Progress: 9/9 - report written; ready for review
 - "Now: your current five" (another team's map: "Now: their current five"). Any other five is labelled "Hypothetical: Jakučionis for Murray-Boyles", or "After the deal (hypothetical)" after a trade. The switch reads Now / Both / Hypothetical.
 - A hypothetical five's panel says "Compared with your current five", then lists Gained, Lost and "Another strength than now".
 - **Shared relationships at different strengths:**
-  - Every view shows both numbers, for example: "Now: sets about 5 in 10 of Dybantsa's ball screens · Hypothetical: about 6 in 10".
+  - Every view shows both numbers, for example: "Now: sets about 4 in 10 of Dybantsa's ball screens · Hypothetical: about 6 in 10".
   - Its icon carries a small gold ± mark.
   - The Both view lists them under "In both fives, at another strength".
   - A relationship at the same strength in both fives is not flagged.
@@ -59,14 +66,14 @@ Progress: 9/9 - report written; ready for review
 |---|---|---|---|
 | Ball screens (Complement) | Picks each ball screen's screener by how often each teammate screens. The defense picks its coverage by who screens. | Who sets most of a handler's screens in this five, and the coverage his screens draw. Neutral. | Changes the coverage, not the points. A guard's screen draws a switch or show about twice as often as a big's; points per screen play differ by under 0.03. |
 | Pick and roll (Complement) | A roll behind a show or a trap is open more often. | Helps (strict conditions kept). | Small: at most 0.02 points a roll. |
-| Toughest matchup (Cover) | The coach puts his best on-ball defender on their biggest scorer. | Helps, in points per 100. | About +0.2 for Washington's pairs. |
-| Two rim protectors (Overlap) | The game counts a five's best rim protector most and the rest at their average. | Costs, in points per 100. | −0.26 to −0.75: the three biggest pair effects on Washington. |
+| Toughest matchup (Cover) | The coach puts his best on-ball defender on their biggest scorer. | Helps. In points per 100, said from the stopper's side: "Beside Jakučionis, González guarding their top scorer is worth under 1 point per 100 possessions more than beside an average guard." | About +0.2 for Washington's pairs, averaged over their fives (+0.16 in the fives the map reads). |
+| Two rim protectors (Overlap) | The game counts a five's best rim protector most and the rest at their average. | Costs. In points per 100, said from the better rim protector's side (see above). | −0.26 to −0.75 averaged over Washington's fives: the three biggest pair effects there. In one five it can be more: −1.77 by the formula and −1.42 ± 0.40 in games for Kessler and Murray-Boyles in the current five. |
 | Shot demand (Competition) | Each shot goes to a player by how much he wants the ball. | Neutral, with each player's points a shot. | Shots move between the two. It helps when the better shooter takes them (Dybantsa and Tatum +0.32). |
 
 **What is not drawn as a relationship**
 - **Dropped,** because they were too small or had the wrong sign: drawing their best defender, two stoppers, and the offensive and defensive glass.
 - **Never pair lines:** creation, three-point spacing, perimeter defense, rotations and pace. The game averages these over the five, so they stay notes about a five.
-- **Scale:** five-level quality dwarfs all of this. Washington's fives range over 17 points per 100, and the biggest pair effect is under 1.
+- **Scale:** five-level quality dwarfs all of this. Washington's fives range over 17 points per 100. The biggest pair effect is under 1 averaged over their fives, and about 2 in a single five.
 
 **Look-alikes whose relationships differ** (Washington, measured)
 - **Bigs:** Kessler and VanDijk (centres, 81 and 78 overall). Beside Murray-Boyles, Kessler does 0.56 points per 100 worse than VanDijk would. Both overlap with Murray-Boyles at the rim, and Kessler more so.
@@ -81,8 +88,8 @@ Progress: 9/9 - report written; ready for review
 - **San Antonio:** Wembanyama and Castle each set some of the other's ball screens and compete for shots: one line, two icons.
 - **Memphis:** Boozer and Touray overlap at the rim (costs under 1 point per 100) and compete for shots.
 - **Washington, Jakučionis for Murray-Boyles:**
-  - Kessler sets about 6 in 10 of Dybantsa's screens (now about 5) and 6 in 10 of Haliburton's (now 4).
-  - The two-rim-protector cost (about 2 points per 100) is gone.
+  - Kessler sets about 6 in 10 of Dybantsa's and of Haliburton's ball screens (now about 4 in 10 of each).
+  - The two-rim-protector cost is gone. In the current five, Murray-Boyles's rim protection is worth about 2 points per 100 less beside Kessler than beside an average big.
   - Haliburton and Dybantsa's shot demand stays about 6 in 10 and is not flagged.
 - **League-wide:** across the 30 teams' current fives, 12 pairs hold more than one relationship. By kind: ball screens 54, shot demand 29, pick and roll 8, two rim protectors 5, toughest matchup 1.
 - **Fewer, more specific lines:**
@@ -101,20 +108,25 @@ Screenshots are in `.claude/worktrees/p61-fit/output/p61-fit/shots/`, at 1280x72
   - `team-page.png` (the Fit map button), `other-team-map.png` (Oklahoma City), `home-after.png` (Home still Washington).
   - `sas-pair.png`, `mem-pair.png`: pairs with two relationships.
 - **Research data:** `output/p61-fit/research/`. The script is `scripts/research/fit_pairs_1215.py`.
+  - Its new `pair` command checks one pair in one five in games (results in `pair_kessler_murray-boyles*.json`).
+  - `size_check.py` reconciles the map's sizes and shares with the research table and the games.
 
 ### Tests run
-- **Python, focused** (nice -n 10): 93 tests, all pass.
-  - `test_fit_map`: 21 tests, six of them new. They cover several relationships per pair, tones and strengths per five, screens only in a named five, a group read pair by pair, another team's read, and the old link being gone.
+- **Python, focused** (nice -n 10): 94 tests, all pass.
+  - `test_fit_map`: 22 tests, seven of them new. They cover several relationships per pair, tones and strengths per five, screens only in a named five, a group read pair by pair, another team's read, and the old link being gone.
+  - The seventh (after review) pins a shown size to the engine for one Washington pair: Davis and Sarr's rim overlap equals the engine's own rim term with each replaced by an average big, in their five and in another five. It also checks that the sentence says exactly that, and that a share's words are the sentence's own.
   - Also run: `test_lineup_fit`, `test_pair_fit`, `test_roster_fit`, `test_team_fit`, `test_team_page`, `test_rookie_fit`, `test_lineup_roles`.
 - **Browser:**
-  - New `tests/fit_map_free.test.cjs`, 7 tests:
+  - New `tests/fit_map_free.test.cjs`, 9 tests:
     - several relationships on one line;
     - a shared relationship's two strengths in Now, Both and hypothetical;
     - a deal's five, and a five made from it;
     - positions kept and reset;
     - a group of six or seven, with players taken off by Delete, by button, or by Undo;
     - another team's map;
-    - the team page button.
+    - the team page button;
+    - after review: a share shown in the game's own words, never re-rounded;
+    - after review: a priced relationship in both fives shows its sentence once and the other number alone, even when a name contains "all" (Wallace).
   - Updated `tests/fit_map_compare.test.cjs`.
   - Then every browser test once: 1,111 pass, 0 fail.
 - **The full Python suite was NOT run** (workers don't run it). It should run before merging, since `app_actions.py` changed.
@@ -149,6 +161,7 @@ Screenshots are in `.claude/worktrees/p61-fit/output/p61-fit/shots/`, at 1280x72
   - A sixth player on the trade map reads a group with the trade's players in and out.
 - **Team page roster:** the bench rows under Guards, Wings and Bigs are cramped at 1280 and 1440 (one word per line, labels overlapping). The before shots show the same, so it is not from this task.
 - **First fit read:** about 26 s after a server start (pre-existing; see Speed).
+- **Engine card cache** (`stage2/cards.py`, not mine): `card_for` caches a card without its size group. A card first built elsewhere with the default group keeps "wing" (for example Anthony Davis in a fresh career), and `pair_fit` reads `card.group` in a few places. The fit map uses each player's own group, and the game passes groups separately, so neither is affected. It is worth a look by whoever owns the cards.
 
 ## Plan (M = 9)
 1. Read the rules, notes, approved player model and the existing fit code.
@@ -274,8 +287,8 @@ engine's own rule for every Washington five (`output/p61-fit/research/analytic.p
 
 | Relationship | Engine path | Inputs that drive it | Sign | Measured |
 |---|---|---|---|---|
-| Two rim protectors | `stage2/game.py` `TeamState._refresh` (rim term = 0.6 x the five's best + 0.4 x its average), read in `Game._shot` on every close shot (drives, hooks, finishes) | rim protection (`rim_d`: interior defense, shot blocking, size and length) | hurts: the second adds little | Kessler + Murray-Boyles -0.75, Kessler + VanDijk -0.53, Murray-Boyles + VanDijk -0.26 (formula -0.88, -0.57, -0.46). The three biggest pair effects on the team, all this one rule |
-| Cover (a stopper takes their top scorer) | `stage2/matchups.py` `assign` (size first, then the best on-ball defender on the biggest scorer) and the per-matchup terms in `Game._refresh_matchups` / `_shot` | containment, on-ball defense, closeouts, length, height | helps when the next man in line is a much weaker defender | Haliburton + Murray-Boyles +0.19, Jakucionis + Murray-Boyles +0.23 (formula +0.17, +0.10) |
+| Two rim protectors | `stage2/game.py` `TeamState._refresh` (rim term = 0.6 x the five's best + 0.4 x its average), read in `Game._shot` on every close shot (drives, hooks, finishes) | rim protection (`rim_d`: interior defense, shot blocking, size and length) | hurts: the second adds little | Kessler + Murray-Boyles -0.75, Kessler + VanDijk -0.53, Murray-Boyles + VanDijk -0.26 (formula -0.73, -0.48, -0.38). The three biggest pair effects on the team, all this one rule |
+| Cover (a stopper takes their top scorer) | `stage2/matchups.py` `assign` (size first, then the best on-ball defender on the biggest scorer) and the per-matchup terms in `Game._refresh_matchups` / `_shot` | containment, on-ball defense, closeouts, length, height | helps when the next man in line is a much weaker defender | Haliburton + Murray-Boyles +0.19, Jakucionis + Murray-Boyles +0.23 (formula +0.15, +0.09) |
 | Shot demand | `TeamState._refresh`: the shooter is drawn by usage to the power 1.3 | usage (shot-creation tendencies, handle, size of role) and each player's own points per shot (his shot mix x his make tables) | either way: shots move between the two; it helps when the better shooter takes shots from the worse one | Dybantsa + Tatum +0.32 (formula +0.53): Tatum makes 0.93 points a shot, the team's fewest, so shots Dybantsa takes from him are worth more. Card points per shot match the games' to r = 0.97 |
 | Ball screens | `Game._screen`, `screens.py` (screener drawn by screen weight among the other four; coverage from the height gap, the screener's defender and the handler's pull-up threat) | screen setting and screen-and-roll tendencies, strength; handler's self-created shots | how they play, not a gain: no measurable value | Kessler is the most frequent screener for every handler; a guard's screen draws a switch, show or trap much more often (Dybantsa as handler: 0.56 with Wallace screening, 0.24 with Kessler). Points per screen play differ by at most 0.03 by screener (under 0.15 a game) |
 | Roll behind a pull-up handler | `Game._screen` roll branch | roller's finishing and roll share; handler's pull-up threat (drop against show or trap) | small help | at most 0.02 points per roll by handler: not measurable as a pair value |
@@ -286,8 +299,27 @@ engine's own rule for every Washington five (`output/p61-fit/research/analytic.p
 Not pair links: creation, three-point spacing, perimeter defense, rotations, pressure and pace are five-man averages in
 the engine (each player adds his part whoever is beside him), so they stay team notes, never a line between two players.
 
+**The table and the map measure different things (review, Dec 15)**
+- **The table:** each pair averaged over the 56 Washington fives that hold both, then centred. That is the only form the five-by-five games can measure.
+- **The map:** the pair's effect in the one five it reads: what the two are worth together, less what each is worth beside an average player of the other's size (median inputs of the league's rotation players of that size). It depends on the five. For Kessler + Murray-Boyles:
+  - −1.77 in the current five: with no third rim protector, Murray-Boyles would be the best one left if Kessler sat;
+  - −1.69 beside González;
+  - −0.40 beside VanDijk;
+  - −1.23 averaged over all their fives, −0.73 centred (games −0.75).
+- **The formula column** above is the map's own formula: 6.63 points per 100 per unit of the rim term, worked out from the engine's coefficients and a typical offense's close shots. It was 8.0 before (a rough constant in `analytic.py`).
+  - The cover's formula leaves out the fouls a guard draws when he gets past his man, worth about 0.02 on these pairs.
+- **The map's quantity checked in the engine's own games** (`fit_pairs_1215.py pair`): four arms, paired by seed, with the three others fixed — both players, each replaced by an average player of his size, and both replaced. 600 games against each of Oklahoma City, Denver and New York per arm.
+  - Current five (Haliburton, Wallace, Dybantsa, Murray-Boyles, Kessler): −1.42 ± 0.40 measured; formula −1.69 (rim −1.77, shot share +0.08).
+  - The same pair with VanDijk in for Wallace: −0.89 ± 0.41 measured; formula −0.32.
+  - Both are within about 1.4 standard errors. The games confirm the size, and the drop in the second five has the right sign, but they cannot pin its exact amount at this noise level.
+- **The shares the map quotes,** against the five-by-five games in the current five (450 games):
+  - Haliburton + Dybantsa take 0.614 of the shots by the formula, 0.604 in games.
+  - Kessler sets 0.450 of Dybantsa's ball screens (0.426 in games) and 0.419 of Haliburton's (0.395).
+  - Murray-Boyles sets 0.335 and 0.311 (0.351 and 0.334).
+  - Each player's points per shot: card against games within 0.05.
+
 Five-level quality dwarfs all of this: Washington's 252 fives range over 17 points per 100, the biggest pair effect is
-under 1. Other rosters (paired four-arm tests, 400 games x 3 opponents per arm, about +/- 0.5 each): Garland or Carr
+under 1 averaged over their fives (about 2 in a single five). Other rosters (paired four-arm tests, 400 games x 3 opponents per arm, about +/- 0.5 each): Garland or Carr
 beside Duren -0.44, Ngongba or Sarr beside Okafor +0.33, Zion or K. George beside Quickley -0.92, Petrovic-Lundqvist
 or Avdija beside Lively +1.06; only the last reaches two standard errors.
 
@@ -339,3 +371,5 @@ Several relationships per pair, each a row {kind, class, side, tone, strength fo
   team's map from its team page, comparison wording, both strengths in every view). Tests: fit Python modules (93) and
   every browser test (1,111) pass; screenshots before/after at both sizes in output/p61-fit/shots/. Report at the top.
   Server on 8812 stopped. Nothing left but review.
+- Dec 15, after review: the priced sizes are the pair's effect in the five read; sentences now say so; table on the map's
+  formula; game check of Kessler + Murray-Boyles in two fives; shares sent as the server's words. Screenshots retaken.
