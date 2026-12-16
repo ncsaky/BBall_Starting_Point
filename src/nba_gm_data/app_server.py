@@ -28,7 +28,7 @@ from . import league_changes  # PASS61-STALE: the change counter on every answer
 from .problem_report import record_server_event
 from .request_lanes import USER, RequestLanes, lane_from_header
 from .save_recovery import MAX_ARCHIVE_BYTES, checkpoints_after
-from .simulation_progress import progress_listener
+from .simulation_progress import SimulationStop, progress_listener
 from .multiplayer import (
     DEFAULT_MULTIPLAYER_DB,
     MULTIPLAYER_PROTOCOL_VERSION,
@@ -264,7 +264,9 @@ class GuiThreadingHTTPServer(ThreadingHTTPServer):
             active = self.active_simulation
             if not active or not secrets.compare_digest(active[0], simulation_id):
                 return {"status": "not_running"}
-            active[1].set()
+            # PASS61-STOP: marked as the Stop button's, so a first day nothing of which has been shown can be dropped.
+            stop_by_user = getattr(active[1], "stop_by_user", None)
+            stop_by_user() if stop_by_user else active[1].set()
             if self.simulation_pace:
                 self.simulation_pace.wake()
             return {"status": "stop_requested"}
@@ -596,7 +598,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         if not simulation_id or len(simulation_id) > 128:
             self.write_json({"ok": False, "error": "A valid simulation id is required.", "error_type": "AppActionError"}, status=400)
             return
-        stop_event = threading.Event()
+        stop_event = SimulationStop()
         with self.server.simulation_control_lock:
             if self.server.active_simulation is not None:
                 self.write_json({"ok": False, "error": "A simulation is already running.", "error_type": "AppActionError"}, status=409)
@@ -626,6 +628,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         def progress(event):
             if pace and connected:
                 pace.before_sending(str(event.get("date") or ""))
+            stop_event.note_sent(event)
             send({"type":"progress", "event":event})
 
         send({"type":"progress", "event":{"kind":"start"}})

@@ -1365,14 +1365,17 @@ BIRD_LEVEL_WORDS = {"full": "full Bird rights", "early": "Early Bird rights", "n
 
 
 def bird_rights_text(rights: dict[str, Any]) -> str:
-    """One plain sentence for the re-signing room."""
+    """One plain sentence for the re-signing room. PASS61-MONEY: says what the cap ledger does (cap_ledger.quote):
+    Bird rights go past the cap and both aprons, never past a hard cap the team has triggered (it said "over the cap
+    and the hard cap")."""
     seasons = int(rights.get("seasons") or 0)
     years = int(rights.get("max_years") or 4)
     raise_pct = round(float(rights.get("raise") or 0.05) * 100)
     limit = float(rights.get("limit") or 0.0) / 1_000_000
     return (f"{BIRD_LEVEL_WORDS.get(rights.get('level'), 'Bird rights')} ({seasons} season{'s' if seasons != 1 else ''} "
-            f"with you): you can go over the cap and the hard cap to re-sign him for up to ${limit:.1f}M a year, "
-            f"{years} years, {raise_pct}% raises. Other teams can offer at most 4 years with 5% raises.")
+            f"with you): you can go over the cap and both aprons to re-sign him for up to ${limit:.1f}M a year, "
+            f"{years} years, {raise_pct}% raises, unless you have triggered a hard cap. Other teams can offer at most "
+            f"4 years with 5% raises.")
 
 
 def market_pricing_player(player: dict[str, Any], valuation: dict[str, Any]) -> dict[str, Any]:

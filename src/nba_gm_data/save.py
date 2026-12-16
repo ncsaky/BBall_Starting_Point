@@ -34,7 +34,8 @@ from .coach_lineups import coach_lineup, is_computer_team, refresh_coach_lineups
 from .minutes_rule import refresh_rule_lineups, rule_for, rule_minutes, rule_starting_five
 from .health import add_box_score_fatigue, advance_development, simulate_health
 from .injury_model import injury_phrase
-from .simulation_progress import emit_progress, progress_listener_active, simulation_stop_requested
+from .simulation_progress import (emit_progress, first_day_may_drop, progress_listener_active, simulation_can_stop,
+                                  simulation_stop_requested)
 from .sim_watch import report_new_offers, start_watching_offers, watch_new_injuries
 from .history_store import HISTORY_KEYS, SaveValidationError, archive_save_history, hydrate_save_history, load_history_records, validate_save_components
 from .save_locking import fsync_directory, save_lock
@@ -2128,6 +2129,23 @@ def refresh_active_runtime_state(
 
 _ADVANCE_RUNTIME_STATE: ContextVar[_AdvanceRuntimeState | None] = ContextVar("advance_runtime_state", default=None)
 _RUNTIME_AUDIT = os.environ.get("NBA_GM_RUNTIME_AUDIT") == "1"
+# PASS61-STOP: set by advance_save for the first day of a watched sim whose save it may throw away (see below).
+_DROP_FIRST_DAY: ContextVar[bool] = ContextVar("drop_first_day", default=False)
+
+
+class FirstDayDropped(Exception):
+    """Stop was pressed during a watched sim's first day before anything of that day but its date reached the page."""
+
+
+def drop_first_day_if_stopped() -> None:
+    """A safe point of a sim's first day (its date has turned; no game has started; the trade market has not opened).
+
+    Stop pressed before anything of the day but its date reached the page drops the day: advance_save writes nothing
+    and the sim ends on the day it began, in the time it takes to rebuild Home, instead of playing out the whole day
+    (its trade market can take 10-25 seconds near the deadline), saving it and then rebuilding Home. The day is played
+    again, the same way, by the next sim: everything it changed was in the advance's own copy of the save."""
+    if _DROP_FIRST_DAY.get() and first_day_may_drop():
+        raise FirstDayDropped()
 
 
 @contextmanager
@@ -2327,11 +2345,15 @@ def advance_save(
     persist: bool = True,
     stop_before_postseason_games: bool = False,
     pause_at_champion: bool = False,
+    drop_unshown_first_day: bool = False,
 ) -> dict[str, Any]:
     """Advance through every causal checkpoint up to the requested date.
 
     A long-range action is still chronological: health and games precede the
     record-sensitive AI and phase work that depends on those outcomes.
+
+    drop_unshown_first_day: the caller throws this save object away unless it is written here (the game's own sim
+    buttons, app_actions.advance_action), so Stop early in the first day may drop that day (drop_first_day_if_stopped).
     """
     root = Path(root)
     canonical = canonical if isinstance(canonical, dict) else to_plain(canonical)
@@ -2415,6 +2437,11 @@ def advance_save(
     # Button/checkpoint boundaries must never change the simulation calendar.
     # Each day sees the mutations committed by the previous day's decisions.
     runtime_state = _AdvanceRuntimeState(parent=_ADVANCE_RUNTIME_STATE.get())
+    # PASS61-STOP: Stop early in a watched sim's first day drops that day (drop_first_day_if_stopped).
+    may_drop = (drop_unshown_first_day and persist and simulation_can_stop()
+                and save.get("state", {}).get("phase") in {"preseason", "regular_season"})
+    from_phase = save.get("state", {}).get("phase")
+    months_before = sorted(save.get("applied_development_months", [])) if may_drop else []
     while current < target and not stopped:
         if simulation_stop_requested():
             target = current
@@ -2452,6 +2479,22 @@ def advance_save(
             contract_talks_day(canonical, save, through_date)   # CONTRACT-TALKS: playoff days too
             day_result = {"ai_applied_count": 0, "inseason_free_agent_signings": 0}
             honors.update_safely(canonical, save, save_path)   # the season's last week and month
+        elif may_drop and current == from_date:
+            drop_token = _DROP_FIRST_DAY.set(True)
+            try:
+                day_result = runtime_state.advance_day(root, canonical, save_path, save, current, through_date, effective_seed)
+            except FirstDayDropped:
+                # Nothing of the day was shown and nothing is written: the save on disk stays on from_date, and this
+                # copy (half way through the day) is the caller's to throw away.
+                return {
+                    "status": "stopped", "save": str(save_path), "from_date": from_date, "through_date": from_date,
+                    "phase": from_phase, "games_simulated": 0, "total_simulated_games": simulated_before,
+                    "development_months_processed": months_before, "inseason_free_agent_signings": 0,
+                    "ai_applied_count": 0, "dropped_day": through_date,
+                    "notes": "Stopped before anything of the first day was shown: that day was not played or saved.",
+                }
+            finally:
+                _DROP_FIRST_DAY.reset(drop_token)
         else:
             day_result = runtime_state.advance_day(root, canonical, save_path, save, current, through_date, effective_seed)
         applied_count += day_result["ai_applied_count"]
@@ -2887,6 +2930,7 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         games=games, from_date=current, development=False,
         active=runtime_state.take(save, target) if runtime_state is not None else None,
     )["active"]
+    drop_first_day_if_stopped()   # PASS61-STOP: the day's date has gone to the page, nothing else of it
     # Players who joined the user's team since the GM set his minutes get minutes before tonight's games.
     if seed_user_rotation_arrivals(runtime_canonical, save):
         apply_save_rotation_projection(runtime_canonical, save)
@@ -2915,7 +2959,13 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         game_id = str(game.get("externalGameId"))
         if game_id in simulated_game_ids:
             continue
+        # PASS61-STOP: before the first game, and again once it is played but not yet recorded or shown (the day's
+        # first game carries the night's setup, about a second); after that a game has been shown and these do nothing.
+        # Dropping here leaves the players moved for tonight in this advance's own copies of the league and the save,
+        # never shared, and the game is played again, the same way, by the next sim.
+        drop_first_day_if_stopped()
         result = play_save_game(context, game_id, effective_seed, save)
+        drop_first_day_if_stopped()
         record_game_result(save, canonical, game, result)
         add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
         simulated_game_ids.add(game_id)
@@ -3036,6 +3086,7 @@ def advance_save_day(
                    for action in save.get("pending_ai_actions", []))
         )
         runtime_state.remember(ai_canonical, save, isolate=isolate)
+    drop_first_day_if_stopped()   # PASS61-STOP: a first day without games, before its trade market
     queue_ai_recommendations(
         ai_canonical,
         save,

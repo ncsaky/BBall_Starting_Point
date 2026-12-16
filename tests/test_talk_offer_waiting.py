@@ -141,7 +141,7 @@ class CounterAnswerTests(unittest.TestCase):
         self.assertIn(stop["text"], [n["headline"] for n in save["news_items"] if n["date"] == due])
         self.assertIn("accept_counter", ct.public_talks(record, facts, due, save)["moves"])
 
-    def test_a_flat_no_still_says_he_answered_without_an_alert(self):
+    def test_a_flat_no_is_told_once_as_a_result(self):   # PASS61-MONEY: was a bare news line with no alert
         for i in range(160):
             facts = make_facts(i, deadline="2028-06-16")
             save = bare_save(START)
@@ -156,8 +156,10 @@ class CounterAnswerTests(unittest.TestCase):
             record = record_of(save, facts)
             if record["status"] == "waiting" and record["pending"]["answer"]["result"] != "counter":
                 advance(save, START, 5)
-                self.assertFalse(save["contract_talks"].get("alerts"))
-                self.assertTrue([n for n in save["news_items"] if n["headline"] == f"{facts['name']}'s agent answered your offer."])
+                [alert] = save["contract_talks"]["alerts"]
+                self.assertTrue(alert["result"])
+                self.assertIn(alert["what"], {"answered", "talks_paused", "talks_over"})
+                self.assertEqual([n["headline"] for n in save["news_items"] if n.get("kind") == "contract_talks"], [alert["text"]])
                 return
         self.skipTest("no made-up player answered a low offer without a counter after a wait")
 

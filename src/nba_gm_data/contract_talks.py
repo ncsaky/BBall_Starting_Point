@@ -1623,21 +1623,25 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             applied = apply_agreement(save, entry, day) if (apply_agreement and entry) else _apply_agreement_in_save(save, entry, day)
             if applied.get("status") == "applied":
                 complete_signing(save, record["team_id"], record["player_id"], {**pending, "terms": pending["terms"]}, day)
-                _news(save, f"{record.get('player_name')} agreed to an extension.", day)
+                announce_signed(save, record, day, delivered=now)   # PASS61-MONEY: a notice (the league's line is the news)
                 return
             record.update(pending=None, status="open")
             _say(record, day, {"kind": "agent", "text": "The deal could not be completed. " + str(applied.get("notes") or ""), "tag": "failed"})
+            announce_failed(save, record, day, str(applied.get("notes") or ""), delivered=now)
         else:
             counter = _reveal(save, record, pending, day, facts=pending.get("facts_view"), stands_from=now)
             if counter:      # PASS6-CALL: his counter is an offer waiting for the user
                 offer_waiting(save, record, day, "counter", counter=counter, delivered=now)
             else:
-                _news(save, f"{record.get('player_name')}'s agent answered your offer.", day)
+                announce_answer(save, record, day, delivered=now)   # PASS61-MONEY: no counter (open, on hold or over)
     if record.get("status") in {"signed"}:
         return
     if deadline and day > deadline and record.get("status") != "signed":
+        talking = record.get("status") in {"open", "waiting", "on-hold"}
         record.update(status="over", ending="deadline", pending=None, counters={}, counter_years=None, call_wait=None, hold=None)
         _say(record, day, {"kind": "agent", "text": _line(record, "deadline"), "tag": "deadline"})
+        if talking:      # PASS61-MONEY: talks already over end without a second word
+            announce_deadline(save, record, day, delivered=now)
         return
     for years, counter in list((record.get("counters") or {}).items()):
         if str(counter.get("until") or "") < day:
@@ -1647,11 +1651,13 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
                 record["lapsed"] = {"aav": counter["aav"], "years": int(years), "until": counter.get("until")}
             if record.get("status") == "open":
                 _say(record, day, {"kind": "agent", "text": _line(record, "counter_lapsed", contract=contract_words(counter["aav"], int(years))), "tag": "counter_lapsed"})
+                announce_lapsed(save, record, day, counter, delivered=now)   # PASS61-MONEY
     if record.get("status") in {"open", "waiting"}:
         _league_events(canonical, save, record, last, day, present=present)
     hold = record.get("hold") or {}
     if record.get("status") == "on-hold" and hold.get("reason") != "stepped_away" and str(hold.get("until") or "") <= day:
         _reopen(record, day, line=True)
+        announce_reopened(save, record, day, delivered=now)   # PASS61-MONEY
     wait = record.get("call_wait")
     if record.get("status") == "open" and wait:
         weeks = (_day(day) - _day(wait["since"])).days // 7
@@ -1836,8 +1842,9 @@ def new_alerts(save: dict[str, Any], before: set[str]) -> list[dict[str, Any]]:
 
 def next_offer_date(save: dict[str, Any], after: str, before: str) -> str | None:
     """The first day after ``after`` and before ``before`` on which the user's extension talks are due to bring him
-    an offer already known to be coming: his scheduled call, or his answer with a counter to an offer he is thinking
-    over. None when nothing is scheduled. (A call a league event brings on only appears as those days are played.)"""
+    an offer already known to be coming, or an answer he must act on: his scheduled call, or his answer (a counter or a
+    no) to an offer he is thinking over. None when nothing is scheduled. (A call a league event brings on only appears
+    as those days are played.)"""
     stored = save.get(BOOK_KEY) or {}
     days = []
     for record in (stored.get("talks") or {}).values():
@@ -1847,10 +1854,137 @@ def next_offer_date(save: dict[str, Any], after: str, before: str) -> str | None
         if record.get("status") == "open" and calls_on:
             days.append(calls_on)
         pending = record.get("pending") or {}
-        if record.get("status") == "waiting" and pending.get("due") and (pending.get("answer") or {}).get("result") == "counter":
+        # PASS61-MONEY: his answer to an offer stops there too unless it is a yes (a signing only tells).
+        if record.get("status") == "waiting" and pending.get("due") and (pending.get("answer") or {}).get("result") != "sign":
             days.append(str(pending["due"])[:10])
     days = [d for d in days if str(after)[:10] < d < str(before)[:10]]
     return min(days) if days else None
+
+
+# ---------------------------------------------------------------------------------------------- a result while days pass
+# PASS61-MONEY (user, Dec 15: "Delayed signings currently generate news without reliable direct notification. Fix this
+# for all relevant contract outcomes, with one clear notification per result and appropriate simulation stops for
+# actionable events."). Each result the days bring in the user's talks is announced once: one news line (for a
+# signing, the league's own line about the deal), an alert kept with the offers above (``result``) and the sim watch's
+# notice (sim_watch.watch_talk_result). ``stops``: a result the user can act on while it matters (his answer without
+# a counter while talks are open, an agreed deal that could not be completed, a free agent's bid withdrawn, a two-way
+# player at his game limit) also stops a watched sim at the end of that day, as his call does. The rest only tell: a
+# signing, a lapse, a deadline, a hold that ends, the market closing, a minutes promise missed or broken, an offer
+# sheet settled, a qualifying offer taken. Inside a calendar jump a result keeps its own day and is announced at the
+# jump's end (``delivered``). Nothing private: his terms only when they are a deal or his own offer.
+RESULT_STOPS = frozenset({"failed", "answered", "bid_blocked", "two_way_limit"})
+RESULT_BUTTONS = {"signed": "See the deal", "promise_missed": "See him", "promise_broken": "See him", "sheet_won": "See him",
+                  "sheet_matched": "See him", "sheet_lapsed": "See him", "qo_signed": "See him", "two_way_limit": "See him"}
+
+
+def contract_result(save: dict[str, Any], who: dict[str, Any], arrived: str, what: str, text: str, *, title: str = "",
+                    line: str = "", delivered: str | None = None, offer: dict[str, Any] | None = None,
+                    news: bool = True) -> dict[str, Any]:
+    """Announce a result in the user's talks. ``who``: the talks record (or a promise, ``kind`` "promise"); ``text``
+    the news line (also the alert's sentence); ``title`` and ``line`` the notice's heading and short line; ``offer``
+    the public terms it is about. ``news`` False when another line already says it. Returns the alert."""
+    arrived = str(arrived)[:10]
+    delivered = max(str(delivered or arrived)[:10], arrived)
+    name = str(who.get("player_name") or "He")
+    key = who.get("key") or talks_key(str(who.get("team_id") or ""), str(who.get("player_id") or ""))
+    alert = {"id": f"{key}|{what}|{arrived}|{len(who.get('thread') or [])}", "player_id": who.get("player_id"),
+             "name": name, "team_id": who.get("team_id"), "talks": who.get("kind") or "extension", "what": what,
+             "result": True, "stops": what in RESULT_STOPS, "date": arrived, "delivered": delivered, "offer": offer,
+             "until": None, "untilLabel": None, "title": title or name, "line": line, "text": text,
+             "button": RESULT_BUTTONS.get(what, "Open talks")}
+    alerts = book(save).setdefault("alerts", [])
+    alerts.append(alert)
+    del alerts[:-ALERTS_KEPT]
+    if news:
+        from .utils import stable_id
+        items = save.setdefault("news_items", [])
+        item = {"id": stable_id("news", "contract_talks", delivered, text), "date": delivered, "kind": "contract_talks",
+                "headline": text, "status": "unread", "team_ids": [who.get("team_id")] if who.get("team_id") else []}
+        if all(row.get("id") != item["id"] for row in items):
+            items.append(item)
+    from .sim_watch import watch_talk_result
+    watch_talk_result(save, alert)
+    return alert
+
+
+def _came(arrived: str, delivered: str | None) -> str:
+    """" on Sep 7" for a result announced after the day it came (a calendar jump), else ""."""
+    return f" on {day_label(arrived)}" if delivered and str(delivered)[:10] > str(arrived)[:10] else ""
+
+
+def _agent_words(record: dict[str, Any]) -> str:
+    entry = next((e for e in reversed(record.get("thread") or []) if e.get("kind") == "agent"), None)
+    return str((entry or {}).get("text") or "")
+
+
+def announce_signed(save: dict[str, Any], record: dict[str, Any], day: str, *, delivered: str | None = None) -> dict[str, Any]:
+    """He agreed on a later day and the contract is in the save. The league's news line about the deal stands as the
+    news; this adds the notice."""
+    name = str(record.get("player_name") or "He")
+    terms = ((record.get("signed") or {}).get("terms")) or {}
+    deal = str((record.get("outcome") or {}).get("line") or "")
+    word = {"re_signing": "re-signed", "free_agent": "signed"}.get(str(record.get("kind")), "agreed to an extension")
+    return contract_result(save, record, day, "signed", f"{name} {word}{_came(day, delivered)}: {deal}.",
+                           title=f"{name} signed", line="extension" if record.get("kind") == "extension" else "",
+                           delivered=delivered, offer=public_offer(terms) if terms else None, news=False)
+
+
+def announce_failed(save: dict[str, Any], record: dict[str, Any], day: str, notes: str, *,
+                    delivered: str | None = None) -> dict[str, Any]:
+    name = str(record.get("player_name") or "He")
+    why = f": {notes.strip().rstrip('.')}" if notes.strip() else ""
+    return contract_result(save, record, day, "failed",
+                           f"{name} agreed to your offer{_came(day, delivered)}, but the deal could not be completed{why}.",
+                           title=f"{name}'s deal fell through", line=f"It could not be completed{why}. Talks are open.",
+                           delivered=delivered)
+
+
+def announce_answer(save: dict[str, Any], record: dict[str, Any], day: str, *, delivered: str | None = None) -> dict[str, Any]:
+    """His answer came without a counter: talks stay open (a stop: it is the user's move), or he put them on hold or
+    ended them (the answer used up his patience)."""
+    name = str(record.get("player_name") or "He")
+    came = _came(day, delivered)
+    words = _agent_words(record)
+    if record.get("status") == "on-hold":
+        until = str((record.get("hold") or {}).get("until") or "")
+        return contract_result(save, record, day, "talks_paused",
+                               f"{name}'s agent answered your offer{came}: talks are on hold until {day_label(until)}.",
+                               title=f"{name}'s talks are on hold", line=words, delivered=delivered)
+    if record.get("status") == "over":
+        return contract_result(save, record, day, "talks_over", f"{name}'s agent answered your offer{came}: talks are over.",
+                               title=f"{name}'s talks are over", line=words, delivered=delivered)
+    return contract_result(save, record, day, "answered",
+                           f"{name}'s agent answered your offer{came} without a counter. Talks are still open.",
+                           title=f"{name}'s agent answered", line=words or "No counter. Talks are still open.",
+                           delivered=delivered)
+
+
+def announce_lapsed(save: dict[str, Any], record: dict[str, Any], day: str, counter: dict[str, Any], *,
+                    delivered: str | None = None) -> dict[str, Any]:
+    name = str(record.get("player_name") or "He")
+    terms = counter.get("terms") or {}
+    years = int(terms.get("years") or record.get("counter_years") or 1)
+    until = str(counter.get("until") or "")
+    return contract_result(save, record, day, "counter_lapsed",
+                           f"{name}'s offer of {contract_words(counter['aav'], years)} lapsed{_came(day, delivered)}: "
+                           f"it was open through {day_label(until)}.",
+                           title=f"{name}'s offer lapsed", line=f"open through {day_label(until)}",
+                           delivered=delivered, offer=public_offer(terms, counter["aav"]) if terms else None)
+
+
+def announce_deadline(save: dict[str, Any], record: dict[str, Any], day: str, *, delivered: str | None = None) -> dict[str, Any]:
+    name = str(record.get("player_name") or "He")
+    return contract_result(save, record, day, "deadline",
+                           f"{name}'s extension talks ended{_came(day, delivered)}: his extension window closed without a deal.",
+                           title=f"{name}'s talks ended", line="His extension window closed without a deal.",
+                           delivered=delivered)
+
+
+def announce_reopened(save: dict[str, Any], record: dict[str, Any], day: str, *, delivered: str | None = None) -> dict[str, Any]:
+    name = str(record.get("player_name") or "He")
+    return contract_result(save, record, day, "talks_open",
+                           f"{name} is ready to talk again{_came(day, delivered)}: the break in his talks is over.",
+                           title=f"{name} will talk again", line="The break is over. Talks are open.", delivered=delivered)
 
 
 # ---------------------------------------------------------------------------------------------- promises
@@ -2042,12 +2176,15 @@ def _month_check(save: dict[str, Any], promise: dict[str, Any], day: str) -> Non
         fuse = book(save)["fuse"]
         fuse[promise["player_id"]] = round(float(fuse.get(promise["player_id"]) or 0.0) + BROKEN_FUSE, 2)
         text = PHRASES["promise_broken"][0].format(minutes=target)
-        _news(save, f"{promise.get('player_name')} says the minutes promise to him is broken.", day)
+        contract_result(save, {**promise, "kind": "promise"}, day, "promise_broken",   # PASS61-MONEY: news and a notice
+                        f"{promise.get('player_name')} says the minutes promise to him is broken.", line=text)
     else:
         promise.setdefault("checks", []).append({"month": month, "result": "missed", "mpg": round(mpg, 1), "games": played})
         _bump_morale(save, promise["player_id"], role_satisfaction=MISSED_ROLE)
         text = PHRASES["promise_missed"][0].format(minutes=target, mpg=f"{mpg:.0f}", month=month_name)
-        _news(save, f"{promise.get('player_name')}'s agent says he did not get the minutes he was promised in {month_name}.", day)
+        contract_result(save, {**promise, "kind": "promise"}, day, "promise_missed",   # PASS61-MONEY: news and a notice
+                        f"{promise.get('player_name')}'s agent says he did not get the minutes he was promised in {month_name}.",
+                        line=text)
     if record is not None:
         _say(record, day, {"kind": "agent", "text": text, "tag": "promise_broken" if promise.get("status") == "broken" else "promise_missed"})
 

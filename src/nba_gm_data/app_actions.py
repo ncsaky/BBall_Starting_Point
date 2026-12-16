@@ -1232,6 +1232,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return lineup_fit_action(root, canonical, save_path, payload)
     if action == "extension_board":
         return extension_board_action(canonical, save_path)
+    if action == "payroll_room":
+        return payroll_room_action(canonical, save_path, payload)
     if action == "set_pair_preference":
         return set_pair_preference_action(root, canonical, save_path, payload)
     if action == "set_player_rest":
@@ -4784,15 +4786,23 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     move are the plan the game will set (an arriving player gets the coach's minutes for him: never none, never his old
     team's), and `base` defaults to the GM's five now, so the page compares the five now with the five after the move,
     each read on its own (`base_five`; a player the move sends away is read in the five now only). `before`: each of
-    the GM's players' role now; `projection`: what the minutes are (the GM's plan, the coach's projection, a rule)."""
+    the GM's players' role now; `projection`: what the minutes are (the GM's plan, the coach's projection, a rule).
+
+    PASS 6.1: `team` reads another team's roster as its coach plans it (`foreign`: true; no moves, nothing of the
+    GM's changes: the managed team stays the GM's). `group`: the players the fit map holds when they are not one five
+    (more than five, or fewer); the read adds `group` {ids, pairs}, each pair in its own likely five (fit_map.read)."""
     from . import fit_map as FM
     context = dashboard_read_context(canonical, save_path)
     save, active = context["save"], context["active"]
-    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    user_team = str(save.get("meta", {}).get("user_team_id") or "")
+    team_id = user_team
+    if payload.get("team"):
+        team_id = str(resolve_team(active, str(payload["team"])).get("id") or user_team)
+    foreign = team_id != user_team
     players = {str(p.get("id")): p for p in active.get("players", [])}
     mine = [pid for pid, p in players.items() if p.get("team_id") == team_id]
-    without = {str(i) for i in payload.get("without") or [] if str(i) in mine}
-    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4]
+    without = {str(i) for i in payload.get("without") or [] if str(i) in mine} if not foreign else set()
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4] if not foreign else []
     roster = [pid for pid in mine if pid not in without] + adding
     ids = [str(i) for i in payload.get("ids") or [] if str(i) in roster] or roster
     ids = list(dict.fromkeys(ids))
@@ -4809,8 +4819,9 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     # players the move sends away).
     asked_base = [str(i) for i in payload.get("base") or [] if str(i) in ids or str(i) in without]
     swaps = bool(payload.get("swaps", True))
-    key = json.dumps([context.get("revision"), ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus, asked_base],
-                     sort_keys=True, default=str)
+    group = [str(i) for i in payload.get("group") or [] if str(i) in ids] if payload.get("group") is not None else None
+    key = json.dumps([context.get("revision"), team_id, ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus,
+                      asked_base, group], sort_keys=True, default=str)
     hit = _LINEUP_FIT_CACHE.get(key)
     if hit is not None:
         return hit
@@ -4836,12 +4847,17 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     leaving = [pid for pid in (base or []) if pid not in ids]
     for pid in leaving:
         minutes[pid] = float(now["minutes"].get(pid, 0.0))
-    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=swaps, focus=focus, base=base, leaving=leaving)
-    out.update({"team_id": team_id, "adding": adding, "without": sorted(without)})
+    out = FM.read(root, active, ids, list(dict.fromkeys(five)), minutes, swaps=swaps, focus=focus, base=base, leaving=leaving,
+                  group=group)
+    out.update({"team_id": team_id, "adding": adding, "without": sorted(without), "foreign": foreign})
+    if foreign:
+        team = next((t for t in active.get("teams", []) if str(t.get("id")) == team_id), {})
+        out["team"] = {"id": team_id, "abbrev": str(team.get("abbrev") or ""), "name": str(team.get("name") or team.get("abbrev") or "")}
     out["before"] = {pid: {"name": players[pid].get("name"), "plan": {"starts": pid in now["five"], "minutes": round(now["minutes"].get(pid, 0.0), 1),
                                                                    "text": FM.plan_text(pid in now["five"], now["minutes"].get(pid, 0.0))}}
                      for pid in mine} if move else {}
     source = after["source"] if move and not asked_minutes else "shown" if asked_minutes else after["source"]
+    source = "theirs" if foreign else source
     out["projection"] = {"source": source, "move": move, **PROJECTION_WORDS.get((source, move), PROJECTION_WORDS[("plan", False)])}
     _cache_put(_LINEUP_FIT_CACHE, key, out, 24)
     return out
@@ -4849,6 +4865,7 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
 
 # What the map's minutes and five are, in the page's words (PASS 6): a label and the hover text behind it.
 PROJECTION_WORDS = {
+    ("theirs", False): {"label": "Their coach's minutes", "why": "Each player's minutes as their coach plans them, with everyone available."},
     ("plan", False): {"label": "Your minutes plan", "why": "Each player's minutes in your plan, with everyone available."},
     ("shown", False): {"label": "Your minutes as set", "why": "Each player's minutes as the chart shows them, with everyone available."},
     ("coach", False): {"label": "The coach's projection", "why": "You have not set minutes: the coach's own minutes, with everyone available."},
@@ -5157,12 +5174,7 @@ def extension_room_payload(
         from .contract_ai import EXTENSION_MAX_RAISE
         from .contract_terms import SALARY_PATHS, factor_table, multipliers, path_rate
         season_spaces = extension_season_spaces(active, save, team["id"], candidate_id, start_season, max(1, safe_years))
-        max_aav_by_path = {
-            path: {str(years): round(min([first_year_limit] + [space / mult for space, mult in zip(
-                season_spaces[:years], multipliers(years, path_rate(path, EXTENSION_MAX_RAISE)))]), 2)
-                   for years in range(1, safe_years + 1)}
-            for path in SALARY_PATHS
-        }
+        max_aav_by_path = extension_max_aav_by_path(first_year_limit, season_spaces, safe_years)
         max_aav_by_years = dict(max_aav_by_path["flat"])
         preferred_years = min(max(1, int(candidate.get("projected_years") or 3)), max(1, safe_years))
         current_year = season_start_year_for_app(save_active_contract_season(save))
@@ -5683,6 +5695,31 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
     return {"date": today, "deadline": deadline, "rows": rows}
 
 
+def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """PASS61-MONEY: what a draft contract for one of the user's players (``player_id`` with ``draft`` {aav, years,
+    salary_path, option}, or none; ``kind`` "plan" for the payroll page's planner) leaves for his other players whose
+    deals are coming up: each one's limits by route (extension today, Bird rights when his deal ends), the team's
+    lines and payroll in that season with the draft in it, the tax his salary would cost and what crossing each apron
+    shuts. Read-only (payroll_room.build, from the read cache's league): nothing is written, and nobody's asking price
+    or valuation is sent."""
+    from . import payroll_room
+
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
+    abbrev = str((save.get("meta") or {}).get("user_team_abbrev") or user_team_abbrev(canonical, save_path))
+    team = resolve_team(active, abbrev)
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
+    try:
+        room = extension_room_payload(canonical, save_path, abbrev, None, _shared=True, _lean=True)
+        candidates = room.get("candidates") or []
+    except AppActionError:
+        candidates = []
+    draft = payload.get("draft") if isinstance(payload.get("draft"), dict) else None
+    kind = str(payload.get("kind") or "") or None
+    return payroll_room.build(save, active, team, today, candidates, player_id=str(payload.get("player_id") or "") or None,
+                              draft=draft, kind=kind if kind in {"extension", "re_signing", "free_agent", "plan"} else None)
+
+
 def contract_talks_catch_up(canonical: dict[str, Any], save_path: Path, player_id: str) -> bool:
     """CONTRACT-TALKS (UI notes Dec 10: "It's September 16 and there's no answer"): the offseason's calendar jumps
     skip the talks' daily update, so an answer due on the way waited for the next simulated day. Before his talks are
@@ -6126,6 +6163,20 @@ def extension_max_legal_aav_for_app(
         cap = team_cap_summary(active, save, team_id, season=season)
         spaces.append(max(0.0, float(cap.get("hard_cap_space_millions") or 0.0) + salary_by_season.get(season, 0.0)))
     return round(min(spaces) if spaces else 0.0, 2)
+
+
+def extension_max_aav_by_path(first_year_limit: float, season_spaces: list[float], safe_years: int) -> dict[str, dict[str, float]]:
+    """CONTRACT-TERMS: the most an extension's first season may pay (millions) for each salary path and length: the
+    first season under the CBA limit, and every season under the room ``extension_season_spaces`` gives (a rising
+    deal's later seasons are larger). Shared by the extension page and the payroll room (PASS61-MONEY)."""
+    from .contract_ai import EXTENSION_MAX_RAISE
+    from .contract_terms import SALARY_PATHS, multipliers, path_rate
+    return {
+        path: {str(years): round(min([first_year_limit] + [space / mult for space, mult in zip(
+            season_spaces[:years], multipliers(years, path_rate(path, EXTENSION_MAX_RAISE)))]), 2)
+               for years in range(1, safe_years + 1)}
+        for path in SALARY_PATHS
+    }
 
 
 def extension_season_spaces(active: dict[str, Any], save: dict[str, Any], team_id: str, player_id: str,
@@ -7612,9 +7663,10 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
                 "reason": f"Match or pass first: {names} signed an offer sheet with another team."}
     calls = list(result.get("talk_calls") or [])
     if result.get("status") == "talk_call":
-        names = " and ".join(dict.fromkeys(str(c.get("name") or "A player") for c in calls))
+        # PASS61-MONEY: who called, or the result to act on (a withdrawn offer); results that only tell ride along.
+        from .sim_watch import talk_stop_reason
         return {"status": "talk_call", "result": result, "room": room, "talk_stops": calls,
-                "reason": f"{names}'s agent called. Answer before the next market day."}
+                "reason": talk_stop_reason(calls)}
     return {"status": "advanced", "result": result, "room": room, "talk_stops": calls}
 
 
@@ -9888,6 +9940,12 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             lottery_stop = {"date": lottery_day, "requested_to_date": target}
             payload = {**payload, "to_date": lottery_day, "next_event": False}
             payload.pop("days", None)
+    # PASS61-STOP: a plain sim from the game's own buttons may drop its first day when Stop comes before anything of it
+    # is shown (save.drop_first_day_if_stopped): prepared_save is this action's own copy, written only by the advance.
+    # Not after an answer this action put into that copy (an exit, a confirmation), which only the save would keep.
+    droppable = interactive and not any(payload.get(key) for key in (
+        "postseason_exit", "draft_enter", "postseason_confirmed", "trade_deadline_confirmed"))
+    drop_kwargs = {"drop_unshown_first_day": True} if droppable else {}
     if lottery_hold:
         current = prepared_save.get("state", {}).get("current_date") or CANONICAL_START_DATE
         result = {"status": "draft_lottery", "through_date": current, "games_simulated": 0}
@@ -9928,7 +9986,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         target = add_days(current, int(payload["days"]))
         checkpoint_args = (root, canonical, save_path, target, seed, int(payload.get("checkpoint_days") or 31))
         result = (
-            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save)
+            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save, **drop_kwargs)
             if prepared_save is not None
             else advance_with_checkpoints(*checkpoint_args)
         )
@@ -9945,7 +10003,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             int(payload.get("checkpoint_days") or 31),
         )
         result = (
-            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save)
+            advance_with_checkpoints(*checkpoint_args, prepared_save=prepared_save, **drop_kwargs)
             if prepared_save is not None
             else advance_with_checkpoints(*checkpoint_args)
         )
@@ -9958,6 +10016,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         }
         if prepared_save is not None:
             advance_kwargs["prepared_save"] = prepared_save
+            advance_kwargs.update(drop_kwargs)
         result = advance_save(root, canonical, save_path, **advance_kwargs)
     if bool(payload.get("process_ai", True)):
         # advance_save owns the chronological AI pass after games, health, and
@@ -10052,10 +10111,12 @@ def advance_with_checkpoints(
     checkpoint_days: int,
     *,
     prepared_save: dict[str, Any] | None = None,
+    drop_unshown_first_day: bool = False,
 ) -> dict[str, Any]:
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     # Keep the legacy argument for callers; core advancement owns daily steps.
-    return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True)
+    return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True,
+                        **({"drop_unshown_first_day": True} if drop_unshown_first_day else {}))
 
 
 def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:

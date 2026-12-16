@@ -1088,8 +1088,15 @@ def accept_qualifying_offer(canonical: dict[str, Any], save: dict[str, Any], pla
         "assets": {"player_id": player_id, "name": player.get("name"), "salary": salaries[0], "years": years},
         "notes": why,
     })
-    add_news(save, "free_agent_signing", f"{player.get('name')} signs his qualifying offer with "
-             f"{team_id_to_abbrev(team_id)}: {_m(salaries[0])} for one year.", date_value=today)
+    headline = (f"{player.get('name')} signs his qualifying offer with {team_id_to_abbrev(team_id)}: "
+                f"{_m(salaries[0])} for one year.")
+    add_news(save, "free_agent_signing", headline, date_value=today)
+    if team_id in _user_team_ids(save):      # PASS61-MONEY: your restricted free agent: a notice beside the headline
+        from .contract_talks import contract_result
+        contract_result(save, {"player_id": player_id, "player_name": player.get("name"), "team_id": team_id,
+                               "kind": "qualifying_offer"}, today, "qo_signed", headline,
+                        title=f"{player.get('name')} took his qualifying offer", line=f"{_m(salaries[0])} for one year",
+                        news=False)
     for offer in save.get("free_agent_offers", []) or []:
         if offer.get("player_id") == player_id and offer.get("status") == "active":
             offer["status"] = "rejected_player_accepted_qualifying_offer"

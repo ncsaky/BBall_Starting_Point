@@ -923,7 +923,7 @@
     const dash = state.data.dashboard || {}, rows = rosterNow(), seasons = contractSeasons(rows).slice(0, 4);
     if (!rows.length) return;
     state.modal = {kind: "teamPayroll", title: "Payroll", subtitle: "", flyFrom: ".depth-payroll-open",
-      body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}</div>`};
+      body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}${globalThis.PayrollRoom ? "<div data-payroll-room></div>" : ""}</div>`};
     renderModal();
     standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
   }
@@ -1087,7 +1087,10 @@
     const read = fitRead(), shown = state.fitRead?.shown;
     if (!read || !shown) return;
     const rows = Object.fromEntries(rosterNow().map((row) => [String(row.id), row]));
-    globalThis.FitMap.open({read, rows, five: shown.five, ids: shown.ids, flyFrom: ".fx-open",
+    // PASS 6.1: `request` is how a group (more or fewer than five on the map) is read; `team` and `layout` keep where
+    // the GM puts each player for this team's map.
+    globalThis.FitMap.open({read, rows, five: shown.five, ids: shown.ids, flyFrom: ".fx-open", team: read.team_id, layout: "home",
+      request: {ids: shown.ids, minutes: shown.minutes, five: shown.five, base: shown.five},
       fetch: (five) => globalThis.FitMap.load({five, ids: shown.ids, minutes: shown.minutes, base: shown.five})});
     if (typeof standingsFlight === "function") standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, ".fx-open");
   }

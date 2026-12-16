@@ -395,13 +395,17 @@ def market_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: d
             record["bid"] = None
             kind = ct._sign_kind(record, float(bid["worth"]), bid["terms"])
             ct.complete_signing(save, team_id, player_id, {"terms": bid["terms"], "worth": bid["worth"], "kind": kind}, day)
-            ct._news(save, f"{record.get('player_name')} accepted your offer.", day)
+            # PASS61-MONEY: one notification: the league's news line ("WAS signs ...") and the market's "He signed with
+            # you" pop-up after the day (app-free-agency.js); no second news line.
             return
         if status.startswith("withdrawn") and status != "withdrawn_by_user":
             record["bid"] = None
             reason = {"withdrawn_cap_blocked": "your cap no longer allows it.",
                       "withdrawn_retirement_risk": "he expects to retire before it would end."}.get(status, "it could not be completed.")
             ct._say(record, day, {"kind": "agent", "text": ct._line(record, "bid_blocked", reason=reason), "tag": "bid_blocked"})
+            name = str(record.get("player_name") or "He")
+            ct.contract_result(save, record, day, "bid_blocked", f"Your offer to {name} was withdrawn: {reason}",   # PASS61-MONEY
+                               title=f"Your offer to {name} was withdrawn", line=reason[:1].upper() + reason[1:])
         elif status != "active":
             record["bid"] = None
     pool = set(save.get("free_agent_player_ids") or [])
@@ -414,6 +418,7 @@ def market_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: d
         _signed_elsewhere(record, teams.get(owner) or {"id": owner, "abbrev": owner}, day)
         return
     if not market_open(save):
+        talking = record.get("status") in {"open", "waiting", "on-hold"}
         if record.get("bid"):
             for item in offers:
                 if item.get("id") == record["bid"]["id"] and item.get("status") == "active":
@@ -422,6 +427,10 @@ def market_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: d
             record["bid"] = None
         record.update(status="over", ending="market_closed", pending=None, counters={}, counter_years=None)
         ct._say(record, day, {"kind": "agent", "text": ct._line(record, "market_closed"), "tag": "market_closed"})
+        if talking:      # PASS61-MONEY: talks that were still going (talks already over end without a second word)
+            name = str(record.get("player_name") or "He")
+            ct.contract_result(save, record, day, "market_closed", f"Talks with {name} ended: the market closed without a deal.",
+                               title=f"{name}'s talks ended", line="The market closed without a deal.")
         return
     from .play import active_offers_for_player
     seen = set(record.get("rivals_seen") or [])

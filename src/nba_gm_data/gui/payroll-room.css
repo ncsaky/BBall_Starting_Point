@@ -1,0 +1,131 @@
+/* payroll-room.css (PASS61-MONEY): what a contract for one player leaves for the others (payroll-room.js). A small
+   table on the glass: Player | Ext now | Bird | a bar along his first-year salary in the four colours of where it
+   takes the team (no tax, tax, first apron, second apron). Narrow hosts (the talks page's payroll column) put the bar
+   on its own line under each name.
+
+   Scope: the clear-glass sheet whitens every text and clears every background inside windows and pop-ups with
+   id-weighted !important rules (glass-clear.css, "the blanket text rule"). The colours that mean something here (the
+   zones, a limit held down) use the same weight: html body #id .prm-host ... !important. */
+.prm-host { container: prm / inline-size; position: relative; --prm-under: #86e0a2; --prm-tax: #f2c46d; --prm-first: #f5964f; --prm-second: #ff6b6b; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host { color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font) !important; }
+.prm-host.is-waiting .prm-table { opacity: .6; transition: opacity var(--gm-motion-quick) var(--gm-ease); }
+.prm { position: relative; margin-top: var(--gm-space-3); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-none { margin: var(--gm-space-2) 0 0; color: var(--gm-ink-2) !important; }
+
+/* Title and colour key on one line. */
+.prm-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px var(--gm-space-3); padding-bottom: var(--gm-space-1); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-head h4 { margin: 0; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-key { display: flex; flex-wrap: wrap; gap: 2px var(--gm-space-2); color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-key-item { display: inline-flex; align-items: center; gap: 4px; cursor: help; white-space: nowrap; color: var(--gm-ink-2) !important; }
+.prm-swatch { display: inline-block; width: 10px; height: 7px; border-radius: 2px; text-decoration: none; }
+
+/* The zone colours: a ramp from fine to most restricted, each distinct on the tinted glass. */
+.prm-host :is(.prm-swatch, .prm-z).is-under { background: var(--prm-under); }
+.prm-host :is(.prm-swatch, .prm-z).is-tax { background: var(--prm-tax); }
+.prm-host :is(.prm-swatch, .prm-z).is-first { background: var(--prm-first); }
+.prm-host :is(.prm-swatch, .prm-z).is-second { background: var(--prm-second); }
+.prm-host .prm-swatch.is-ghost { width: 0; height: 10px; border-left: 1.5px dashed rgba(255, 255, 255, .85); border-radius: 0; }
+.prm-host .prm-swatch.is-ext { width: 7px; height: 7px; border-radius: 1px; background: var(--gm-accent); transform: rotate(45deg); }
+
+/* The table: one solid line under the header, stripes, whole-row hover. */
+.prm-table { display: grid; }
+.prm-hrow, .prm-row { display: grid; grid-template-columns: minmax(84px, 1fr) 60px 88px minmax(120px, 1.5fr); align-items: center; column-gap: var(--gm-space-2); padding: 0 var(--gm-space-2); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-hrow { min-height: 24px; border-bottom: 2px solid var(--gm-line-strong) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-hrow > span { color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; text-align: center; }
+.prm-hrow > .prm-c-name { justify-content: flex-start; }
+.prm-hrow > :is(.prm-c-ext, .prm-c-bird) { cursor: help; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-row { min-height: var(--gm-row-h-popup); border-bottom: 1px solid var(--gm-line-row) !important; background: transparent !important; transition: background var(--gm-motion-quick) var(--gm-ease); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-row.is-alt { background: rgba(255, 255, 255, .035) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-row:is(:hover, .is-read) { background: var(--gm-glass-tile-hover) !important; }
+.prm-season { display: flex; align-items: baseline; gap: var(--gm-space-2); padding: 7px var(--gm-space-2) 3px; cursor: help; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-season > span { color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-season > b { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; letter-spacing: .02em; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-season em { font-style: normal; color: var(--gm-warn) !important; }
+
+.prm-c { min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.prm-c-name { display: flex; align-items: center; gap: 6px; text-align: left; }
+.prm-face { flex: none; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, .12); }
+.prm-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; min-height: 0 !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; text-align: left; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host button.prm-name { display: inline !important; cursor: pointer; text-decoration: underline dotted rgba(255, 255, 255, .45); text-underline-offset: 3px; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host button.prm-name:hover { text-decoration-color: var(--gm-ink); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host :is(.prm-c-ext, .prm-c-bird) { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; cursor: help; white-space: nowrap; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host :is(.prm-c-ext.is-bound, .prm-c-bird.is-capped) { color: var(--prm-second) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-c.is-none { color: var(--gm-ink-3) !important; font-weight: var(--gm-weight-regular) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-c-bird i { margin-right: 4px; font-style: normal; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+
+/* The bar: zones along his first-year salary, no track behind (the empty space is salary his rights don't reach). */
+.prm-c-bar { position: relative; align-self: stretch; display: flex; align-items: center; }
+.prm-bar { position: relative; display: block; width: 100%; height: 18px; outline: none; cursor: crosshair; }
+.prm-bar:focus-visible { box-shadow: 0 0 0 2px var(--gm-focus); border-radius: 3px; }
+.prm-host .prm-z { position: absolute; top: 5px; height: 8px; }
+.prm-host .prm-z:first-child { border-radius: 2px 0 0 2px; }
+.prm-host .prm-ghost { position: absolute; top: 1px; bottom: 1px; width: 0; border-left: 1.5px dashed rgba(255, 255, 255, .85); transform: translateX(-.75px); }
+.prm-host .prm-cap { position: absolute; top: 1px; bottom: 1px; width: 2px; background: var(--gm-ink); transform: translateX(-1px); }
+.prm-host .prm-ext { position: absolute; top: 5px; width: 8px; height: 8px; border-radius: 1px; background: var(--gm-accent); box-shadow: 0 0 0 1.5px rgba(9, 18, 32, .85); transform: translateX(-4px) rotate(45deg); }
+.prm-axis { position: relative; display: block; width: 100%; height: 14px; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-axis span { position: absolute; top: 0; transform: translateX(-50%); color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/14px var(--gm-font) !important; white-space: nowrap; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-axis span:first-child { transform: none; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-axis span:last-child:not(:first-child) { transform: translateX(-100%); }
+
+/* The tax curve under the table: the tax a deal adds by its first-year salary, coloured by zone. */
+.prm-curve { margin-top: var(--gm-space-3); }
+.prm-curve:empty { display: none; }
+.prm-curve-head { display: flex; align-items: baseline; gap: var(--gm-space-2); min-height: 30px; padding: 0 var(--gm-space-2) 2px; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-curve-head b { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-curve-head span { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+.prm-curve svg { display: block; width: 100%; height: auto; overflow: visible; }
+.prm-host .prm-grid { stroke: rgba(255, 255, 255, .12); stroke-width: 1; }
+.prm-host .prm-yl, .prm-host .prm-xl { fill: var(--gm-ink-2); font: var(--gm-weight-bold) 10px var(--gm-font); }
+.prm-host .prm-yl { text-anchor: end; }
+.prm-host .prm-xl { text-anchor: middle; }
+.prm-host .prm-xl:first-of-type { text-anchor: start; }
+.prm-host .prm-cf { stroke: none; opacity: .22; }
+.prm-host .prm-cl { fill: none; stroke-width: 2.2; stroke-linejoin: round; }
+.prm-host .prm-cf.is-under { fill: var(--prm-under); } .prm-host .prm-cl.is-under { stroke: var(--prm-under); }
+.prm-host .prm-cf.is-tax { fill: var(--prm-tax); } .prm-host .prm-cl.is-tax { stroke: var(--prm-tax); }
+.prm-host .prm-cf.is-first { fill: var(--prm-first); } .prm-host .prm-cl.is-first { stroke: var(--prm-first); }
+.prm-host .prm-cf.is-second { fill: var(--prm-second); } .prm-host .prm-cl.is-second { stroke: var(--prm-second); }
+.prm-host .prm-at { stroke: rgba(255, 255, 255, .6); stroke-width: 1; stroke-dasharray: 3 3; }
+.prm-host .prm-dot { fill: #fff; stroke: rgba(9, 18, 32, .9); stroke-width: 1.5; }
+
+/* The readout under the pointed-at bar. */
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-tip.prm-tip { position: absolute; left: 0; right: 0; z-index: 5; padding: 6px var(--gm-space-2); border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile); background: rgba(9, 18, 32, .96) !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.35 var(--gm-font) !important; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .35) !important; }
+.prm-host .prm-tip[hidden] { display: none !important; }
+/* Wide: the readout is the curve's heading instead (it covers no rows); the floating one stays for narrow hosts. */
+@container prm (min-width: 431px) { .prm.has-curve .prm-tip { display: none !important; } }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-curve-read { color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-curve-read b { font-weight: var(--gm-weight-bold) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-tip b { font-weight: var(--gm-weight-bold) !important; }
+
+/* The planner (Your Team's payroll): his name, a first-year salary, years, and the way the rules allow it. */
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-plan { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-1) var(--gm-space-2); margin: 0 0 var(--gm-space-2); padding: 6px var(--gm-space-2); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-plan > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-salary { display: inline-flex; align-items: center; gap: 3px; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-salary input { width: 60px; height: 24px; padding: 0 6px; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; text-align: right; }
+.prm-years { position: relative; display: inline-grid; grid-template-columns: repeat(5, 26px); height: 24px; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .16); }
+.prm-host .prm-thumb { position: absolute; top: 0; left: 0; width: 26px; height: 24px; border-radius: var(--gm-radius-pill); background: var(--gm-pick); transform: translateX(calc(var(--k, 0) * 26px)); transition: transform var(--gm-motion-move) var(--gm-ease); }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-years.prm-years > button.g-plain { position: relative; z-index: 1; display: block !important; min-width: 0 !important; min-height: 0 !important; height: 24px; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/24px var(--gm-font) !important; cursor: pointer; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-years.prm-years > button.g-plain[aria-checked="true"] { color: #fff !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host :is(.prm-route, .prm-refused) { flex-basis: 100%; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-route { color: var(--gm-ink-2) !important; }
+html body.unified-terminal-ui :is(#modalRoot, #app) .prm-host .prm-refused { color: var(--gm-bad) !important; }
+
+/* Narrow (the talks page's payroll column): each bar on its own line under the name and limits. */
+@container prm (max-width: 430px) {
+  .prm-hrow, .prm-row { grid-template-columns: minmax(0, 1fr) 60px 88px; row-gap: 0; }
+  .prm-c-bar { grid-column: 1 / -1; }
+  .prm-hrow .prm-c-bar { padding: 2px 0 1px; }
+  .prm-row { padding-top: 4px; padding-bottom: 2px; }
+  .prm-bar { height: 16px; }
+  .prm-host .prm-z, .prm-host .prm-ext { top: 4px; }
+  .prm-curve { display: none; }
+}
+
+/* Your Team's payroll pop-up: the chart and the season's figures on the left, the room on the right. */
+#modalRoot .modal-team-payroll:has([data-payroll-room]) { width: min(1120px, 95vw); }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) { display: grid; grid-template-columns: minmax(0, 580px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: var(--gm-space-5); }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) > .salary-horizon-chart { grid-column: 1; grid-row: 1; }
+#modalRoot .modal-team-payroll .depth-payroll:has(> [data-payroll-room]) > .assets-cap-figures { grid-column: 1; grid-row: 2; }
+#modalRoot .modal-team-payroll .depth-payroll > [data-payroll-room] { grid-column: 2; grid-row: 1 / span 2; min-height: 0; overflow: auto; }
+#modalRoot .modal-team-payroll .depth-payroll > [data-payroll-room] .prm { margin-top: 0; }

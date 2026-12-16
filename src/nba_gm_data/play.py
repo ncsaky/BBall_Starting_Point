@@ -6601,6 +6601,8 @@ def print_free_agency_breaking_news(news: list[dict[str, Any]]) -> None:
 def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_team: str, seed: int, *, root: Path | None = None,
                             let_sheets_expire: bool = False) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
+    from .contract_talks import alert_ids, daily_update as contract_talks_day, new_alerts
+    alerts_before = alert_ids(save)   # PASS61-MONEY: from the day's start (sheets settle first)
     # FA-REAL slice 3: a rival's offer sheet for one of your restricted free agents is your decision. The day does not
     # end while one is due today, unless the caller lets the clock run out (he then joins the new team: the real rule).
     from .offer_sheets import ai_sheet_pass, resolve_due, user_decisions_due
@@ -6669,8 +6671,6 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
         )
     # CONTRACT-TALKS: the user's talks after the day is settled, asks have moved and the next day's bids are in
     # (his standing bid won or lost, new rival bids, the morning's numbers). A no-op without talks.
-    from .contract_talks import alert_ids, daily_update as contract_talks_day, new_alerts
-    alerts_before = alert_ids(save)
     contract_talks_day(canonical, save, str(save["state"]["current_date"]))
     from .trade_pocket import remind_day as pocket_remind_day
     pocket_remind_day(canonical, save, str(save["state"]["current_date"]))   # PASS 6: market days remind too
@@ -7556,6 +7556,7 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
     total_accepted = 0
     total_ai_trades = 0
     trade_news: list[dict[str, Any]] = []
+    calls: list[dict[str, Any]] = []      # PASS61-MONEY: every day's calls and talks results, for the page's notices
     for _ in range(6):
         save = initialize_free_agency_market(canonical, save_path, user_team, seed)
         if (save.get("free_agency_state") or {}).get("status") == "completed":
@@ -7569,15 +7570,18 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
         total_accepted += int(result.get("accepted_count") or 0)
         total_ai_trades += len(result.get("ai_trade_news") or [])
         trade_news.extend(result.get("ai_trade_news") or [])
-        if stop_for_calls and result.get("talk_calls"):
+        calls.extend(result.get("talk_calls") or [])
+        from .sim_watch import stopping
+        if stop_for_calls and stopping(result.get("talk_calls") or []):
             # The market's last day ends with the roster repair, as below; the next "end" goes on to late summer.
             last_day = (load_save(save_path).get("free_agency_state") or {}).get("status") == "completed"
             filled = final_free_agency_roster_repair(canonical, save_path, seed) if last_day else {}
-            return {"status": "talk_call", "talk_calls": result["talk_calls"], "accepted_count": total_accepted,
+            return {"status": "talk_call", "talk_calls": calls, "accepted_count": total_accepted,
                     "auto_fill_count": filled.get("signed_count", 0), "ai_trade_count": total_ai_trades,
                     "ai_trade_news": trade_news}
     auto_fill = final_free_agency_roster_repair(canonical, save_path, seed)
-    return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades, "ai_trade_news": trade_news}
+    return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades,
+            "ai_trade_news": trade_news, "talk_calls": calls}
 
 
 def final_free_agency_roster_repair(canonical: dict[str, Any], save_path: Path, seed: int) -> dict[str, Any]:
@@ -7637,6 +7641,8 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     if user_pending(save) and not let_sheets_expire:
         write_save(save_path, save)
         return {"status": "decision_needed", "offer_sheets_due": [s["id"] for s in user_pending(save)]}
+    from .contract_talks import alert_ids, catch_up as contract_talks_catch_up, new_alerts
+    alerts_before = alert_ids(save)   # PASS61-MONEY: from the jump's start (sheets, qualifying offers on the way)
     # SUMMER-EXTENSIONS: AI extension passes on July 6, August 1 and September 1 on the way (the jumps below skip the
     # day-by-day steps that run them the rest of the year). July 6 comes before the July 15 offer-sheet pass.
     from .save import run_summer_extension_passes
@@ -7670,8 +7676,6 @@ def finish_free_agency_phase(canonical: dict[str, Any], save_path: Path, *, root
     add_news(save, "free_agency", "Free agency period closed. Training camp is next.", date_value=f"{end_year}-09-01")
     # PASS6-CALL: this jump skips the talks' daily step. Their days are played now, at the jump's end, so a call or a
     # counter that came on the way is announced on September 1 and stands for its full time from then.
-    from .contract_talks import alert_ids, catch_up as contract_talks_catch_up, new_alerts
-    alerts_before = alert_ids(save)
     contract_talks_catch_up(canonical, save, f"{end_year}-09-01")
     from .trade_talks import hold_through_jump
     hold_through_jump(save, f"{end_year}-09-01")   # PASS 6: open trade talks stand from the jump's end
