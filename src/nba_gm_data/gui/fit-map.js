@@ -313,7 +313,8 @@
     const [x, y] = place.at, j = place.k, p = M.players[id] || {}, row = M.rows[id] || {};
     const beside = (j === 2 || j === 3) && Boolean(place.side) && !M.pos[M.base[ORDER[j]]];
     const down = !beside && y > 250, off = beside ? (j === 2 ? 44 : -44) : j === 1 && !M.pos[id] ? 15 : j === 4 && !M.pos[id] ? -15 : 0;
-    const anchor = beside ? ` text-anchor="${j === 2 ? "start" : "end"}"` : "";
+    // An inline style: the stylesheet centres every label, which a text-anchor attribute cannot overrule.
+    const anchor = beside ? ` style="text-anchor:${j === 2 ? "start" : "end"}"` : "";
     const nameY = beside ? -1 : down ? 55 : -55, posY = beside ? 17 : down ? 74 : -37;
     const initials = String(p.name || "").split(" ").map((s) => s[0] || "").join("").slice(0, 3);
     const url = p.headshot_url || row.headshot_url;
@@ -359,9 +360,9 @@
     }
     return row.amount ? `<p class="fx-amount">${esc(row.amount)}</p>` : "";
   }
-  const item = (row) => {
+  const item = (row, {where: say = true} = {}) => {
     const tag = row.st === "gained" ? `<em class="fx-tag is-gained">New</em>` : row.st === "lost" ? `<em class="fx-tag is-lost">Gone</em>` : "";
-    const where = inFive(row) || withLine(row);
+    const where = say ? inFive(row) || withLine(row) : "";
     return `<div class="fx-item${row.st ? ` is-${row.st}` : ""}"><b style="color:${C[row.cat]}">${icon(row.kind, 18)}${esc(LABELS[row.cat])} · ${esc(M.kinds[row.kind]?.title || "")}${tag}</b><p>${esc(row.text)}</p>${row.detail ? `<p class="fx-sub">${esc(row.detail)}</p>` : ""}${amountLine(row)}${where ? `<p class="fx-sub">${esc(where)}</p>` : ""}</div>`;
   };
   // The same, short (both fives side by side): the sentence, its strength; the detail on hover.
@@ -428,7 +429,11 @@
   function groupPanel(vis) {
     const n = M.group.length, count = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] || String(n);
     const quiet = groupRows() ? (vis.length ? "" : `<p class="fx-quiet">No link the game's rules name between these players.</p>`) : `<p class="fx-quiet">Reading…</p>`;
-    return `<div class="fx-caps">Group · ${sideWord()}</div><h3>${esc(count)} player${n === 1 ? "" : "s"} on the map</h3><p class="fx-sub">${n > 5 ? "More than five" : "Fewer than five"}: no five is read as a whole. Each pair is read in the five the two would most likely share, from the players here first.</p>${vis.map(item).join("")}${quiet}`;
+    // The pairs your current five holds are read in it, under one heading; every other pair names its own five.
+    const mine = (row) => row.read_in === "five" && row.with?.length && fiveKey([row.a, row.b, ...row.with]) === fiveKey(M.base);
+    const held = vis.filter(mine), rest = vis.filter((row) => !mine(row));
+    const block = (title, rows, where) => rows.length ? `<div class="fx-group"><div class="fx-caps">${esc(title)}</div>${rows.map((row) => item(row, {where})).join("")}</div>` : "";
+    return `<div class="fx-caps">Group · ${sideWord()}</div><h3>${esc(count)} player${n === 1 ? "" : "s"} on the map</h3><p class="fx-sub">${n > 5 ? "More than five" : "Fewer than five"}: no five is read as a whole. Each pair is read in the five the two would most likely share, from the players here first.</p>${block(`In ${nowName().toLowerCase()}`, held, false)}${block("Each in its own five", rest, true)}${quiet}`;
   }
 
   function panel(groups, current) {
@@ -658,6 +663,7 @@
   // ---- Dragging: a player on the map (move him; out of the map takes him off) or one from the roster (onto a player:
   // he takes that place; onto open space: he joins). A press that does not move is a tap.
   let drag = null;
+  const cssId = (id) => (globalThis.CSS?.escape ? globalThis.CSS.escape(id) : String(id).replace(/["\\]/g, "\\$&"));
   function svgAt(clientX, clientY) {
     const svg = M?.root?.querySelector(".fx-sky svg"), m = svg?.getScreenCTM?.();
     if (!m) return null;
@@ -705,7 +711,7 @@
     if (drag.ghost) { drag.ghost.style.left = `${event.clientX + 12}px`; drag.ghost.style.top = `${event.clientY + 10}px`; }
     const target = inside && at ? nodeAt(at, drag.id) : null;
     M.root.querySelectorAll(".fx-node.is-target").forEach((el) => el.classList.remove("is-target"));
-    if (target && drag.kind === "chip") M.root.querySelector(`[data-fx-node="${CSS.escape(target)}"]`)?.classList.add("is-target");
+    if (target && drag.kind === "chip") M.root.querySelector(`[data-fx-node="${cssId(target)}"]`)?.classList.add("is-target");
     M.root.classList.toggle("is-off", drag.kind === "node" && !inside);
     M.root.querySelector(".fx-sky")?.classList.toggle("is-drop", drag.kind === "chip" && inside && !target);
   }
@@ -763,7 +769,7 @@
       if (id && step && sideOf(id) !== "a") {
         event.preventDefault();
         const at = placeOf(id)?.at, size = event.shiftKey ? 48 : 12;
-        if (at) { setAt(id, [at[0] + step[0] * size, at[1] + step[1] * size]); draw(); M.root.querySelector(`[data-fx-node="${CSS.escape(id)}"]`)?.focus(); }
+        if (at) { setAt(id, [at[0] + step[0] * size, at[1] + step[1] * size]); draw(); M.root.querySelector(`[data-fx-node="${cssId(id)}"]`)?.focus?.(); }
         return;
       }
       if (event.key === "Escape" && (M.locked || M.hover || M.picked.length)) { event.stopPropagation(); if (M.locked || M.hover) M.locked = M.hover = ""; else M.picked = []; paint(); }
