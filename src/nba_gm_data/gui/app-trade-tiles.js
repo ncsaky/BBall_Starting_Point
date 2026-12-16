@@ -1117,7 +1117,7 @@ function tradeCandidateCard(candidate, index, mode) {
     <article class="trade-candidate-card ${mode === "offer" ? "incoming" : "market"}"${mode === "finder" ? ` data-finder-card="${index}"` : ""}>
       <header class="trade-candidate-head">
         <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}${candidate?.anything_else ? " · their other offer" : ""}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
-        ${tradeLegalityBadge(candidate)}
+        ${mode === "finder" && globalThis.TradeFresh?.cardGone?.(candidate) ? "" : tradeLegalityBadge(candidate)}
       </header>
       ${mode === "finder" ? globalThis.TradeFresh?.cardNote?.(candidate) || "" : ""}
       ${mode === "offer" ? incomingOfferPackage(tradeReceipts(proposal)) : `<div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>`}

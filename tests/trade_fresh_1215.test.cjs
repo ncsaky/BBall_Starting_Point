@@ -75,8 +75,12 @@ function page({changes = [FALL], seq = 6, answers = {}} = {}) {
   return ctx;
 }
 
+// The line over the deal as drawn: what moved, then what became of the read.
+const TAILS = {again: 'This deal was checked again.', rest: 'The rest of the deal was checked again.', check: 'Check again for a fresh read.'};
+const said = (ctx) => [ctx.state.tradeGone.note, TAILS[ctx.state.tradeGone.tail] || ''].filter(Boolean).join(' ');
+
 const deal = (ctx) => {
-  ctx.state.selectedFrom = [{kind: 'player', id: 'efe', name: 'Efe Fall II'}, {kind: 'pick', id: 'k37', label: '2037 R1 IND'}];
+  ctx.state.selectedFrom = [{kind: 'player', id: 'efe', name: 'Efe Fall II'}, {kind: 'pick', id: 'k37', label: '2037 R1 IND (owned by WAS)'}];
   ctx.state.selectedTo = [{kind: 'player', id: 'deni', name: 'Deni Avdija'}];
 };
 
@@ -105,11 +109,12 @@ test('a piece a trade took leaves the deal struck through with what happened, th
   assert.deepEqual(ctx.state.selectedFrom.map((asset) => asset.id), ['efe'], 'the pick is out of the deal');
   assert.equal(ctx.state.tradeCandidate, null, 'the read from before the move is not shown');
   assert.equal(ctx.checked, 1, 'the deal is checked again (privately)');
-  assert.equal(ctx.state.tradeGone.note, '2037 R1 IND went to DEN in a trade: it is out of this deal. The rest of the deal was checked again.');
+  assert.equal(said(ctx), '2037 R1 IND went to DEN in a trade: it is out of this deal. The rest of the deal was checked again.');
   const tiles = ctx.TradeFresh.goneTiles('WAS');
   assert.match(tiles, /tp-gone-tile/);
-  assert.match(tiles, /<s class="tp-gone-name">2037 R1 IND<\/s>/);
-  assert.match(tiles, /2037 R1 IND went to DEN in a trade\./);
+  assert.match(tiles, /<s class="tp-gone-name">2037 R1 IND<\/s>/, 'its name without the owner it had');
+  assert.match(tiles, /<span class="tp-gone-words">Traded to DEN<\/span>/, 'a few words on the tile');
+  assert.match(tiles, /title="2037 R1 IND went to DEN in a trade\."/, 'the sentence on hover');
   assert.equal(ctx.TradeFresh.goneTiles('ATL'), '');
   assert.ok(ctx.reloaded >= 1, "WAS's list is read again");
 });
@@ -120,7 +125,7 @@ test('the line over the deal sits under the steps bar on The deal, closes, and i
   ctx.TradeFresh.saw(5, 'home', {});
   ctx.TradeFresh.saw(6, 'trade_talk', {});
   await ctx.flush();
-  assert.equal(ctx.state.tradeGone.note, 'Efe Fall II was traded to TOR: he is out of this deal.');
+  assert.equal(said(ctx), 'Efe Fall II was traded to TOR: he is out of this deal.');
   const inserted = [];
   let dismiss = null;
   const body = {
@@ -169,7 +174,7 @@ test("a move by the other team checks an older read again, from that team's side
   await ctx.flush();
   assert.equal(ctx.state.tradeCandidate, null);
   assert.equal(ctx.checked, 1);
-  assert.equal(ctx.state.tradeGone.note, 'ATL traded Onyeka Okongwu to DEN. This deal was checked again.');
+  assert.equal(said(ctx), 'ATL traded Onyeka Okongwu to DEN. This deal was checked again.');
   assert.equal(ctx.state.selectedFrom.length + ctx.state.selectedTo.length, 3, 'no piece of the deal moved');
 
   const later = page({changes: [OKONGWU]});
@@ -181,6 +186,16 @@ test("a move by the other team checks an older read again, from that team's side
   await later.flush();
   assert.equal(later.state.tradeCandidate, read, 'checked after the move: it stands');
   assert.equal(later.checked, undefined);
+});
+
+test("a team's moves in one line, led by a player's, from the team's side", () => {
+  const ctx = page();
+  const {moveWords} = ctx.TradeFresh._words;
+  const pick = {seq: 6, kind: 'pick', id: 'k', name: '2038 R2 POR', from: 'POR', to: 'IND', teams: ['POR', 'IND'], why: 'trade', words: '2038 R2 POR went to IND in a trade'};
+  const boswell = {seq: 6, kind: 'player', id: 'b', name: 'Kylan Boswell', from: 'POR', to: 'IND', teams: ['POR', 'IND'], why: 'trade', words: 'Kylan Boswell was traded to IND'};
+  assert.equal(moveWords([boswell, pick]), 'POR traded Kylan Boswell to IND (and 1 more move).');
+  assert.equal(moveWords([pick]), '2038 R2 POR went to IND in a trade.');
+  assert.equal(moveWords([pick, boswell, pick]), 'POR traded Kylan Boswell to IND (and 2 more moves).');
 });
 
 test('the conversation open in the Trade Room ends with the reason when a piece of its deal moved; an untouched one is not read again', async () => {
@@ -254,7 +269,7 @@ test('a found deal a move touched opens in the builder without its old yes, and 
   assert.equal(ctx.TradeFresh.opened(candidate), null);
   await ctx.flush();
   assert.equal(ctx.checked, 1);
-  assert.equal(ctx.state.tradeGone.note, 'ATL traded Onyeka Okongwu to DEN. This deal was checked again.');
+  assert.equal(said(ctx), 'ATL traded Onyeka Okongwu to DEN. This deal was checked again.');
   const fine = {proposal: {}};
   assert.equal(ctx.TradeFresh.opened(fine), fine);
 });
@@ -283,7 +298,7 @@ test("a late Check is not taken as the deal's read: the deal is checked again an
   assert.equal(await ctx.TradeFresh.current(late, pieces, ['WAS', 'ATL']), false);
   await ctx.flush();
   assert.equal(ctx.checked, 1);
-  assert.match(ctx.state.tradeGone.note, /^2037 R1 IND went to DEN in a trade: it is out of this deal\./);
+  assert.match(said(ctx), /^2037 R1 IND went to DEN in a trade: it is out of this deal\./);
   assert.equal(await ctx.TradeFresh.current({league_seq: 6}), true, 'computed after the move: it stands');
   assert.equal(await ctx.TradeFresh.current({}), true, 'no counter (a multiplayer answer): drawn as before');
 });
@@ -298,12 +313,14 @@ test('an answer that arrives behind the newest counter has the moves since it pu
   await ctx.flush();
   assert.equal(refreshed.length, 0, 'no talk open yet');
   // A talk move computed before the trade comes back now and draws the talk with Efe in it.
-  ctx.TradeFresh.asking(1);
+  ctx.TradeFresh.asking(1, 'home');
+  assert.equal(ctx.TradeFresh._state.asking, 0, "Home's own refreshes are not waited for");
+  ctx.TradeFresh.asking(1, 'trade_talk');
   ctx.TradeFresh.saw(5, 'trade_talk', {status: 'open'});
   ctx.state.tradeNego = {id: 'p1', save: 's1', partner: 'ATL', talk};
   await ctx.flush();
   assert.equal(refreshed.length, 0, 'waits while the page is still drawing it');
-  ctx.TradeFresh.asking(-1);
+  ctx.TradeFresh.asking(-1, 'trade_talk');
   await ctx.flush();
   assert.equal(refreshed.length, 1);
   assert.equal(refreshed[0].reason, 'This talk has ended. Efe Fall II was traded to TOR.');
@@ -338,6 +355,38 @@ test('a league that went back (a restore) reads every open trade screen again', 
   assert.equal(ctx.TradeFresh.known, 2);
 });
 
+test('a Check still on its way when a move takes a piece of the deal is asked again once the deal is redrawn', async () => {
+  const ctx = page({changes: [PICK]});
+  deal(ctx);
+  ctx.TradeFresh.saw(5, 'home', {});
+  ctx.TradeFresh.asking(1, 'evaluate_trade');
+  ctx.TradeFresh.saw(6, 'trade_talk', {});
+  await ctx.flush();
+  assert.deepEqual(ctx.state.selectedFrom.map((asset) => asset.id), ['efe']);
+  assert.equal(ctx.checked, 1, 'checked again on what is left');
+  assert.equal(said(ctx), '2037 R1 IND went to DEN in a trade: it is out of this deal. The rest of the deal was checked again.');
+});
+
+test('a read cleared while the Trade Room was out of sight is checked again when it shows', async () => {
+  const ctx = page({changes: [PICK]});
+  deal(ctx);
+  ctx.state.modal = {kind: 'tradeOffers'};
+  ctx.state.tradeCandidate = {league_seq: 5};
+  ctx.TradeFresh.saw(5, 'home', {});
+  ctx.TradeFresh.saw(6, 'trade_talk', {});
+  await ctx.flush();
+  assert.equal(ctx.state.tradeCandidate, null);
+  assert.equal(ctx.checked, undefined, 'not checked behind the offers list');
+  assert.equal(said(ctx), '2037 R1 IND went to DEN in a trade: it is out of this deal. Check again for a fresh read.');
+  assert.equal(ctx.state.tradeAssetsStale, true);
+  ctx.state.modal = {kind: 'tradeRoom'};
+  await ctx.TradeFresh.reopened();
+  await ctx.flush();
+  assert.equal(ctx.checked, 1);
+  assert.equal(ctx.reloaded, 1, "the teams' lists are read again");
+  assert.equal(said(ctx), '2037 R1 IND went to DEN in a trade: it is out of this deal. The rest of the deal was checked again.');
+});
+
 test('a selected piece missing from its list is said when a known move took it, and not when the partner changed', async () => {
   const ctx = page({changes: [FALL]});
   ctx.TradeFresh.saw(5, 'home', {});
@@ -346,7 +395,7 @@ test('a selected piece missing from its list is said when a known move took it, 
   ctx.state.selectedFrom = [];
   ctx.state.tradeCandidate = {league_seq: 5};
   ctx.TradeFresh.dropped('WAS', {kind: 'player', id: 'efe', name: 'Efe Fall II'});
-  assert.equal(ctx.state.tradeGone.note, 'Efe Fall II was traded to TOR: he is out of this deal. Check again for a fresh read.');
+  assert.equal(said(ctx), 'Efe Fall II was traded to TOR: he is out of this deal. Check again for a fresh read.');
   assert.equal(ctx.state.tradeCandidate, null);
   ctx.state.tradeGone = null;
   ctx.TradeFresh.dropped('ATL', {kind: 'player', id: 'deni', name: 'Deni Avdija'});
@@ -370,10 +419,33 @@ test('the open offers list keeps a talk a move ended in place, closed, with the 
   assert.equal(ctx.state.modal.body, 'closed:p1:This talk has ended. Efe Fall II was traded to TOR.|open:p2');
 });
 
+test('accepting a talk in the offers list: the list as it is now goes up before Home refreshes, the talks it closed stay in place, closed, with why', async () => {
+  const order = [];
+  const ctx = {console, state: {currentSave: 's1', modal: {kind: 'tradeOffers', offers: []}, data: {}}, escapeHtml: esc, escapeAttr: esc,
+    document: {addEventListener: () => {}, querySelectorAll: () => [], querySelector: () => null},
+    savePayload: () => ({}), showToast: (text) => { ctx.toast = text; },
+    refreshHome: async () => { order.push(['home', ctx.state.modal.body]); }};
+  ctx.globalThis = ctx;
+  ctx.els = {modalRoot: null};
+  ctx.tradeOffersModalBody = (offers) => offers.map((offer) => offer.talk?.closed ? `closed:${offer.id}:${offer.talk.thread.at(-1)?.text}` : `open:${offer.id}`).join('|');
+  ctx.renderModal = () => {};
+  const den = {id: 'p1', proposal: {id: 'p1'}, talk: {partner_abbrev: 'DEN', thread: []}};
+  const atl = {id: 'p2', proposal: {id: 'p2'}, talk: {partner_abbrev: 'ATL', thread: [{who: 'them', text: 'Deal.'}]}};
+  const mia = {id: 'p3', proposal: {id: 'p3'}, talk: {partner_abbrev: 'MIA', thread: []}};
+  ctx.action = async () => ({status: 'applied', offers: {offer_count: 1, offers: [mia]}, closed_offers: ['ATL talks closed: their deal used 2037 R1 IND.']});
+  vm.createContext(ctx);
+  vm.runInContext(read('trade-talks.js'), ctx);
+  ctx.state.modal.offers = [den, atl, mia];
+  await ctx.TradeTalks.send(den, 'accept');
+  assert.equal(ctx.toast, 'Trade completed. ATL talks closed: their deal used 2037 R1 IND.');
+  assert.deepEqual(order, [['home', 'closed:p2:ATL talks closed: their deal used 2037 R1 IND.|open:p3']], 'drawn before Home refreshed');
+  assert.equal(ctx.state.modal.body, 'closed:p2:ATL talks closed: their deal used 2037 R1 IND.|open:p3');
+});
+
 test('wiring: the counter on every answer, requests counted, lists and reads checked, tiles and lines drawn', () => {
   assert.match(app, /globalThis\.TradeFresh\?\.saw\?\.\(data\.league_seq, name, data\.result\)/);
-  assert.match(app, /globalThis\.TradeFresh\?\.asking\?\.\(1\);\s*asked = true;/);
-  assert.match(app, /if \(asked\) globalThis\.TradeFresh\?\.asking\?\.\(-1\);/);
+  assert.match(app, /globalThis\.TradeFresh\?\.asking\?\.\(1, name\);\s*asked = true;/);
+  assert.match(app, /if \(asked\) globalThis\.TradeFresh\?\.asking\?\.\(-1, name\);/);
   assert.match(app, /if \(!found\) globalThis\.TradeFresh\?\.dropped\?\.\(team, item\);/);
   assert.match(app, /globalThis\.TradeFresh\?\.known \?\? ""/, "a team's list is kept per change counter");
   assert.match(app, /!globalThis\.TradeFresh\?\.behind\?\.\(payload\)/, 'a list from before a move is not kept');

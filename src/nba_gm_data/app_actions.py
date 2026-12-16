@@ -9114,7 +9114,7 @@ def _close_overtaken_offers(canonical: dict[str, Any], save: dict[str, Any],
         else:
             reason = str(context.get("unavailable_reason") or "").strip()
             lines.append(f"{who} closed. {reason}".strip())
-    return lines
+    return list(dict.fromkeys(lines))   # PASS61-STALE: two talks with one team closed for one reason: said once
 
 
 def user_trade_offers_payload(

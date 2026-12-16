@@ -332,6 +332,10 @@
         g("showToast")?.(["Trade completed.", result.standing_note, ...(result.closed_offers || [])].filter(Boolean).join(" "));
         g("tradeResponseEffect")?.("accepted");
         globalThis.ContractTalks?.afterTrade?.(result);
+        // PASS61-STALE: the list as it is now goes up at once (it waited for Home's refresh, about ten seconds on a big
+        // save, showing the old cards with live buttons), each talk this trade closed kept in place, closed, with why.
+        keepOvertaken(offer, result);
+        showInbox(result.offers || {offer_count: 0, offers: []});
         if (g("refreshHome")) await g("refreshHome")();
       } else if (result.status === "changed") {
         if (!keepClosed(offer, result.talk)) g("showToast")?.("That deal is off the table.", true);
@@ -375,6 +379,23 @@
     const thread = [...(offer.talk.thread || [])];
     if (reason) thread.push({who: "memo", text: reason});
     return keepClosed(offer, {outcome: "changed", thread});
+  }
+
+  // The other talks in the open list that a trade you just made closed (their deal used a piece it moved): each stays
+  // where it was, closed, its last line the game's reason ("ATL talks closed: their deal used 2037 R1 IND.").
+  function keepOvertaken(accepted, result) {
+    if (state.modal?.kind !== "tradeOffers") return;
+    const done = String(accepted?.proposal?.id || accepted?.id || "");
+    const open = new Set(((result.offers || {}).offers || []).map((item) => String(item.proposal?.id || item.id || "")));
+    const lines = (result.closed_offers || []).filter(Boolean);
+    // Places are counted without the talk just accepted (it leaves the list).
+    state.modal.offers = (state.modal.offers || []).filter((item) => String(item.proposal?.id || item.id || "") !== done);
+    for (const other of state.modal.offers) {
+      const id = String(other.proposal?.id || other.id || "");
+      if (!id || id === done || open.has(id) || other.talk?.closed || !other.talk) continue;
+      const team = other.talk.partner_abbrev || "";
+      closeInPlace(other, lines.find((line) => team && line.startsWith(`${team} `)) || "This talk has ended: a piece of its deal just moved.");
+    }
   }
 
   function withClosed(offers) {

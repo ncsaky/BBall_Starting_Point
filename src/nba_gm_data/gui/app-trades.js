@@ -157,13 +157,16 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
   const dealPlayers = participants.flatMap(item => item.selected || []).filter(asset => asset.kind === "player").map(asset => asset.id).slice(0, 3);
   const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
   const stakes = stakeList.map((stake, index) => tradeSwapStakeTile(stake, row, colorOf(selected.length + index))).join("");
+  // Pieces that left the deal (a Pocketed deal restored, or a trade since: trade-pocket.js, trade-fresh.js), struck
+  // through with what happened: under the deal's tiles, or at the top when nothing of this side is left.
+  const gone = options.plain ? "" : (globalThis.TradePocket?.goneTiles?.(team) || "") + (globalThis.TradeFresh?.goneTiles?.(team) || "");
   const tiles = selected.length || stakes
     ? tradeTilesMerged(selected).map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
     <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${counted.length ? tradeSideTotalBar(counted, total, participants, colorOf, team) : ""}${compare}${remove}</header>
-    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}${options.plain ? "" : globalThis.TradePocket?.goneTiles?.(team) || ""}${options.plain ? "" : globalThis.TradeFresh?.goneTiles?.(team) || ""}</ul>
+    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${selected.length || stakes ? tiles + gone : gone + tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
   </section>`;
@@ -289,6 +292,7 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
   renderModal();
   // A conversation kept from before is read again: days may have passed, or it may have ended.
   if (keptNego && state.tradeNego === keptNego && !state.simulationRunning) globalThis.TradeOffer?.refresh?.().catch(() => {});
+  globalThis.TradeFresh?.reopened?.()?.catch?.(() => {});  // PASS61-STALE: a read a move cleared meanwhile is checked again
 }
 
 function rememberTradeWorkspace() {
@@ -1931,7 +1935,7 @@ function returnToPlayerTradeContext(context) {
   state.modal = {...modal, body:tradeRoomModalBody()};
   renderModal();
   place();
-  globalThis.TradeFresh?.reopened?.();  // PASS61-STALE: lists from before a move are read again
+  globalThis.TradeFresh?.reopened?.()?.catch?.(() => {});  // PASS61-STALE: lists from before a move are read again
 }
 
 function wireOfferButtons(root, offers) {

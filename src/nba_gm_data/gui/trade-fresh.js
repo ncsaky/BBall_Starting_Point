@@ -27,18 +27,22 @@
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
   const esc = (v) => (g("escapeHtml") ? g("escapeHtml")(String(v ?? "")) : String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
   const attr = (v) => (g("escapeAttr") ? g("escapeAttr")(String(v ?? "")) : esc(v));
-  const st = () => globalThis.state || {};
+  // The page's state is a top-level const in app.js (not a property of the window): read by name.
+  // eslint-disable-next-line no-undef
+  const st = () => (typeof state !== "undefined" ? state : globalThis.state) || {};
   const LOG_KEEP = 400;
   // The answers that draw trade screens: one of these computed before a move is put right once drawn.
   const LATE_MATTERS = new Set(["evaluate_trade", "find_trade_for_assets", "trade_finder_alternative", "trade_talk",
     "make_trade_offer", "user_trade_offers", "trade_call", "team_assets", "team_page", "player_card", "trade_pocket",
     "trade_pocket_restore", "trade_help_check", "respond_user_trade_offer", "trade_market", "trade_off_market"]);
 
+  const SELF_CHECKED = new Set(["evaluate_trade", "find_trade_for_assets"]);
+
   // known: the newest counter seen for this save. fetched: the log holds every change up to it. late: the oldest
   // counter of an answer that arrived behind `known` (its screen gets the moves since it once more). asking: the page's
   // requests on their way (a late answer's screen is put right once they are all back and drawn).
   const fresh = {save: null, known: null, fetched: null, log: [], timer: 0, running: null, again: false, late: null,
-    asking: 0, waitFrom: 0, rechecks: [], recheckPending: false};
+    asking: 0, out: {}, waitFrom: 0, rechecks: [], recheckPending: false};
 
   function reset(save, seq) {
     fresh.save = save;
@@ -66,9 +70,13 @@
     }
   }
 
-  // app.js action(): one request more (+1) or one back (-1).
-  function asking(delta) {
-    fresh.asking = Math.max(0, fresh.asking + delta);
+  // app.js action(): one request more (+1) or one back (-1). Only the trade screens' own requests are waited for
+  // (Home's refreshes after a trade take seconds and draw no trade screen).
+  function asking(delta, name = "") {
+    if (name && !LATE_MATTERS.has(name)) return;
+    if (name) fresh.out[name] = Math.max(0, (fresh.out[name] || 0) + delta);
+    // A Check and a Finder search put themselves right when they land (current(), markResults()): not waited for.
+    if (!SELF_CHECKED.has(name)) fresh.asking = Math.max(0, fresh.asking + delta);
   }
 
   // An answer behind what the page knows (a team's list computed before a move): not kept for later.
@@ -192,10 +200,27 @@
     return sentence(change.words);
   }
 
+  // A struck-through tile's few words (the line over the deal has the sentence): "Traded to DEN".
+  function shortWords(change) {
+    const to = change.to;
+    if (change.kind === "player") {
+      if (change.why === "retired") return "Retired";
+      if (!to) return change.why === "waived" || !change.why ? "Waived" : "A free agent now";
+      return ({trade: `Traded to ${to}`, claim: `Claimed by ${to}`, signed: `Signed with ${to}`, drafted: `Drafted by ${to}`})[change.why] || `Now with ${to}`;
+    }
+    if (change.kind === "pick") {
+      if (change.why === "drafted") return "Used in the draft";
+      return to ? (change.why === "trade" ? `Traded to ${to}` : `Now ${to}'s`) : "Can't be traded";
+    }
+    return to ? `Went to ${to}` : "No longer in force";
+  }
+
+  // A few moves in one line, led by a player's (the latest), else the latest pick's.
   function moveWords(moves) {
     if (!moves.length) return "";
+    const lead = [...moves].reverse().find((change) => change.kind === "player") || moves[moves.length - 1];
     const more = moves.length > 1 ? ` (and ${moves.length - 1} more ${moves.length === 2 ? "move" : "moves"})` : "";
-    return `${teamSentence(moves[moves.length - 1])}${more}.`;
+    return `${teamSentence(lead)}${more}.`;
   }
 
   // ------------------------------------------------------------------ the Trade Room's deal (the Builder)
@@ -227,19 +252,29 @@
     return s.tradeGone;
   }
 
-  function setNote(note) {
+  // The line over the deal: what moved, and then what became of the read ("again": checked again here; "check": the
+  // room was not in front, so it is checked again when it shows, or by the user).
+  const TAILS = {again: "This deal was checked again.", rest: "The rest of the deal was checked again.", check: "Check again for a fresh read."};
+  function setNote(note, tail = "") {
     const gone = goneState();
     gone.note = note;
+    gone.tail = tail;
     gone.teams = builderTeams().join("|");
   }
+  const noteText = (gone) => [gone.note, TAILS[gone.tail] || ""].filter(Boolean).join(" ");
 
   // A piece taken out of the deal: it stays in sight, struck through, with what happened (trade-pocket.js's look).
-  function markGone(team, asset, words) {
+  function markGone(team, asset, change) {
     const gone = goneState();
     const key = keyOf(asset);
     gone.teams = builderTeams().join("|");
     if (gone.items.some((item) => item.team === team && item.key === key)) return;
-    gone.items.push({team, key, label: asset.name || asset.label || idOf(asset), words});
+    gone.items.push({team, key, label: pieceName(asset), words: shortWords(change), title: `${sentence(change.words)}.`});
+  }
+
+  // A piece's name on its struck-through tile: a pick without the owner it had ("2037 R1 IND (owned by WAS)").
+  function pieceName(asset) {
+    return String(asset.name || asset.label || idOf(asset)).replace(/\s*\((?:owned by [^)]*|own pick)\)/g, "").split("\n")[0].trim();
   }
 
   function dropFrom(list, gone) {
@@ -255,10 +290,10 @@
     if ((s.tradeTab || "builder") !== "builder") return;
     const moved = [...fresh.log].reverse().find((change) => changeKey(change) === keyOf(asset) && change.to !== team);
     if (!moved) return;
-    markGone(team, asset, `${sentence(moved.words)}.`);
+    markGone(team, asset, moved);
     const stale = Boolean(s.tradeCandidate);
     s.tradeCandidate = null;
-    setNote(`${outWords([{asset, team, change: moved}])}${stale ? " Check again for a fresh read." : ""}`);
+    setNote(outWords([{asset, team, change: moved}]), stale ? "check" : "");
   }
 
   // The Check run again on the deal in the tiles (it is private: nothing is sent). Only with the Builder in front, its
@@ -300,15 +335,16 @@
       const read = s.tradeCandidate;
       const readSeq = Number(read?.league_seq ?? -1);
       const newer = touched.filter((change) => Number(change.seq) > readSeq);
-      const stale = Boolean(read) && (gone.length > 0 || newer.length > 0);
+      // A Check on its way counts as a read: its answer is from before the move (and it no longer matches the deal).
+      const asked = (fresh.out.evaluate_trade || 0) > 0 && !fresh.recheckPending;
+      const stale = (Boolean(read) || asked) && (gone.length > 0 || newer.length > 0 || asked);
       if (stale) s.tradeCandidate = null;
       again = stale && open && !globalThis.TradeOffer?.active?.() && dealHasPieces();
-      const after = again ? "The rest of the deal was checked again." : "Check again for a fresh read.";
       if (gone.length) {
-        for (const item of gone) markGone(item.team, item.asset, `${sentence(item.change.words)}.`);
-        setNote(`${outWords(gone)}${stale ? ` ${after}` : ""}`);
+        for (const item of gone) markGone(item.team, item.asset, item.change);
+        setNote(outWords(gone), stale ? (again ? "rest" : "check") : "");
       } else if (stale) {
-        setNote(`${moveWords(newer)} ${again ? "This deal was checked again." : "Check again for a fresh read."}`);
+        setNote(moveWords(newer), again ? "again" : "check");
       }
     } else if (gone.length) {
       g("showToast")?.(outWords(gone, "search"));
@@ -341,8 +377,9 @@
           draft.candidate = null;
           const teams = [mine(), draft.partner, ...(draft.additionalTeams || [])].filter(Boolean).join("|");
           const box = goneState();
-          for (const item of gone) if (!box.items.some((kept) => kept.team === item.team && kept.key === keyOf(item.asset))) box.items.push({team: item.team, key: keyOf(item.asset), label: item.asset.name || item.asset.label || idOf(item.asset), words: `${sentence(item.change.words)}.`});
-          box.note = `${outWords(gone)}${stale ? " Check again for a fresh read." : ""}`;
+          for (const item of gone) if (!box.items.some((kept) => kept.team === item.team && kept.key === keyOf(item.asset))) box.items.push({team: item.team, key: keyOf(item.asset), label: pieceName(item.asset), words: shortWords(item.change), title: `${sentence(item.change.words)}.`});
+          box.note = outWords(gone);
+          box.tail = stale ? "check" : "";
           box.teams = teams;
         }
       }
@@ -351,12 +388,21 @@
     }
   }
 
-  // The Trade Room shown again (Back from a player's card): lists from before a move are read again.
-  function reopened() {
+  // The Trade Room shown again (Back from a player's card, or opened again): lists from before a move are read again,
+  // and a read a move cleared while it was out of sight is checked again now.
+  async function reopened() {
     const s = st();
-    if (!s.tradeAssetsStale || s.modal?.kind !== "tradeRoom") return;
-    s.tradeAssetsStale = false;
-    Promise.resolve(g("loadTradeRoomAssets")?.()).then((ok) => { if (ok) g("renderTradeRoom")?.(); }).catch(() => {});
+    if (s.modal?.kind !== "tradeRoom") return;
+    if (s.tradeAssetsStale) {
+      s.tradeAssetsStale = false;
+      if (!(await g("loadTradeRoomAssets")?.())) return;
+      g("renderTradeRoom")?.();
+    }
+    const gone = shownGone();
+    if (gone?.tail === "check" && !s.tradeCandidate && recheck()) {
+      gone.tail = gone.items.length ? "rest" : "again";
+      g("renderTradeRoom")?.();
+    }
   }
 
   // The gone pieces and the note, while the Builder holds this deal's teams and something of it.
@@ -373,7 +419,7 @@
     const gone = shownGone();
     if (!gone) return "";
     return gone.items.filter((item) => item.team === team).map((item) => `
-      <li class="tr-tile tp-gone-tile tf-gone-tile" title="${attr(item.words)}"><span class="tp-gone-mark" aria-hidden="true">✕</span><s class="tp-gone-name">${esc(item.label)}</s><span class="tp-gone-words">${esc(item.words)}</span></li>`).join("");
+      <li class="tr-tile tp-gone-tile tf-gone-tile" title="${attr(item.title || item.words)}"><span class="tp-gone-mark" aria-hidden="true">✕</span><s class="tp-gone-name">${esc(item.label)}</s><span class="tp-gone-words">${esc(item.words)}</span></li>`).join("");
   }
 
   // The line over the deal saying what moved (after the steps bar, as the Pocketed tab's restored line). With a
@@ -384,7 +430,7 @@
     const steps = body.querySelector(".tr-steps");
     if (!gone?.note || !steps || globalThis.TradeOffer?.active?.()) return;
     const strip = body.querySelector(".tp-restored:not(.tf-note)");
-    (strip || steps).insertAdjacentHTML("afterend", `<div class="tp-restored tf-note" role="status"><span class="tf-note-text">${esc(gone.note)}</span><button type="button" class="tp-remove g-plain" data-tf-dismiss aria-label="Close" title="Close">×</button></div>`);
+    (strip || steps).insertAdjacentHTML("afterend", `<div class="tp-restored tf-note" role="status"><span class="tf-note-text">${esc(noteText(gone))}</span><button type="button" class="tp-remove g-plain" data-tf-dismiss aria-label="Close" title="Close">×</button></div>`);
     body.querySelector("[data-tf-dismiss]")?.addEventListener("click", () => {
       st().tradeGone = null;
       g("renderTradeRoom")?.();
@@ -397,7 +443,7 @@
     if (!candidate?.fresh_changed) return candidate;
     setTimeout(() => {
       const ok = recheck();
-      setNote(`${candidate.fresh_changed_words || "Something changed since this deal was found."} ${ok ? "This deal was checked again." : "Check again for a fresh read."}`);
+      setNote(candidate.fresh_changed_words || "Something changed since this deal was found.", ok ? "again" : "check");
       g("renderTradeRoom")?.();
     }, 0);
     return null;
@@ -547,11 +593,14 @@
 
   async function apply(changes) {
     const save = st().currentSave;
-    const steps = [builderAfter, draftsAfter, finderAfter, negoAfter, inboxAfter, pocketAfter, cardsAfter, teamPageAfter];
-    for (const step of steps) {
+    const run = async (step) => {
       if (st().currentSave !== save) return;
       try { await step(changes); } catch { /* one screen that can't be read again leaves the others to catch up */ }
-    }
+    };
+    // The Trade Room's own state first (it is all in the page), then the screens that read again, side by side (the
+    // conversation and the offers list share one read of the talks).
+    for (const step of [builderAfter, draftsAfter, finderAfter]) await run(step);
+    await Promise.all([negoAfter, inboxAfter, pocketAfter, cardsAfter, teamPageAfter].map(run));
   }
 
   // The league went back (a restore) or the page fell further behind than the game keeps: every open trade screen
@@ -579,13 +628,13 @@
     const moves = teamMoves(teams, changes);
     if (!gone.length && !moves.length) return true;
     const ok = recheck();
-    const after = ok ? "This deal was checked again." : "Check again for a fresh read.";
-    setNote(gone.length ? `${outWords(gone)} ${ok ? "The rest of the deal was checked again." : after}` : `${moveWords(moves)} ${after}`);
+    setNote(gone.length ? outWords(gone) : moveWords(moves), ok ? (gone.length ? "rest" : "again") : "check");
     return false;
   }
 
   globalThis.TradeFresh = {saw, asking, behind, reconcile, since, current, markResults, dropped, reopened, opened,
-    goneTiles, afterBuilder, cardNote, cardGone, get known() { return fresh.known; },
+    goneTiles, afterBuilder, cardNote, cardGone, noteText: () => { const gone = shownGone(); return gone ? noteText(gone) : ""; },
+    get known() { return fresh.known; },
     _state: fresh, _apply: apply, _markList: markList, _goneFrom: goneFrom, _dealAssets: dealAssets,
     _words: {outWords, moveWords, teamSentence}};
 })();

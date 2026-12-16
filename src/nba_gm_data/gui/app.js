@@ -700,7 +700,7 @@ async function action(name, payload = {}, options = {}) {
       feedbackSucceeded = true;
       return response.result ?? response;
     }
-    globalThis.TradeFresh?.asking?.(1);
+    globalThis.TradeFresh?.asking?.(1, name);
     asked = true;
     const response = await fetch(options.progress ? "/api/action/stream" : "/api/action", {
       method: "POST",
@@ -727,7 +727,7 @@ async function action(name, payload = {}, options = {}) {
     lookDone?.();
     backgroundDone?.();
     globalThis.Smooth?.finished(name);
-    if (asked) globalThis.TradeFresh?.asking?.(-1);
+    if (asked) globalThis.TradeFresh?.asking?.(-1, name);
     if (working) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }
 }
