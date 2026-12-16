@@ -24,7 +24,12 @@ const tenths = (n) => `about ${Math.round(n * 10)} in 10`;
 const link = (a, b, kind, extra = {}) => ({a, b, kind, cat: KINDS[kind].cat, side: KINDS[kind].side, strength: 1, read_in: 'five', ...extra});
 const screens = (screener, handler, n, names) => link(screener, handler, 'screens', {n, tone: 'neutral', text: `${names[screener]} sets ${tenths(n)} of ${names[handler]}'s ball screens.`});
 const share = (a, b, n, names) => link(a, b, 'share', {n, tone: 'neutral', text: `${names[a]} and ${names[b]} both want the ball: together they take ${tenths(n)} of this five's shots.`});
-const rims = (a, b, amount, names) => link(a, b, 'rim_overlap', {tone: 'costs', amount, text: `${names[a]} and ${names[b]} both protect the rim: beside each other, the second one adds less.`});
+// The size's sentence says exactly what the number is (review, Dec 15): the pair's interaction in this five, said from
+// the side of the better rim protector (or of the teammate the stopper covers for), as fit_map.amount writes it.
+const rims = (a, b, size, names, hi = b, group = 'big') => link(a, b, 'rim_overlap', {tone: 'costs', text: `${names[a]} and ${names[b]} both protect the rim: beside each other, the second one adds less.`,
+  amount: `Beside ${names[hi]}, ${names[hi === a ? b : a]}'s rim protection is worth ${size} per 100 possessions less than beside an average ${group}.`});
+const cover = (s, n, size, names, group = 'guard') => link(s, n, 'cover', {tone: 'helps', text: `${names[s]} guards their top scorer, so ${names[n]} guards someone less dangerous.`,
+  amount: `Beside ${names[n]}, ${names[s]} guarding their top scorer is worth ${size} per 100 possessions more than beside an average ${group}.`});
 
 // Washington's five now (Murray-Boyles) and a five with Jakucionis in his place: Kessler sets more of both handlers'
 // ball screens without the other big, the two rim protectors are gone, and Haliburton and Dybantsa's shot demand stays
@@ -35,7 +40,7 @@ function washington() {
   return {kinds: KINDS, pairs: [], swaps: {}, team_id: 'team_was',
     players: {hal: person('Haliburton', 32), w: person('Wallace', 30), dyb: person('Dybantsa', 39), cmb: person('Murray-Boyles', 29), kes: person('Kessler', 29),
       jak: person('Jakucionis', 22, false), jok: person('Joksimovic', 23, false), van: person('VanDijk', 21, false, {position: 'C'})},
-    five: {ids: BASE, links: [screens('kes', 'dyb', .5, NAMES), screens('kes', 'hal', .4, NAMES), rims('cmb', 'kes', 'Costs about 2 points per 100 possessions', NAMES), share('dyb', 'hal', .6, NAMES)],
+    five: {ids: BASE, links: [screens('kes', 'dyb', .5, NAMES), screens('kes', 'hal', .4, NAMES), rims('cmb', 'kes', 'about 2 points', NAMES), share('dyb', 'hal', .6, NAMES)],
       notes: {off: [{key: 'create', text: 'More creation than most fives: Haliburton, Wallace and Dybantsa.'}], def: []}},
     projection: {label: 'Your minutes as set', source: 'shown'}};
 }
@@ -77,7 +82,7 @@ test('several relationships between two players: one line, one icon per kind, ev
   const names = {cas: 'Castle', wem: 'Wembanyama', fox: 'Fox', har: 'Harper', bio: 'Biyombo'};
   const r = {kinds: KINDS, pairs: [], swaps: {}, players: Object.fromEntries(Object.entries(names).map(([id, name]) => [id, person(name, 30)])),
     five: {ids: ['cas', 'fox', 'har', 'wem', 'bio'], notes: {off: [], def: []},
-      links: [screens('wem', 'cas', .5, names), screens('cas', 'wem', .5, names), share('cas', 'wem', .5, names), rims('bio', 'wem', 'Costs under 1 point per 100 possessions', names), share('bio', 'wem', .4, names)]}};
+      links: [screens('wem', 'cas', .5, names), screens('cas', 'wem', .5, names), share('cas', 'wem', .5, names), rims('bio', 'wem', 'under 1 point', names, 'wem'), share('bio', 'wem', .4, names)]}};
   const m = mapScope();
   m.open({read: r, team: 'SAS', layout: 'team', foreign: true});
   assert.equal((m.sky().match(/data-fx-wire="/g) || []).length, 2, 'two pairs, one line each');
@@ -88,7 +93,7 @@ test('several relationships between two players: one line, one icon per kind, ev
   m.click('[data-fx-wire]', {fxWire: 'cas~wem'});
   assert.match(m.panel(), /Wembanyama sets about 5 in 10 of Castle's ball screens\.[^]*Castle sets about 5 in 10 of Wembanyama's ball screens\.[^]*together they take about 5 in 10 of this five's shots/);
   m.click('[data-fx-wire]', {fxWire: 'bio~wem'});
-  assert.match(m.panel(), /Overlap · Two rim protectors[^]*Costs under 1 point per 100 possessions[^]*Competition · Shot demand/);
+  assert.match(m.panel(), /Overlap · Two rim protectors[^]*Beside Wembanyama, Biyombo's rim protection is worth under 1 point per 100 possessions less than beside an average big\.[^]*Competition · Shot demand/);
 });
 
 test('a relationship in both fives at another strength shows both strengths in Now, Both and the hypothetical five', async () => {
@@ -130,6 +135,43 @@ test('a relationship in both fives at another strength shows both strengths in N
   assert.doesNotMatch(panel, /More creation than most fives/, 'nothing said about a whole five while both are shown');
   m.click('[data-fx-wire]', {fxWire: 'dyb~kes'});
   assert.match(m.panel(), /Now:<\/span> sets about 5 in 10[^]*Hypothetical:<\/span> about 6 in 10[^]*In both fives/);
+});
+
+test("a share is shown in the game's own words, never re-rounded in the browser (0.45 is about 4 in 10 there)", async () => {
+  const r = washington();
+  r.five.links[0] = {...screens('kes', 'dyb', .45, NAMES), share: 'about 4 in 10', text: "Kessler sets about 4 in 10 of Dybantsa's ball screens."};
+  const preview = {...PREVIEW, links: [{...screens('kes', 'dyb', .55, NAMES), share: 'about 6 in 10', text: "Kessler sets about 6 in 10 of Dybantsa's ball screens."}, ...PREVIEW.links.slice(1)]};
+  const m = mapScope();
+  m.open({read: r, five: BASE, ids: Object.keys(NAMES), team: 'team_was', layout: 'home', request: {ids: Object.keys(NAMES), five: BASE, base: BASE},
+    fetch: async (five) => (five.includes('jak') ? {five: preview, players: {}} : {five: r.five, players: {}})});
+  m.out('cmb');
+  m.click('[data-fx-in]', {fxIn: 'jak'});
+  await tick();
+  const panel = m.panel();
+  assert.match(panel, /Now:<\/span> sets about 4 in 10 of Dybantsa's ball screens[^]*Hypothetical:<\/span> about 6 in 10/);
+  assert.doesNotMatch(panel, /about 5 in 10/, "the browser's own rounding of 0.45 (or 0.55) never shows");
+  assert.equal(r.five.links[0].share, 'about 4 in 10');
+  assert.equal(m.scope.FitMap.strengthText({kind: 'share', n: .45, share: 'about 4 in 10'}), 'Together about 4 in 10 of the shots');
+});
+
+test('a priced relationship in both fives shows its sentence once and the other number on its own, whatever the names hold', async () => {
+  // Two rim protectors cost less with a third beside them; the cover is worth more beside a weaker guard. "Wallace"
+  // holds the letters of "all", which must not be read as the number.
+  const r = washington();
+  r.five.links = [rims('cmb', 'kes', 'about 2 points', NAMES), cover('cmb', 'w', 'under 1 point', NAMES)];
+  const other = {ids: ['hal', 'w', 'dyb', 'cmb', 'van'], notes: {off: [], def: []},
+    links: [rims('cmb', 'van', 'about 1.5 points', NAMES, 'cmb', 'wing'), cover('cmb', 'w', 'about 1 point', NAMES)]};
+  const m = mapScope();
+  m.open({read: r, five: BASE, ids: Object.keys(NAMES), team: 'team_was', layout: 'home', request: {ids: Object.keys(NAMES), five: BASE, base: BASE},
+    fetch: async (five) => (five.includes('van') ? {five: other, players: {}} : {five: r.five, players: {}})});
+  m.out('kes');
+  m.click('[data-fx-in]', {fxIn: 'van'});
+  await tick();
+  const panel = m.panel();
+  assert.match(panel, /Another strength than now[^]*Murray-Boyles guards their top scorer, so Wallace guards someone less dangerous\.<\/p><p class="fx-amount is-changed"><span class="fx-amount-label">Now:<\/span> beside Wallace, Murray-Boyles guarding their top scorer is worth under 1 point per 100 possessions more than beside an average guard\.<span class="fx-amount-sep" aria-hidden="true"> · <\/span><span class="fx-amount-label">Hypothetical:<\/span> about 1 point<\/p>/,
+    'the sentence once, then the other five\'s number alone');
+  assert.match(panel, /Lost[^]*Beside Kessler, Murray-Boyles's rim protection is worth about 2 points per 100 possessions less than beside an average big\./);
+  assert.match(panel, /Gained[^]*Beside Murray-Boyles, VanDijk's rim protection is worth about 1\.5 points per 100 possessions less than beside an average wing\./);
 });
 
 test('the five after a deal keeps its own name; a five the GM makes from it names its swap', async () => {
@@ -174,7 +216,7 @@ test('a moved player stays put: positions are kept per save, team and map, and R
 
 test('more than five on the map is a group: each pair read in its own five, never six on the floor, no five-wide notes', async () => {
   const pairs = [{...screens('kes', 'dyb', .5, NAMES), with: ['hal', 'w', 'cmb']},
-    {...rims('kes', 'van', 'Costs about 1 point per 100 possessions', NAMES), read_in: 'likely', with: ['dyb', 'hal', 'w'], text: 'Kessler and VanDijk both protect the rim: beside each other, the second one adds less.'}];
+    {...rims('kes', 'van', 'about 1.5 points', NAMES, 'kes'), read_in: 'likely', with: ['dyb', 'hal', 'w']}];
   const m = mapScope({answer: (payload) => ({players: {}, group: {ids: payload.group, pairs}})});
   homeMap(m);
   assert.match(m.bench(), /data-fx-add="van" aria-label="Add VanDijk to the map"/, 'a button for every drag onto the map');

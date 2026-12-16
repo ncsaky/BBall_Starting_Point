@@ -13,6 +13,9 @@ Commands (from the worktree root; one heavy job at a time, nice -n 10):
   PYTHONPATH=src nice -n 10 python scripts/research/fit_pairs_1215.py pilot --dir output/p61-fit/research
   PYTHONPATH=src nice -n 10 python scripts/research/fit_pairs_1215.py factorial --dir output/p61-fit/research --games 120
   PYTHONPATH=src nice -n 10 python scripts/research/fit_pairs_1215.py quartets --dir output/p61-fit/research --games 400
+  PYTHONPATH=src nice -n 10 python scripts/research/fit_pairs_1215.py pair --dir output/p61-fit/research --games 600 \
+      --five "Tyrese Haliburton,Cason Wallace,AJ Dybantsa,Collin Murray-Boyles,Walker Kessler" \
+      --pair "Walker Kessler,Collin Murray-Boyles"
 
 factorial: every five from a team's ten most-used players (252 fives) against three opponents; per five its expected
 net points per 100 possessions; then each pair's interaction (how much better or worse the five does with both than
@@ -424,19 +427,62 @@ def quartets(lab: Lab, games: int, opps: list[str], out_path: Path) -> None:
     out_path.write_text(json.dumps({"games": games, "opponents": O, "quartets": results}))
 
 
+# ---- one pair in one five (review, Dec 15) ---------------------------------------------------------------------------
+def pair_in_five(lab: Lab, games: int, opps: list[str], five_names: list[str], pair_names: list[str], team: str,
+                 out_path: Path) -> None:
+    """The quantity the fit map shows for a pair in a five: what the two are worth together less what each is worth
+    beside an average player of the other's size (both, A replaced, B replaced, both replaced; the three others fixed),
+    in expected net points per 100 possessions, against the opponents' real fives; and the map's formula for it."""
+    from nba_gm_data import fit_map as FM
+    from nba_gm_data import pair_fit as PF
+    avg = PF._avg_cards(ROOT)
+    for g, card in avg.items():
+        lab._cards[f"average-{g}"] = card
+    five = [lab.pid(n, team) for n in five_names]
+    a, b = (lab.pid(n, team) for n in pair_names)
+    ra, rb = f"average-{lab.card(a).group}", f"average-{lab.card(b).group}"
+    swap = lambda rep: [rep.get(p, p) for p in five]   # noqa: E731
+    arms = {"both": swap({}), "a_avg": swap({a: ra}), "b_avg": swap({b: rb}), "both_avg": swap({a: ra, b: rb})}
+    O = opponents(lab, opps)
+    vals: dict[str, list[float]] = {k: [] for k in arms}
+    t0 = time.time()
+    for name, ours in arms.items():
+        rec: dict = {}
+        for o, theirs in O.items():
+            vals[name] += [lab.play(ours, theirs, f"pair:{o}:{g}", rec)[0] for g in range(games)]
+    dd = [x - y - z + w for x, y, z, w in zip(vals["both"], vals["a_avg"], vals["b_avg"], vals["both_avg"])]
+    m, sd = _mean_sd(dd)
+    cards = [lab.card(p) for p in five]
+    i, j = five.index(a), five.index(b)
+    def size(f):
+        return FM._pair_size(f, cards, i, j, avg[cards[i].group], avg[cards[j].group])
+    formula = {"rim": size(lambda cs: FM._rim_value(ROOT, cs)),
+               "matchups_def": -size(lambda cs: FM._matchup_value(ROOT, PF._ref_offense(ROOT), cs)),
+               "matchups_off": size(lambda cs: FM._matchup_value(ROOT, cs, PF._ref_defense(ROOT))),
+               "shot_share": size(lambda cs: FM._share_value(cs))}
+    res = {"five": five, "pair": [a, b], "games_per_arm": games * len(O), "opponents": O, "measured": m,
+           "measured_se": sd / math.sqrt(len(dd)), "formula": formula,
+           "arms": {k: sum(v) / len(v) for k, v in vals.items()}}
+    out_path.write_text(json.dumps(res, indent=1))
+    print(f"{' + '.join(pair_names)} in {five_names}: measured {m:+.2f} +- {sd / math.sqrt(len(dd)):.2f} per 100; formula "
+          + ", ".join(f"{k} {v:+.2f}" for k, v in formula.items()) + f" ({time.time() - t0:.0f}s)", file=sys.stderr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("dump")
     d.add_argument("--save", type=Path, required=True)
     d.add_argument("--out", type=Path, required=True)
-    for name in ("pilot", "factorial", "quartets"):
+    for name in ("pilot", "factorial", "quartets", "pair"):
         s = sub.add_parser(name)
         s.add_argument("--dir", type=Path, required=True)
         s.add_argument("--games", type=int, default=200)
         s.add_argument("--team", default="team_was")
         s.add_argument("--opps", default="team_okc,team_den,team_nyk")
         s.add_argument("--out", type=Path)
+        s.add_argument("--five", default="", help="pair: the five, comma-separated names on --team")
+        s.add_argument("--pair", default="", help="pair: the two players, comma-separated names")
     args = ap.parse_args()
     if args.cmd == "dump":
         dump(args.save, args.out)
@@ -446,6 +492,10 @@ def main() -> None:
     opps = args.opps.split(",")
     if args.cmd == "pilot":
         pilot(lab, args.games)
+    elif args.cmd == "pair":
+        tag = "_".join(n.split()[-1].lower() for n in args.pair.split(","))
+        pair_in_five(lab, args.games, opps, args.five.split(","), args.pair.split(","), args.team,
+                     args.out or args.dir / f"pair_{tag}.json")
     elif args.cmd == "factorial":
         factorial(lab, args.team, args.games, opps, args.out or args.dir / f"factorial_{args.team}.json")
     else:

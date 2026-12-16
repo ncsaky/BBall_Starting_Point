@@ -9,9 +9,11 @@ agency. Three layers, kept apart and labelled:
   Complement (he creates a chance for him: he sets most of his ball screens, his pull-up opens the roll), Cover (he
   takes their top scorer so a weaker defender guards someone easier), Overlap (two players doing one job with
   diminishing returns: two rim protectors) and Competition (two players who both want a large share of the shots).
-  Each row says how strong it is in this five: a share of the handler's screens or of the five's shots, or points per
-  100 possessions worked out from the engine's own formula (two rim protectors, the cover), so the same pair can be
-  stronger in one five than in another. Shot demand claims no points: the share rule matched the games only loosely.
+  Each row says how strong it is in this five: a share of the handler's screens or of the five's shots, or, for two
+  rim protectors and the cover, the pair's interaction in this five in points per 100 possessions from the engine's own
+  formula (what the two are worth together less what each is worth beside an average player of the other's size; the
+  sentence says so), so the same pair can be stronger in one five than in another. Shot demand claims no points: the
+  share rule matched the games only loosely.
   Team-wide skills (creation, three-point spacing, perimeter defense, rotations, pace) enter the engine as five-man
   averages: they are never drawn as a link between two players.
 - Notes for a five: the few team-level facts that stand out for these five (who takes the shots, who anchors the rim,
@@ -211,10 +213,13 @@ def shot_shares(five: list[Player]) -> list[float]:
     return PF._shares([p.card for p in five])
 
 
-# ---- Sizes from the engine's own formulas (PASS 6.1). Each is a pair interaction: what the two are worth together less
-# what each is worth beside an average player of the other's size, in points per 100 possessions the two share, for
-# this five against a typical opponent. Checked against 252 Washington fives x 3 real opponents x 150 games: the rim
-# rule's sizes match the games' within about a third, the share rule's in sign (docs/agents/tasks/pass61-1215-fit.md).
+# ---- Sizes from the engine's own formulas (PASS 6.1). Each is a pair interaction in the five it is read in: what the
+# two are worth together less what each is worth beside an average player of the other's size, in points per 100
+# possessions the two share, against a typical opponent. It depends on the five (Kessler + Murray-Boyles: -1.77 with no
+# third rim protector, -0.40 beside VanDijk). Checked in games (docs/agents/tasks/pass61-1215-fit.md, Research): the
+# same quantity measured with average players in the engine's own games, -1.42 +- 0.40 and -0.89 +- 0.41; averaged over
+# every Washington five and centred like the five-by-five games, -0.73 against -0.75 measured. The cover's matchup
+# formula leaves out the fouls drawn by a guard who gets past his man (about 0.02 on Washington's pairs).
 SHOTS_PER_100 = 86.0     # field-goal attempts per 100 possessions (the league's, about)
 _LOOP: dict[str, float] = {}
 
@@ -449,16 +454,25 @@ WHY = {
              "in themselves: it depends on who makes more of them (points a shot: his shot mix and his make chances, "
              "before any defense).",
 }
-AMOUNT_WHY = "Per 100 possessions the two play together, from the game's own formula for this five against a typical opponent."
-
-
-def amount(link: Mapping[str, Any]) -> str:
-    """How strong the relationship is in this five, in words: points per 100 possessions where the game's formula gives
-    them, else the share the sentence quotes."""
-    if link.get("size") is not None:
-        verb = "Worth" if float(link["size"]) > 0 else "Costs"
-        return f"{verb} {points(link['size'])} per 100 possessions"
-    return ""
+def amount(link: Mapping[str, Any], cast: Mapping[str, Player]) -> str:
+    """How strong the relationship is in the five it is read in, saying exactly what the number is: the pair's
+    interaction there (what the two are worth together less what each is worth beside an average player of the other's
+    size), from the game's own formula, for the kinds it prices (two rim protectors, the cover). Said from one player's
+    side, which is the same number: beside the better rim protector, the other's rim protection is worth that much less
+    than beside an average player of the better one's size; beside the teammate he covers for, the stopper is worth
+    that much more than beside an average player of that teammate's size."""
+    size = link.get("size")
+    if size is None:
+        return ""
+    a, b = cast[link["a"]], cast[link["b"]]
+    if link["kind"] == "rim_overlap":
+        hi, lo = (a, b) if (a.card.rim_d, a.pid) >= (b.card.rim_d, b.pid) else (b, a)
+        return (f"Beside {hi.short}, {lo.short}'s rim protection is worth {points(size)} per 100 possessions less than "
+                f"beside an average {hi.group}.")
+    if link["kind"] == "cover":
+        return (f"Beside {b.short}, {a.short} guarding their top scorer is worth {points(size)} per 100 possessions more "
+                f"than beside an average {b.group}.")
+    return f"{'Worth' if float(size) > 0 else 'Costs'} {points(size)} per 100 possessions"
 
 
 def link_text(root: Path, link: Mapping[str, Any], cast: Mapping[str, Player], explicit: bool = True) -> dict[str, str]:
@@ -497,9 +511,13 @@ def link_text(root: Path, link: Mapping[str, Any], cast: Mapping[str, Player], e
             hi, lo, ph, pl = (A, B, pa, pb) if pa > pb else (B, A, pb, pa)
             detail = f"{hi} scores {ph:.2f} points a shot, {lo} {pl:.2f}: the shots {hi} takes from {lo} are worth more."
     out = {"text": text, **({"detail": detail} if detail else {})}
-    words = amount(link)
+    words = amount(link, cast)
     if words:
         out["amount"] = words
+    if explicit and n is not None and k in ("screens", "share"):
+        # The share in the server's own words, so a page comparing two fives never rounds it differently from the
+        # sentence (0.45 is "about 4 in 10" here; a browser's rounding of a 3-decimal copy said 5).
+        out["share"] = tenths(n)
     return out
 
 

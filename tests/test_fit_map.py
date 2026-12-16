@@ -264,7 +264,9 @@ class FitMapTests(unittest.TestCase):
             self.assertEqual(row["tone"], tones[row["kind"]], row)
             self.assertGreaterEqual(row["strength"], 0.0, row)
             if row["kind"] in ("rim_overlap", "cover"):
-                self.assertRegex(row["amount"], r"^(Costs|Worth) (under 1 point|about \d+(\.5)? points?) per 100 possessions$", row)
+                self.assertRegex(row["amount"], r"^Beside .* is worth (under 1 point|about \d+(\.5)? points?) per 100 possessions "
+                                                r"(less|more) than beside an average (guard|wing|big)\.$", row)
+                self.assertEqual("less" in row["amount"], row["kind"] == "rim_overlap", row)
             else:
                 self.assertNotIn("amount", row, row)
 
@@ -284,6 +286,74 @@ class FitMapTests(unittest.TestCase):
                 if mine and (mine.get("n"), mine.get("size")) != (row.get("n"), row.get("size")):
                     differ += 1
         self.assertGreater(differ, 0, "some relationship is in both fives at another strength")
+
+    def test_a_shown_size_is_the_engine_rule_for_that_pair_in_that_five(self):
+        """Review (Dec 15): the number on a relationship is the pair's interaction in the five it is read in, from the
+        engine's own rule, and its sentence says exactly what it is. Washington's two rim protectors in their coach's
+        five (Davis and Sarr in this career): the engine's rim term (stage2 TeamState: .6 x the five's best rim
+        protection + .4 x its average) with both, each replaced by an average player of his size, and both replaced,
+        times the points one unit of it takes off a typical offense."""
+        from nba_gm_data import pair_fit as PF
+        from nba_gm_data.save import canonical_with_save, load_save
+        from nba_gm_data.stage2 import game as G
+        from nba_gm_data.stage2.engine import league_constants
+        lg = league_constants(ROOT)
+
+        def engine_rim(cards):
+            team = G.TeamState("t", "T", list(cards), [48.0] * 5, [0, 1, 2, 3, 4], [c.group for c in cards], 0.0, 0.0, lg)
+            team.on = [0, 1, 2, 3, 4]
+            team.refresh()
+            return team.rim
+
+        active = canonical_with_save(self.canonical, load_save(Path(self.save_path)))
+        avg = PF._avg_cards(ROOT)
+        read = self.call("lineup_fit", {"team": "WAS"})
+        rows = [row for row in read["five"]["links"] if row["kind"] == "rim_overlap"]
+        self.assertTrue(rows, "Washington's five holds two rim protectors in this career")
+        row = rows[0]
+        ids = list(read["five"]["ids"])
+        cast = FM.players(ROOT, active, ids)
+        cards = [cast[i].card for i in ids]
+        i, j = ids.index(row["a"]), ids.index(row["b"])
+        put = lambda rep: [rep.get(k, c) for k, c in enumerate(cards)]  # noqa: E731
+        # Each replaced by an average player of his size (the group his listed position gives him).
+        ai, aj = avg[cast[row["a"]].group], avg[cast[row["b"]].group]
+        units = engine_rim(cards) - engine_rim(put({i: ai})) - engine_rim(put({j: aj})) + engine_rim(put({i: ai, j: aj}))
+        size = units * FM._rim_points(ROOT)
+        self.assertLess(size, -0.4)
+        self.assertAlmostEqual(row["size"], size, places=2)
+        hi, lo = sorted((cast[row["a"]], cast[row["b"]]), key=lambda p: (-p.card.rim_d, p.pid))
+        self.assertEqual(row["amount"], f"Beside {hi.short}, {lo.short}'s rim protection is worth {FM.points(size)} per 100 "
+                                        f"possessions less than beside an average {hi.group}.")
+        # The same pair in another five (an average-sized third big beside them): its own number, from the same rule.
+        bench = [pid for pid in read["players"] if pid not in ids]
+        bigs = sorted((pid for pid in bench if FM.players(ROOT, active, [pid])[pid].group == "big"),
+                      key=lambda pid: -read["players"][pid]["minutes"])
+        if bigs:
+            out = next(k for k in range(5) if k not in (i, j))
+            other = ids[:out] + [bigs[0]] + ids[out + 1:]
+            again = self.call("lineup_fit", {"team": "WAS", "five": other, "base": ids})
+            cast2 = FM.players(ROOT, active, other)
+            cards2 = [cast2[pid].card for pid in other]
+            put2 = lambda rep: [rep.get(k, c) for k, c in enumerate(cards2)]  # noqa: E731
+            want = (engine_rim(cards2) - engine_rim(put2({i: ai})) - engine_rim(put2({j: aj}))
+                    + engine_rim(put2({i: ai, j: aj}))) * FM._rim_points(ROOT)
+            same = [r for r in again["five"]["links"] if r["kind"] == "rim_overlap" and {r["a"], r["b"]} == {row["a"], row["b"]}]
+            if want <= -0.4:
+                self.assertEqual(len(same), 1)
+                self.assertAlmostEqual(same[0]["size"], want, places=2)
+            else:
+                self.assertEqual(same, [], "below the smallest size worth a line")
+        # A share's words are the sentence's own (the browser shows them, never its own rounding).
+        for five in (read["five"], self.read["five"]):
+            for r in five["links"]:
+                if r["kind"] in ("screens", "share"):
+                    self.assertIn(r["share"], r["text"], r)
+        # The cover, when there is one, says from the stopper's side exactly what its number is.
+        for r in read["five"]["links"] + self.read["five"]["links"]:
+            if r["kind"] == "cover":
+                self.assertRegex(r["amount"], r"^Beside \S.*, \S.* guarding their top scorer is worth (under 1 point|about \d+(\.5)? points?) "
+                                              r"per 100 possessions more than beside an average (guard|wing|big)\.$")
 
     def test_ball_screens_are_named_only_in_a_named_five(self):
         """Who sets a handler's screens hangs on exactly who else plays: never said for a pair read in its likely five."""

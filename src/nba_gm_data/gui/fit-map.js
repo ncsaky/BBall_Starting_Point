@@ -42,15 +42,18 @@
   const between = (rows, x, y) => (rows || []).filter((row) => { const [a, b] = pairOf(row); return (a === String(x) && b === String(y)) || (a === String(y) && b === String(x)); });
   const involving = (rows, x) => (rows || []).filter((row) => pairOf(row).includes(String(x)));
 
-  // How strong a relationship is in the five it was read in, in words: points per 100 possessions where the game's
-  // formula gives them (two rim protectors, the cover), else the share its sentence quotes (only inside a named five).
+  // How strong a relationship is in the five it was read in, in words: the pair's interaction in points per 100
+  // possessions where the game's formula gives it (two rim protectors, the cover; its sentence says what it is), else
+  // the share its sentence quotes (only inside a named five), in the game's own words (row.share) so the two never
+  // round differently; the rounding here is only for a row without them.
   const tenths = (x) => { const n = Math.max(1, Math.round(Number(x) * 10)); return n >= 10 ? "all" : `about ${n} in 10`; };
   function strengthText(row, nameOf) {
     if (!row) return "";
     if (row.amount) return row.amount;
     if (row.n == null || row.read_in === "likely") return "";
-    if (row.kind === "screens") return `Sets ${tenths(row.n)} of ${nameOf?.(row.b) ? `${nameOf(row.b)}'s` : "the handler's"} ball screens`;
-    return row.kind === "share" ? `Together ${tenths(row.n)} of the shots` : "";
+    const share = row.share || tenths(row.n);
+    if (row.kind === "screens") return `Sets ${share} of ${nameOf?.(row.b) ? `${nameOf(row.b)}'s` : "the handler's"} ball screens`;
+    return row.kind === "share" ? `Together ${share} of the shots` : "";
   }
 
   // One icon, coloured by its category. Its words ride along for the tip (hover, focus or tap).
@@ -348,7 +351,7 @@
   const strength = (row) => strengthText(row, nameOf);
   const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
   // The second strength says only what differs when the words around the number are the same ("about 6 in 10").
-  const NUMBER = /^(.*?)(about \d+(?:\.\d+)? (?:in 10|points?)|under 1 point|all)(.*)$/;
+  const NUMBER = /^(.*?)(about \d+(?:\.\d+)? (?:in 10|points?)|under 1 point|\ball\b)(.*)$/;
   function tail(first, second) {
     const x = NUMBER.exec(first), y = NUMBER.exec(second);
     return x && y && x[1].toLowerCase() === y[1].toLowerCase() && x[3] === y[3] ? y[2] : lower(second);
