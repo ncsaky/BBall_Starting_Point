@@ -12,6 +12,10 @@
 
    Hooks: tradeRoomModalBody / wireTradeRoom show the tab (TradePocket.render); renderTradeBuilder calls
    TradePocket.afterBuilder(body, {view, multi, empty}); tradeDealSide adds TradePocket.goneTiles(team).
+
+   PASS61-DESK: in a conversation open in the Builder (trade-offer.js) Pocket keeps your counter as it is in the tiles,
+   and the column's "Pocket" beside their first offer keeps that one (TradePocket.ask(body, {deal, name})). Restoring
+   a pocketed deal leaves the conversation open when its team is in the deal.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -203,22 +207,25 @@
     return (g("tradeWorkspaceParticipants")?.() || []).some((row) => (row.selected || []).some((asset) => asset.trade_hold));
   }
 
-  function askMarkup() {
+  function askMarkup(options = {}) {
     const s = st();
     const others = [s.tradePartner, ...(s.tradeAdditionalTeams || [])].filter(Boolean);
+    const name = options.name || `Deal with ${others.join(" and ")}`;
     return `<div class="tr-terms-pop tp-pop" role="dialog" aria-label="Pocket this deal"><div class="tr-terms-card tp-card">
       <header><strong>Pocket this deal</strong><span>Only you see it. No team is told, and no answer is kept.</span></header>
-      <label class="tp-field"><span>Name</span><input type="text" maxlength="60" data-tp-name placeholder="${attr(`Deal with ${others.join(" and ")}`)}" /></label>
-      <label class="tp-check"><input type="checkbox" data-tp-ask-remind ${anyHold() ? "checked" : ""} /><span>Remind me when it is legal</span></label>
+      <label class="tp-field"><span>Name</span><input type="text" maxlength="60" data-tp-name placeholder="${attr(name)}" /></label>
+      <label class="tp-check"><input type="checkbox" data-tp-ask-remind ${!options.deal && anyHold() ? "checked" : ""} /><span>Remind me when it is legal</span></label>
       <footer><button type="button" class="tr-text-button" data-tp-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-tp-confirm>Pocket</button></footer>
     </div></div>`;
   }
 
-  function ask(body) {
+  // options.deal: a deal other than the one in the tiles (PASS61-DESK: their first offer in a conversation), in the
+  // form builderDeal gives; options.name: the name it is offered under.
+  function ask(body, options = {}) {
     if (pocket.asking) return;
     const layout = body.querySelector(".trade-builder-layout") || body;
     layout.querySelector(".tp-pop")?.remove();
-    layout.insertAdjacentHTML("beforeend", askMarkup());
+    layout.insertAdjacentHTML("beforeend", askMarkup(options));
     const pop = layout.querySelector(".tp-pop");
     const close = () => pop.remove();
     pop.addEventListener("click", (event) => { if (event.target === pop) close(); });
@@ -231,12 +238,13 @@
       pocket.asking = true;
       try {
         if (!pocket.data || pocket.key !== `${st().currentSave || ""}|${st().home?.save?.current_date || ""}`) await load(true);
-        const result = await write("trade_pocket_save", {...builderDeal(), name: name.value, remind: pop.querySelector("[data-tp-ask-remind]").checked});
+        const result = await write("trade_pocket_save", {...(options.deal || builderDeal()), name: name.value || options.name || "", remind: pop.querySelector("[data-tp-ask-remind]").checked});
         const deal = (result.deals || []).find((row) => row.id === result.saved_id);
         close();
         const where = deal?.status?.state === "waiting" ? `: ${deal.status.words.toLowerCase()}` : deal?.status?.state === "legal" ? ": legal now" : "";
         toast(`Pocketed ${deal?.title || "the deal"}${where}.`);
-        st().tradePocketRestored = deal ? {id: deal.id, title: deal.title, save: st().currentSave, key: dealKey(), gone: [], rule_flags: [], status: deal.status, pocketed: true} : null;
+        // The "Pocketed" line is about the deal in the tiles; another deal pocketed (their first offer) just says so.
+        if (!options.deal) st().tradePocketRestored = deal ? {id: deal.id, title: deal.title, save: st().currentSave, key: dealKey(), gone: [], rule_flags: [], status: deal.status, pocketed: true} : null;
         g("renderTradeRoom")?.();
       } catch (error) {
         toast(error.message || String(error), true);
@@ -265,7 +273,6 @@
     // The deal on the Builder stays one click away ("My deal", trade-help.js), never silently lost (review, Dec 15).
     const had = (s.selectedFrom || []).length || (s.selectedTo || []).length;
     const before = had ? globalThis.TradeHelp?.snapshot?.() : null;
-    s.tradeTalkCounter = null;
     s.tradeHelpUndo = before ? {kind: "builder", saved: before} : null;
     s.tradeCounterChain = null;
     s.tradeCandidate = null;
@@ -350,7 +357,7 @@
     const was = s.tradePocketRestored;
     if (was && !(was.gone || []).length && !(was.rule_flags || []).length && (empty || was.key !== dealKey())) s.tradePocketRestored = null;
     const onward = body.querySelector(".tr-steps .tr-steps-onward");
-    if (onward && !empty && !s.tradeTalkCounter) {
+    if (onward && !empty) {
       onward.insertAdjacentHTML("afterbegin", `<button type="button" class="tr-text-button tp-pocket" data-tp-pocket title="Keep this deal to come back to. No team is told.">Pocket</button>`);
       onward.querySelector("[data-tp-pocket]").addEventListener("click", () => ask(body));
     }
@@ -362,6 +369,6 @@
     }
   }
 
-  globalThis.TradePocket = {render, open, load, afterBuilder, goneTiles, listMarkup, builderDeal, restore, legalityStatus,
+  globalThis.TradePocket = {render, open, load, afterBuilder, goneTiles, listMarkup, builderDeal, restore, legalityStatus, ask,
     get data() { return pocket.data; }};
 })();

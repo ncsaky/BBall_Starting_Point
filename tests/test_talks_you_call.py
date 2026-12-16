@@ -290,7 +290,8 @@ class YourOfferTests(Patched):
         self.assertTrue(talk["table"]["agreed"])
         multi = {**deepcopy(opener()), "kind": "multi"}
         premium = {**deepcopy(opener()), "origin": "premium", "stage": "offer"}
-        self.assertFalse(talks.can_counter(multi))
+        # PASS61-DESK: a three-team talk takes your counter too (from the trade workspace; it gets a yes or a no).
+        self.assertTrue(talks.can_counter(multi))
         self.assertNotIn("make_offer", talks.moves(premium))
 
 

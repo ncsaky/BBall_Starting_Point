@@ -1851,6 +1851,44 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
     return talk
 
 
+PACKAGE_KEYS = ("from_team_id", "to_team_id", "from_assets", "to_assets", "transfers", "pick_rules")
+
+
+def table_package(package: dict[str, Any]) -> dict[str, Any]:
+    """Just the deal of a package on the table (its teams, assets and pick conditions), without its bookkeeping (the
+    yes or counter mark, its memory entry, prices, a three-team step's stored candidate)."""
+    from copy import deepcopy
+    return {key: deepcopy(package[key]) for key in PACKAGE_KEYS if package.get(key)}
+
+
+def theirs_on_table(talk: dict[str, Any]) -> dict[str, Any] | None:
+    """The deal the other side has on the table now (its price, its counter, a three-team step of its own), or None
+    (nothing on the table, or the table is your own package it said yes to)."""
+    package = current_package(talk)
+    if package is None or (talk.get("table") or {}).get("agreed"):
+        return None
+    return package
+
+
+def note_original(talk: dict[str, Any] | None) -> None:
+    """PASS61-DESK: the first deal the other side put on the table in this conversation, kept as it was. The trade
+    workspace shows it beside the thread, loads it back into the deal and pockets it. Called before every change to
+    what is on the table (your moves, a callback), so a later price never takes its place."""
+    if not talk or talk.get("original"):
+        return
+    package = theirs_on_table(talk)
+    if package is not None:
+        talk["original"] = table_package(package)
+
+
+def original_of(talk: dict[str, Any]) -> dict[str, Any] | None:
+    """Their first deal in the talk: kept, else the one on the table now (it becomes the kept one at your next move)."""
+    if talk.get("original"):
+        return talk["original"]
+    package = theirs_on_table(talk)
+    return table_package(package) if package is not None else None
+
+
 def current_package(talk: dict[str, Any]) -> dict[str, Any] | None:
     if talk.get("stage") != "offer":
         return None
@@ -1862,7 +1900,12 @@ def current_package(talk: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def fresh_candidate(active: dict[str, Any], package: dict[str, Any], today: str, seed: int) -> dict[str, Any]:
-    """The package checked again on today's rosters (the exact deal that runs if you accept it)."""
+    """The package checked again on today's rosters (the exact deal that runs if you accept it). PASS61-DESK: a
+    package with pick conditions or three teams (your counter from the trade workspace) is checked the way that trade
+    runs (``trade_offers.offer_candidate``: conditions compiled, three teams under the multi-team check)."""
+    if package.get("transfers") or package.get("pick_rules"):
+        from .trade_offers import offer_candidate
+        return offer_candidate(active, table_package(package), today, seed)
     tx = _tx()
     return tx.evaluate_trade(active, package["from_team_id"], package["to_team_id"],
                              [{"kind": a["kind"], "value": a["id"]} for a in package["from_assets"]],
@@ -1908,10 +1951,11 @@ def moves(talk: dict[str, Any]) -> list[str]:
 
 
 def can_counter(talk: dict[str, Any]) -> bool:
-    """Your own package can go on the table in two-team talks (not a premium offer, which is final as made)."""
+    """Your own package can go on the table (not a premium offer, which is final as made). PASS61-DESK: in three-team
+    talks too, from the trade workspace: a three-team package gets a yes or a no (``trade_offers.three_team_offer``)."""
     if talk.get("kind") == "offer":
-        return not talk.get("multi")
-    return talk.get("kind") in {"buy", "sell"} and talk.get("origin") != "premium"
+        return True
+    return talk.get("kind") in {"buy", "sell", "multi"} and talk.get("origin") != "premium"
 
 
 # ------------------------------------------------------------------------------------------------ league-wide premium
@@ -2397,11 +2441,12 @@ def _asset_spec(asset: Any) -> dict[str, Any] | None:
 
 
 def your_package(active: dict[str, Any], talk: dict[str, Any], user_id: str, send: list[Any],
-                 receive: list[Any]) -> dict[str, Any]:
+                 receive: list[Any], rules: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The package you put on the table: the player the talk is about stays in it, on his side; ``send`` is what you
     add from your team, ``receive`` what you ask for from theirs. Raises TalkError for assets that are not there.
     There is no cap on pieces a side (the user, 2026-12-11: a counter of more than five was refused): the trade rules'
-    own check (roster places, salaries) still decides whether it can go through."""
+    own check (roster places, salaries) still decides whether it can go through. PASS61-DESK: ``rules`` are the pick
+    conditions you put on picks in the trade workspace (protections, swap rights); they go with the package."""
     tx = _tx()
     partner, subject = talk["partner_id"], talk.get("chosen") or talk["subject_id"]
     picks = {team: {p["id"] for p in tx.tradeable_picks_for_team(active, team)} for team in (user_id, partner)}
@@ -2433,13 +2478,32 @@ def your_package(active: dict[str, Any], talk: dict[str, Any], user_id: str, sen
         package = {"from_team_id": partner, "to_team_id": user_id, "from_assets": lead + theirs, "to_assets": mine}
     if not package["from_assets"] or not package["to_assets"]:
         raise TalkError("Put something on both sides.")
+    if rules:
+        from copy import deepcopy
+        package["pick_rules"] = deepcopy(list(rules))
     return package
 
 
 def _your_words(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], user_id: str) -> str:
     give = package_words(active, package, user_id)
     get = package_words(active, package, talk["partner_id"])
-    return f"How about {give} for {get}?"
+    conditions = condition_words(active, package)
+    return f"How about {give} for {get}?" + (f" Conditions: {conditions}." if conditions else "")
+
+
+def condition_words(active: dict[str, Any], package: dict[str, Any]) -> str:
+    """PASS61-DESK: a package's pick conditions in short words ('a 2037 first-round pick protected 1-10'), or ''."""
+    from .trade_counters import _words
+    out = []
+    for rule in package.get("pick_rules") or []:
+        if not isinstance(rule, dict) or rule.get("enabled") is False:
+            continue
+        pick = _words(active, {"kind": "pick", "id": rule.get("pick_id"), "label": rule.get("pick_id")})
+        if rule.get("type") == "protected_pick":
+            out.append(f"{pick} protected {rule.get('from')}-{rule.get('through')}")
+        elif rule.get("type") == "pick_swap":
+            out.append(f"{pick} as a swap right" if rule.get("benefit") == "better" else f"{pick} as a less favorable swap")
+    return "; ".join(out)
 
 
 def _partner_eval_of(candidate: dict[str, Any], partner: str) -> dict[str, Any]:
@@ -2461,6 +2525,27 @@ def _partner_says_yes(candidate: dict[str, Any], partner: str, needed: float | N
     if not _accepted_by_partner(candidate, partner):
         return False
     return needed is None or partner_price(candidate, partner) >= needed
+
+
+def _table_says_yes(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any], package: dict[str, Any],
+                    partner: str, needed: float | None) -> bool:
+    """PASS61-DESK: a three-team package needs every computer team's yes (as the trade itself does); two teams, its own
+    check and floors."""
+    if package.get("transfers"):
+        from .trade_offers import _all_yes, _human_ids
+        return _all_yes(candidate, _human_ids(save, active))
+    return _partner_says_yes(candidate, partner, needed)
+
+
+def _yes_table(candidate: dict[str, Any], package: dict[str, Any], partner: str, user_id: str) -> dict[str, Any]:
+    """The deal that goes on the table when it says yes to your package: the checked deal, or, for a package with pick
+    conditions or three teams, your package as you sent it (the check compiles conditions into its own pieces)."""
+    mine = _package(candidate, partner, user_id)
+    if package.get("pick_rules") or package.get("transfers"):
+        for key in ("from_team_id", "to_team_id", "from_assets", "to_assets"):
+            mine.pop(key, None)
+        mine.update(table_package(package))
+    return mine
 
 
 def _comfort(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
@@ -2494,12 +2579,20 @@ def _talk_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
                 payload: dict[str, Any], user_id: str, today: str) -> None:
     """Your own package in a talk (``_your_offer``), remembered by that GM with his answer (PASS6-NEGO,
     trade_offers.py). A materially worse version of an offer he would have taken, while he remembers it, gets his
-    reaction: he points to the earlier offer, and it costs you a little with him."""
+    reaction: he points to the earlier offer, and it costs you a little with him. PASS61-DESK: a three-team package
+    (``transfers``: a counter whose incoming player you redirected to a third team) is a real offer to every team in
+    it, with a yes or a no (``trade_offers.three_team_offer``); pick conditions (``pick_rules``) go with a two-team one."""
     from . import trade_offers as offers
     from . import trade_standing as standing
     if talk.get("chosen") is None:
         talk["chosen"] = talk["subject_id"]
-    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
+    if payload.get("transfers") or talk.get("kind") == "multi":
+        if not payload.get("transfers"):
+            raise TalkError("This deal is about three teams: keep the third team in it.")
+        offers.three_team_offer(active, save, offer, talk, payload, user_id, today)
+        return
+    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [],
+                           payload.get("pick_rules"))
     seen: dict[str, Any] = {}
     memory = _your_offer(active, save, offer, talk, payload, user_id, today, seen=seen)
     if seen.get("candidate") is not None:
@@ -2524,7 +2617,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
     if talk.get("chosen") is None:
         talk["chosen"] = talk["subject_id"]
-    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [])
+    package = your_package(active, talk, user_id, payload.get("send") or [], payload.get("receive") or [],
+                           payload.get("pick_rules"))
     talk["thread"].append(_line("you", _your_words(active, talk, package, user_id), today))
     record_dealing(save, partner, today, "offer")
     seed = _seed(offer)
@@ -2547,7 +2641,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     chain = talk.setdefault("chain", [])
     key = package_key(package["from_assets"], package["to_assets"])
     if _partner_says_yes(candidate, partner, needed):
-        mine = _package(candidate, partner, user_id)
+        mine = _yes_table(candidate, package, partner, user_id)  # PASS61-DESK: with its pick conditions
         talk.update(stage="offer", table={**mine, "agreed": True}, final=True, asks_left=0)
         talk["thread"].append(_line("them", "You have a deal.", today))
         return memory
@@ -2562,7 +2656,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         return memory
     counters = sum(1 for c in chain if c.get("asking_net") is not None)
     counter = None
-    if not lowball and counters <= _comfort(active, save, offer, talk, today):
+    # PASS61-DESK: a package with pick conditions gets a yes or a no, never a near-miss counter (as your own offers).
+    if not lowball and not package.get("pick_rules") and counters <= _comfort(active, save, offer, talk, today):
         try:
             counter = user_counter(active, candidate, user_id, seed=seed, date=today, chain=chain,
                                    required_margin=needed, fixed={("player", talk["chosen"])})
@@ -2764,17 +2859,18 @@ def callback_due(offer: dict[str, Any], today: str) -> bool:
 
 
 def _pieces_in_place(active: dict[str, Any], package: dict[str, Any]) -> bool:
-    """Every piece of a package is still with the team that would send it (players, picks)."""
+    """Every piece of a package is still with the team that would send it (players, picks; two or three teams)."""
     tx = _tx()
-    for team, side in ((package.get("from_team_id"), "from_assets"), (package.get("to_team_id"), "to_assets")):
-        picks = None
-        for asset in package.get(side) or []:
+    picks: dict[str, set[str]] = {}
+    for team, assets in _sides_of(package):
+        for asset in assets:
             if asset.get("kind") == "player":
                 if (tx.player_by_id(active, asset.get("id")) or {}).get("team_id") != team:
                     return False
             elif asset.get("kind") == "pick":
-                picks = picks if picks is not None else {p["id"] for p in tx.tradeable_picks_for_team(active, team)}
-                if asset.get("id") not in picks:
+                if team not in picks:
+                    picks[team] = {p["id"] for p in tx.tradeable_picks_for_team(active, team)}
+                if asset.get("id") not in picks[team]:
                     return False
     return True
 
@@ -2800,6 +2896,7 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
     talk = offer["talk"]
     partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
     talk["checked"] = _day(today)
+    note_original(talk)  # PASS61-DESK: their first deal stays as it was, whatever this call changes
     name = _name(active, talk.get("chosen") or talk["subject_id"])
     if _off_the_table(active, save, offer, talk, user_id, today):
         lead = "Things have changed on our end. That deal is off the table."
@@ -2822,13 +2919,14 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
             candidate = fresh_candidate(active, package, today, seed)
         except (ValueError, KeyError):
             return None
-        ok = (candidate.get("legality") or {}).get("status") == "legal" and _partner_says_yes(candidate, partner, needed)
+        ok = (candidate.get("legality") or {}).get("status") == "legal" and _table_says_yes(
+            active, save, candidate, package, partner, needed)
         return candidate if ok else None
 
     if thinking:
         candidate = passes(thinking.get("package"))
         if candidate is not None:
-            mine = _package(candidate, partner, user_id)
+            mine = _yes_table(candidate, thinking["package"], partner, user_id)
             talk.update(stage="offer", table={**mine, "agreed": True}, final=True, asks_left=0)
             talk.pop("thinking", None)
             return _called(talk, offer, today,
@@ -3244,7 +3342,14 @@ def unavailable_check(active: dict[str, Any], save: dict[str, Any], offer: dict[
         if _league_moved(active, save, asked, sender):
             return {"reason": gone_words(save, asked, sender, user_id, names), "close": False}
     if move == "make_offer":
-        for raw, sender in [(a, user_id) for a in payload.get("send") or []] + [(a, partner) for a in payload.get("receive") or []]:
+        pieces = [(a, user_id) for a in payload.get("send") or []] + [(a, partner) for a in payload.get("receive") or []]
+        for leg in payload.get("transfers") or []:  # PASS61-DESK: a three-team package, each piece with its sender
+            try:
+                sender = _tx().resolve_team(active, str(leg.get("from_team_id")))["id"]
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+            pieces += [(a, sender) for a in leg.get("assets") or []]
+        for raw, sender in pieces:
             asset = _asset_spec(raw)
             if asset is None:
                 continue

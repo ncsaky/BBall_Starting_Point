@@ -14,9 +14,11 @@ const builder = between(app, 'function renderTradeBuilder(root) {', 'function tr
 
 test('three numbered steps; the second and third open only once something is in the deal', () => {
   assert.match(builder, /<nav class="tr-steps" aria-label="Trade steps">\$\{step\("pick", 1, "Pick assets"\)\}\$\{step\("deal", 2, "The deal"\)\}\$\{step\("effect", 3, "What it does"\)\}/);
-  assert.match(builder, /\$\{target !== "pick" && empty \? "disabled" : ""\}/);
-  assert.match(builder, /const view = empty \? "pick" : state\.tradeView;/);
-  assert.match(builder, /data-trade-view="deal" \$\{empty \? "disabled" : ""\}>The deal ›/, 'the way on from step 1');
+  // PASS61-DESK: a conversation open in the Builder opens on The deal even before anything is in it (its column holds
+  // the talk), so "empty" there is "nothing in the deal and no conversation".
+  assert.match(builder, /\$\{target !== "pick" && empty && !\(nego && target === "deal"\) \? "disabled" : ""\}/);
+  assert.match(builder, /const view = empty && !nego \? "pick" : state\.tradeView;/);
+  assert.match(builder, /data-trade-view="deal" \$\{empty && !nego \? "disabled" : ""\}>The deal ›/, 'the way on from step 1');
   assert.doesNotMatch(builder, /data-trade-view="effect">What it does ›/, 'step 3 is its tab: no second button');
 });
 

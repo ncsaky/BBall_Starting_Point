@@ -109,74 +109,98 @@ test('the other team never shows its numbers in a panel; your own team still doe
   assert.match(own, /Net benefit/); assert.match(own, /\+10\.5 above line/);
 });
 
+// PASS61-DESK: the answer to Make offer is a conversation open in the Builder's right column (trade-offer.js), the same
+// place every talk opens; the Pass 6 panel (state.tradeOffer, TradeOffer.current) is gone.
 function offerContext(answer) {
   const calls = [];
   const ctx = {
-    state: {currentSave: 's1', tradePartner: 'POR', tradeFinalOffer: true, data: {}},
+    console,
+    state: {currentSave: 's1', tradePartner: 'POR', tradeFinalOffer: true, tradeTab: 'builder', tradeAdditionalTeams: [], modal: {kind: 'tradeRoom'},
+      selectedFrom: [{kind: 'player', id: 'p1', label: 'Walker Kessler'}], selectedTo: [{kind: 'player', id: 'p2', label: 'Donovan Clingan'}], data: {}},
     calls,
     document: {querySelectorAll: () => []},
     savePayload: () => ({save_name: 's1'}),
     builtTradeRequest: () => ({from_team: 'WAS', to_team: 'POR', from_assets: [{kind: 'player', value: 'p1'}], to_assets: [{kind: 'player', value: 'p2'}], pick_rules: []}),
-    action: async (name, payload) => { calls.push([name, payload]); return answer; },
-    escapeHtml: esc,
+    action: async (name, payload) => { calls.push([name, payload]); return typeof answer === 'function' ? answer(name, payload) : answer; },
+    escapeHtml: esc, escapeAttr: esc, userTeam: () => 'WAS',
     teamLabel: (team) => String(team || '').replace('team_', '').toUpperCase(),
+    tradeWorkspaceParticipants: () => [{team: 'WAS', side: 'from', selected: ctx.state.selectedFrom}, {team: ctx.state.tradePartner, side: 'to', selected: ctx.state.selectedTo}],
+    tradeAssetDestination: (team) => (team === 'WAS' ? ctx.state.tradePartner : 'WAS'),
+    tradePickRulesRequest: () => [],
+    hydrateTradeSelection: (specs) => specs.map((spec) => ({...spec, label: spec.id})),
+    loadTradeRoomAssets: async () => true,
     renderTradeRoom: () => { ctx.rendered = (ctx.rendered || 0) + 1; },
     showToast: (text, bad) => { ctx.toast = [text, !!bad]; },
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(offerSource, ctx);
+  vm.runInContext(`${talksSource}\n${offerSource}`, ctx);
   return ctx;
 }
 
 const agreed = {kind: 'offer', stage: 'offer', table: 'agreed', partner_abbrev: 'POR', moves: ['accept', 'make_offer', 'walk_away'],
+  table_deal: {from_team_id: 'team_was', to_team_id: 'team_por', from_assets: [{kind: 'player', id: 'p1', label: 'Walker Kessler'}], to_assets: [{kind: 'player', id: 'p2', label: 'Donovan Clingan'}]},
+  offered: {from_team_id: 'team_was', to_team_id: 'team_por', from_assets: [{kind: 'player', id: 'p1', label: 'Walker Kessler'}], to_assets: [{kind: 'player', id: 'p2', label: 'Donovan Clingan'}]},
   thread: [{who: 'memo', text: 'Two weeks ago you offered Kessler for Clingan; he said no.'}, {who: 'you', text: 'How about Kessler and a 2037 first for Clingan?'}, {who: 'them', text: 'You have a deal.'}]};
 
-test('Make offer sends the deal for real, with the final-offer box, and draws his answer in place of the read', async () => {
-  const ctx = offerContext({status: 'open', proposal_id: 'offer-1', talk: agreed, offers: {offer_count: 1, offers: []}});
+test('Make offer sends the deal for real, with the final-offer box, and opens the talk beside the deal', async () => {
+  const ctx = offerContext({status: 'open', proposal_id: 'offer-1', talk: agreed, offers: {offer_count: 1, offers: [{proposal: {id: 'offer-1'}, talk: agreed}]}});
   await ctx.TradeOffer.make();
   assert.equal(ctx.calls[0][0], 'make_trade_offer');
   assert.equal(ctx.calls[0][1].final_offer, true);
   assert.equal(ctx.calls[0][1].to_team, 'POR');
-  const key = JSON.stringify(ctx.builtTradeRequest());
-  const shown = ctx.TradeOffer.current(key);
-  assert.equal(shown.proposalId, 'offer-1');
-  assert.equal(ctx.TradeOffer.current('{"changed":true}'), null);   // a changed deal shows the read and Make offer again
-  const html = ctx.TradeOffer.panel(shown);
-  assert.match(html, /tr-offer is-yes/);
+  const nego = ctx.state.tradeNego;
+  assert.equal(nego.id, 'offer-1');
+  assert.equal(ctx.TradeOffer.active(), nego);
+  assert.equal(ctx.TradeOffer.edited(), false, 'his yes is the deal in the tiles');
+  const html = ctx.TradeOffer.panel(nego);
   assert.match(html, />Deal agreed</);
-  assert.match(html, /class="tr-offer-memo">Two weeks ago you offered Kessler/);
-  assert.match(html, /data-offer-move="walk_away">Withdraw</);
-  assert.match(html, /data-offer-move="accept">Accept trade</);
+  assert.match(html, /class="tt-memo">Two weeks ago you offered Kessler/);
+  assert.match(html, /data-talk-move="walk_away"[^>]*>Withdraw</);
+  assert.match(html, /data-talk-move="accept"[^>]*>Accept trade</);
+  assert.match(html, /<span class="tn-first-label">Your offer<\/span> You get <b>Donovan Clingan<\/b> · You give <b>Walker Kessler<\/b>/);
+  // A changed deal: Check (private) and a new offer in the same talks; his yes waits behind "Undo changes".
+  ctx.state.selectedTo.push({kind: 'pick', id: 'k1', label: '2039 R2 POR'});
+  assert.equal(ctx.TradeOffer.edited(), true);
+  const changed = ctx.TradeOffer.panel(nego);
+  assert.match(changed, /data-nego-load="table"[^>]*>Undo changes</);
+  assert.match(changed, /id="evaluateTrade"[^>]*>Check</);
+  assert.match(changed, /data-nego-send[^>]*>Send new offer</);
+  assert.match(changed, /id="tradeFinalOffer"/, 'your own offer can be made final');
+  assert.doesNotMatch(changed, /data-talk-move="accept"/, 'Accept takes only the deal that is on the table');
 });
 
-test('his counter: accept it, edit it, or end the talks; a no: change the deal and offer again; illegal: nothing sent', async () => {
+test('his counter: accept it, change it, or end the talks; a no keeps your offer to change; illegal: nothing sent', async () => {
   const ctx = offerContext({status: 'illegal', answer: "That one can't go through. The salaries don't match."});
   await ctx.TradeOffer.make();
   assert.equal(JSON.stringify(ctx.toast), JSON.stringify(["That one can't go through. The salaries don't match.", true]));
-  assert.equal(ctx.state.tradeOffer, undefined);
-  const counter = ctx.TradeOffer.panel({talk: {kind: 'offer', stage: 'offer', table: 'counter', partner_abbrev: 'POR', moves: ['accept', 'make_offer', 'walk_away'],
+  assert.equal(ctx.state.tradeNego, undefined);
+  const counter = {kind: 'offer', stage: 'offer', table: 'counter', partner_abbrev: 'POR', moves: ['accept', 'make_offer', 'walk_away'],
     thread: [{who: 'them', text: 'Close. We would do it as Kessler and a 2039 second for Clingan.'}],
-    current: {proposal: {from_team_id: 'team_was', to_team_id: 'team_por', from_assets: [{label: 'Walker Kessler'}], to_assets: [{label: 'Donovan Clingan'}]}}}});
-  assert.match(counter, />Counteroffer</);
-  assert.match(counter, /data-offer-move="walk_away">End talks</);
-  assert.match(counter, /data-offer-edit>Edit</);
-  assert.match(counter, /data-offer-move="accept">Accept counter</);
-  assert.match(counter, /WAS sends: Walker Kessler/);
-  const no = ctx.TradeOffer.panel({talk: {kind: 'offer', stage: 'build', partner_abbrev: 'POR', moves: ['make_offer', 'walk_away'], thread: [{who: 'them', text: "That doesn't work for us."}]}});
-  assert.match(no, />Turned down</);
-  assert.doesNotMatch(no, /data-offer-move="accept"/);
+    table_deal: {from_team_id: 'team_was', to_team_id: 'team_por', from_assets: [{kind: 'player', id: 'p1', label: 'Walker Kessler'}, {kind: 'pick', id: 'w2', label: '2039 R2 WAS'}], to_assets: [{kind: 'player', id: 'p2', label: 'Donovan Clingan'}]},
+    current: {proposal: {from_team_id: 'team_was', to_team_id: 'team_por', from_assets: [{label: 'Walker Kessler'}], to_assets: [{label: 'Donovan Clingan'}]}}};
+  const ctx2 = offerContext({status: 'open', proposal_id: 'offer-2', talk: counter, offers: {offer_count: 1, offers: [{proposal: {id: 'offer-2'}, talk: counter}]}});
+  await ctx2.TradeOffer.make();
+  assert.deepEqual(ctx2.state.selectedFrom.map((a) => a.id), ['p1', 'w2'], 'his counter is in the tiles');
+  const html = ctx2.TradeOffer.panel(ctx2.state.tradeNego);
+  assert.match(html, /data-talk-move="walk_away"[^>]*>End talks</);
+  assert.match(html, /data-talk-build>Edit</);
+  assert.match(html, /data-talk-move="accept"[^>]*>Accept counter</);
+  const no = ctx2.TradeOffer.panel({id: 'offer-3', save: 's1', partner: 'POR', talk: {kind: 'offer', stage: 'build', partner_abbrev: 'POR', moves: ['make_offer', 'walk_away'], thread: [{who: 'them', text: "That doesn't work for us."}]}, tilesKey: ctx2.TradeOffer.tilesKey()});
+  assert.match(no, /That doesn&#39;t work for us\.|That doesn't work for us\./);
+  assert.doesNotMatch(no, /data-talk-move="accept"/);
+  assert.match(no, /data-talk-build[^>]*>Change offer</);
 });
 
-test('accepting goes through the talks; the room clears the same way as any trade', async () => {
+test('accepting goes through the talks from the column; the room clears the same way as any trade', async () => {
   const ctx = offerContext({status: 'applied', result: {}, offers: {offer_count: 0, offers: []}});
   let done = 0;
   ctx.afterTradeDone = async () => { done += 1; };
-  ctx.state.tradeOffer = {partner: 'POR', key: 'k', proposalId: 'offer-1', talk: agreed};
+  ctx.state.tradeNego = {id: 'offer-1', save: 's1', partner: 'POR', talk: agreed, tilesKey: '', tableKey: ''};
   await ctx.TradeOffer.move('accept');
   assert.equal(JSON.stringify(ctx.calls[0]), JSON.stringify(['trade_talk', {save_name: 's1', proposal_id: 'offer-1', move: 'accept'}]));
   assert.equal(done, 1);
-  assert.equal(ctx.state.tradeOffer, null);
+  assert.equal(ctx.state.tradeNego, null);
 });
 
 test('your offers are talks in the Offers inbox: "Your offer", what he remembers, accept, change or withdraw', () => {
@@ -208,7 +232,9 @@ test('the Builder: Check is private (no counters, no final offer), Make offer is
   assert.match(builder, /id="evaluateTrade"[^`]*>Check</);
   assert.match(builder, /data-make-offer[^`]*>Make offer</);
   assert.match(builder, /id="tradeFinalOffer"/);
-  assert.match(builder, /TradeOffer\.panel\(offered\)/);
+  // PASS61-DESK: a conversation open in the Builder holds the right column in place of the read.
+  assert.match(builder, /\$\{nego \? globalThis\.TradeOffer\.panel\(nego\) : `<div id="tradeRead">/);
+  assert.doesNotMatch(builder, /tradeTalkCounter|data-talk-counter|Back to talks/);
   const index = fs.readFileSync(path.join(gui, 'index.html'), 'utf8');
   assert.match(index, /<script src="\/trade-offer\.js\?v=[^"]+" defer><\/script>/);
 });
