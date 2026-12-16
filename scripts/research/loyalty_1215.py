@@ -447,7 +447,7 @@ READ = {
     "popular_per_fan": 0.4, "popular_cap": 1.5,                            # to the rest: 0.4 per teammate who counts him a friend
     "left_standing": {"star": 1.5, "rotation": 1.0, "bench": 0.5},        # who left
     "asked_wish": 0.25, "asked_elsewhere": 0.5,                            # he had asked out: understood
-    "upgrade_soften": 0.6, "upgrade_lift": 1.0,                            # the team clearly got better (no lift if a star
+    "upgrade_soften": 0.6, "upgrade_lift": 1.0,                            # a winning team clearly got better (no lift if a star
                                                                            # arrives: the game's +2 already covers it)
     "dump": 1.5,                                                           # a .500-or-better team shed salary for less talent
     "same_boat": 1.5,                                                      # a teammate who just signed here, or whose deal ends
@@ -620,7 +620,9 @@ def cmd_design(args: argparse.Namespace) -> None:
                 best_out = max((rating(x) for x in outs if x in players), default=0.0)
                 best_in = max((rating(x) for x in ins if x in players), default=0.0)
                 shed = sum(salary(x) for x in outs) - sum(salary(x) for x in ins)
-                purpose = ("upgrade" if best_in >= best_out + 2.0 else
+                # "Going for it": a winning team (.550+) that got a clearly better player back (3+ rating points; the
+                # game would use its own trade valuation). A dump: a .500+ team shedding 8% of the cap for less talent.
+                purpose = ("upgrade" if best_in >= best_out + 3.0 and win_share(team_id) >= 0.55 else
                            "dump" if shed >= 0.08 * CAP_2034 and best_in < best_out - 2.0 and win_share(team_id) >= 0.5 else None)
                 purposes[team_id] = {"purpose": purpose, "best_out": round(best_out, 1), "best_in": round(best_in, 1),
                                      "shed_m": round(shed / 1e6, 1), "win_share": round(win_share(team_id), 3)}
@@ -686,6 +688,31 @@ def cmd_design(args: argparse.Namespace) -> None:
     print("wrote", args.out)
 
 
+def cmd_design_summary(args: argparse.Namespace) -> None:
+    """Totals for the dry run: how many teammates the proposal moves and by how much, by the kind of departure, and
+    how many it brings to (or over) their complaint line, next to today's rules."""
+    data = json.loads(Path(args.dryrun).read_text(encoding="utf-8"))
+    groups: dict[str, list[float]] = {}
+    near_now = near_new = cross_now = cross_new = moved = 0
+    for t in data["trades"]:
+        kinds = sorted({k for d in t["departures"] for k in (d.get("kinds") or [])}) or ["none"]
+        label = ("experiment " + t["experiment"]) if t.get("experiment") else "+".join(kinds)
+        for m in t["mates"]:
+            if abs(m["proposal"]) > 0.05:
+                moved += 1
+                groups.setdefault(label, []).append(m["proposal"])
+            cross_now += m["crossed_existing"]
+            cross_new += m["crossed_with_proposal"]
+            near_now += 0 <= m["margin_existing"] < 3
+            near_new += 0 <= m["margin_with_proposal"] < 3
+    print(f"teammates moved by the proposal: {moved}")
+    for label, values in sorted(groups.items(), key=lambda kv: min(kv[1])):
+        down = [v for v in values if v < 0]
+        print(f"   {label:<45} n {len(values):>3}  down {len(down):>3}  mean {sum(values) / len(values):>6.2f}  worst {min(values):>6.2f}  best {max(values):>5.2f}")
+    print(f"pushed under a complaint line on the day: today's rules {cross_now}, with the proposal {cross_new}")
+    print(f"left within 3 points of the line (not under): today's rules {near_now}, with the proposal {near_new}")
+
+
 def _plus(day: str, days: int) -> str:
     from datetime import date, timedelta
     return (date.fromisoformat(day[:10]) + timedelta(days=days)).isoformat()
@@ -714,9 +741,11 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("--margins", nargs="*", help="also report the league's margins on these saves")
     de.add_argument("--experiments", nargs="*", help="also dry-run these controlled experiments (Feb 5 morning)")
     de.add_argument("--out", default=str(ROOT / "output/p61-loyalty/design_dryrun.json"))
+    ds = sub.add_parser("design-summary", help="totals for the dry run")
+    ds.add_argument("--dryrun", default=str(ROOT / "output/p61-loyalty/design_dryrun.json"))
     args = parser.parse_args(argv)
     {"snapshots": cmd_snapshots, "feb05": cmd_feb05, "trades": cmd_trades, "history": cmd_history,
-     "design": cmd_design}[args.cmd](args)
+     "design": cmd_design, "design-summary": cmd_design_summary}[args.cmd](args)
     return 0
 
 
