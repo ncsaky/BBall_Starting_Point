@@ -130,7 +130,10 @@ Each result now has one news line and one notice. A notice has the result as its
 
 ### Other notes
 - When an offer sheet settles, the game still writes two league-wide news lines ("T signs X." and "T matches ..."), as before; I left them.
-- Probes and copies are in `output/p61-money/` (`probe/`, `res*/`, `summer/`, `sum_*`). Screenshots are in `output/p61-money/shots/` (1440×900 and 1280×720 of the table, and `results/` for the notices).
+- **Where things are:**
+  - Probe scripts and logs: `output/p61-money/probe/`. The alerts from the copies are in `probe/alerts/`.
+  - Copies kept: `work_a/` (Dec 21, with Jakučionis's extension), `summer/` (Jun 17 2035) and `sum_*/` (the summer paths). The other copies were deleted to save disk.
+  - Screenshots: `output/p61-money/shots/` has the table at 1440×900 and 1280×720; `shots/results/` has the notices.
 
 ## Plan (M = 10)
 1. Read rules, AGENTS.md, style guide, Pass 6 report, CALL / offer notes. Make this file.
@@ -263,4 +266,5 @@ browser tests for touched GUI. Report at the top of this file per the rules, dec
 - Next: Part 2 (contract results: one notice each, stops for actionable ones), then browser tests, report.
 - Dec 15 (end): Part 2 done (commits 6175b5a6, 22059c4c), Bird-rights wording fixed, planner test added. Results
   checked in the live game on copies (server 8813 restarted on the new code; screenshots `output/p61-money/shots/results/`).
-  174 touched-area tests and 1,112 browser tests pass. Report at the top. Server stopped.
+  174 touched-area tests and 1,112 browser tests pass. Report at the top. Server stopped. Deleted the duplicate
+  copies (pristine/, pristine_dec21/, res*/, saves/) to save disk; work_a/, summer/, sum_*/ kept.
