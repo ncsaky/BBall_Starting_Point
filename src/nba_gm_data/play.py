@@ -7556,6 +7556,7 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
     total_accepted = 0
     total_ai_trades = 0
     trade_news: list[dict[str, Any]] = []
+    calls: list[dict[str, Any]] = []      # PASS61-MONEY: every day's calls and talks results, for the page's notices
     for _ in range(6):
         save = initialize_free_agency_market(canonical, save_path, user_team, seed)
         if (save.get("free_agency_state") or {}).get("status") == "completed":
@@ -7569,15 +7570,18 @@ def simulate_free_agency_to_end(canonical: dict[str, Any], save_path: Path, user
         total_accepted += int(result.get("accepted_count") or 0)
         total_ai_trades += len(result.get("ai_trade_news") or [])
         trade_news.extend(result.get("ai_trade_news") or [])
-        if stop_for_calls and result.get("talk_calls"):
+        calls.extend(result.get("talk_calls") or [])
+        from .sim_watch import stopping
+        if stop_for_calls and stopping(result.get("talk_calls") or []):
             # The market's last day ends with the roster repair, as below; the next "end" goes on to late summer.
             last_day = (load_save(save_path).get("free_agency_state") or {}).get("status") == "completed"
             filled = final_free_agency_roster_repair(canonical, save_path, seed) if last_day else {}
-            return {"status": "talk_call", "talk_calls": result["talk_calls"], "accepted_count": total_accepted,
+            return {"status": "talk_call", "talk_calls": calls, "accepted_count": total_accepted,
                     "auto_fill_count": filled.get("signed_count", 0), "ai_trade_count": total_ai_trades,
                     "ai_trade_news": trade_news}
     auto_fill = final_free_agency_roster_repair(canonical, save_path, seed)
-    return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades, "ai_trade_news": trade_news}
+    return {"accepted_count": total_accepted, "auto_fill_count": auto_fill.get("signed_count", 0), "ai_trade_count": total_ai_trades,
+            "ai_trade_news": trade_news, "talk_calls": calls}
 
 
 def final_free_agency_roster_repair(canonical: dict[str, Any], save_path: Path, seed: int) -> dict[str, Any]:

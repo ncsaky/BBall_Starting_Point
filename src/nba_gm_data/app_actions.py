@@ -7634,9 +7634,10 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
                 "reason": f"Match or pass first: {names} signed an offer sheet with another team."}
     calls = list(result.get("talk_calls") or [])
     if result.get("status") == "talk_call":
-        names = " and ".join(dict.fromkeys(str(c.get("name") or "A player") for c in calls))
+        # PASS61-MONEY: who called, or the result to act on (a withdrawn offer); results that only tell ride along.
+        from .sim_watch import talk_stop_reason
         return {"status": "talk_call", "result": result, "room": room, "talk_stops": calls,
-                "reason": f"{names}'s agent called. Answer before the next market day."}
+                "reason": talk_stop_reason(calls)}
     return {"status": "advanced", "result": result, "room": room, "talk_stops": calls}
 
 
