@@ -677,6 +677,7 @@ async function action(name, payload = {}, options = {}) {
   const feedbackStarted = Date.now();
   let feedbackSucceeded = false;
   let release = null;
+  let asked = false;   // PASS61-STALE: counted among the requests on their way (trade-fresh.js waits for them to be drawn)
   // The revision this request was built against: one that waited behind another is checked against the OLD revision.
   const askedRevision = state.multiplayer.league?.revision;
   try {
@@ -699,6 +700,8 @@ async function action(name, payload = {}, options = {}) {
       feedbackSucceeded = true;
       return response.result ?? response;
     }
+    globalThis.TradeFresh?.asking?.(1);
+    asked = true;
     const response = await fetch(options.progress ? "/api/action/stream" : "/api/action", {
       method: "POST",
       mode: "same-origin",
@@ -724,6 +727,7 @@ async function action(name, payload = {}, options = {}) {
     lookDone?.();
     backgroundDone?.();
     globalThis.Smooth?.finished(name);
+    if (asked) globalThis.TradeFresh?.asking?.(-1);
     if (working) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }
 }

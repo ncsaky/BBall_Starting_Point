@@ -308,8 +308,17 @@ def changes_since(canonical: dict[str, Any] | None, save_path: str | os.PathLike
     picked = [] if reset else [entry for entry in entries if int(entry.get("seq") or 0) > since_n]
     teams = {str(team.get("id")): str(team.get("abbrev") or "") for team in (canonical or {}).get("teams") or []}
     players = _player_names(canonical) if any(e.get("kind") == "player" and not e.get("name") for e in picked) else {}
+    # A piece that had never moved in this career before has no "from" in the journal (unless a trade log named it):
+    # it was with the team the league started it with.
+    first = {}
+    if any(entry.get("from") is None and entry.get("kind") in {"player", "pick"} for entry in picked):
+        first = {("player", str(p.get("id"))): p.get("team_id") for p in (canonical or {}).get("players") or []}
+        first.update({("pick", str(k.get("id"))): k.get("current_owner_team_id") or k.get("original_team_id")
+                      for k in (canonical or {}).get("draft_picks") or []})
     out = []
     for entry in picked:
+        if entry.get("from") is None and first.get((entry.get("kind"), str(entry.get("id")))):
+            entry = {**entry, "from": first[(entry.get("kind"), str(entry.get("id")))]}
         item = dict(entry)
         if not item.get("name"):
             if item.get("kind") == "player":

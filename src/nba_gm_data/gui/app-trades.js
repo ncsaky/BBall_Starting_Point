@@ -363,7 +363,7 @@ async function tradeAssetsFor(team) {
   const kept = keeping && tradeAssetsKept.get(key);
   if (kept) return tradeAssetsCopy(kept);
   const payload = await action("team_assets", {...savePayload(), team});
-  if (keeping && payload && tradeAssetsKey(team) === key) {
+  if (keeping && payload && tradeAssetsKey(team) === key && !globalThis.TradeFresh?.behind?.(payload)) {  // PASS61-STALE: not a list from before a move
     const day = key.slice(0, key.lastIndexOf("|") + 1);
     for (const old of [...tradeAssetsKept.keys()]) if (!old.startsWith(day)) tradeAssetsKept.delete(old);
     tradeAssetsKept.set(key, tradeAssetsCopy(payload));
@@ -1647,7 +1647,8 @@ async function inspectFinderTrade(index, list = state.tradeResults) {
   state.selectedFrom = hydrateTradeSelection(originals(userIsFrom ? proposal.from_assets : proposal.to_assets), state.data.tradeUser);
   state.selectedTo = hydrateTradeSelection(originals(userIsFrom ? proposal.to_assets : proposal.from_assets), state.data.tradePartner);
   state.tradePickRules = (candidate.ui_pick_rules || []).map((rule,i)=>({...rule,key:`condition-${i+1}`,enabled:true,fallback_pick_ids:[...(rule.fallback_pick_ids || [])]}));
-  state.tradeCandidate = candidate;
+  // PASS61-STALE: a found deal a move touched since it was found is checked again in the builder, not taken as agreed.
+  state.tradeCandidate = globalThis.TradeFresh?.opened ? globalThis.TradeFresh.opened(candidate) : candidate;
   state.tradeTab = "builder";
   renderTradeRoom();
 }
@@ -1657,7 +1658,7 @@ async function inspectFinderTrade(index, list = state.tradeResults) {
 // in a conversation the main partner stays the team the talks are with (`partner`).
 async function inspectFinderMultiTeam(candidate, legs, partner = "") {
   if (!await loadTradeLegs(legs, partner)) return;
-  state.tradeCandidate = candidate;
+  state.tradeCandidate = globalThis.TradeFresh?.opened ? globalThis.TradeFresh.opened(candidate) : candidate;  // PASS61-STALE
   state.tradeTab = "builder";
   renderTradeRoom();
 }
