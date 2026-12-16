@@ -221,9 +221,10 @@ def summarize() -> None:
               f"promises broken: {trade['promises_broken']}; sim {rec['sim']}")
         for tid, team in rec["after"]["teams"].items():
             base = control["after"]["teams"].get(tid) or {}
-            print(f"   {tid}: morale {rec['before']['teams'][tid]['morale']} -> {rec['right_after']['teams'][tid]['morale']}"
+            first = rec["before"]["teams"].get(tid) or {}     # a searched partner was not measured before the trade
+            print(f"   {tid}: morale {first.get('morale')} -> {rec['right_after']['teams'][tid]['morale']}"
                   f" -> {team['morale']} (control {base.get('morale')}); record {team['record']} (control {base.get('record')});"
-                  f" place {(rec['before']['teams'][tid]['place'] or {}).get('value')} -> {(team['place'] or {}).get('value')}"
+                  f" place {(first.get('place') or {}).get('value')} -> {(team['place'] or {}).get('value')}"
                   f" (control {(base.get('place') or {}).get('value')})")
             notes = [r for r in (team["place"] or {}).get("recent") or [] if r.get("date", "") > "2035-02-04"]
             if notes:
@@ -243,7 +244,7 @@ def summarize() -> None:
         for row in sorted(rows):
             print(f"      {row[1]:<24} {row[2]}  mood {row[3]} -> {row[4]} -> {row[5]} ({row[6]})  {row[7]} ({row[8]})  {row[9]}")
         for pid in trade["out_ids"] + trade["back_ids"]:
-            b = next((t["players"].get(pid) for t in rec["before"]["teams"].values() if pid in t["players"]), None)
+            b = next((t["players"].get(pid) for t in rec["before"]["teams"].values() if t and pid in t["players"]), None)
             r = next((t["players"].get(pid) for t in rec["right_after"]["teams"].values() if pid in t["players"]), None)
             a = next((t["players"].get(pid) for t in rec["after"]["teams"].values() if pid in t["players"]), None)
             if b and r and a:

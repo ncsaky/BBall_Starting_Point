@@ -1,6 +1,6 @@
 # PASS61-LOYALTY · Franchise loyalty and morale investigation (Pass 6.1 worker, Dec 15)
 
-Progress: 5/7 - controlled experiments on copies of the Feb 5 2035 base
+Progress: 6/7 - experiments done; dry run of the recommended design on the replayed trades
 
 Owner: LOYALTY (Claude Code worker, Opus). Worktree `.claude/worktrees/p61-loyalty`, branch `claude/p61-loyalty`.
 Server port 8815 (only if needed), headless-Chrome DevTools port 9415, scratch `output/p61-loyalty/`.
