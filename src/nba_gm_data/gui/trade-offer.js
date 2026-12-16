@@ -238,13 +238,19 @@
       state.tradeMarketOpen = false;
       state.tradePocketOpen = false;
       state.tradeNego = nego;
-      if (!await fill() || state.tradeNego !== nego) return false;
+      if (!await fill()) {
+        if (state.tradeNego === nego) { state.tradeNego = null; g("renderTradeRoom")?.(); }
+        return false;
+      }
+      if (state.tradeNego !== nego) return false;
       g("renderTradeRoom")?.();
       return true;
     }
     if (!g("openTradeRoomModal")) return false;
     await g("openTradeRoomModal")("builder", {nego, prepare: fill});
-    return state.modal?.kind === "tradeRoom" && state.tradeNego === nego;
+    const opened = state.modal?.kind === "tradeRoom" && state.tradeNego === nego;
+    if (!opened && state.tradeNego === nego) state.tradeNego = null;   // its rosters could not be loaded: nothing kept
+    return opened;
   }
 
   function close() {
