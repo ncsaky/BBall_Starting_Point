@@ -84,7 +84,7 @@
     const rows = (payload.tiers || []).map((tier) => `<div class="tp-tier${tier.players.length ? "" : " is-empty"}"><h4>${esc(tier.label.replace(/^./, (c) => c.toUpperCase()))}</h4>
       <div class="tp-chips">${tier.players.map(chip).join("") || `<em>Nobody</em>`}</div></div>`).join("");
     // PASS 6.1: this team's fit map, read for their roster as their coach plans it; the managed team stays yours.
-    const fit = globalThis.FitMap ? `<button type="button" class="tp-fit-open" data-tp-fit title="How their players fit together, from the game's own rules">Fit map<i aria-hidden="true">↗</i></button>` : "";
+    const fit = globalThis.FitMap ? `<span class="tp-fit-slot"><button type="button" class="tp-fit-open" data-tp-fit title="How their players fit together, from the game's own rules">Fit map<i aria-hidden="true">↗</i></button></span>` : "";
     return `<section class="front-block tp-tiers"><h2><span>Core and roles</span>${fit}</h2><div class="tp-tier-list">${rows}</div></section>`;
   }
 

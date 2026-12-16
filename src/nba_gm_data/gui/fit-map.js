@@ -45,11 +45,12 @@
   // How strong a relationship is in the five it was read in, in words: points per 100 possessions where the game's
   // formula gives them (two rim protectors, the cover), else the share its sentence quotes (only inside a named five).
   const tenths = (x) => { const n = Math.max(1, Math.round(Number(x) * 10)); return n >= 10 ? "all" : `about ${n} in 10`; };
-  function strengthText(row) {
+  function strengthText(row, nameOf) {
     if (!row) return "";
     if (row.amount) return row.amount;
     if (row.n == null || row.read_in === "likely") return "";
-    return row.kind === "screens" ? `Sets ${tenths(row.n)} of his ball screens` : row.kind === "share" ? `Together ${tenths(row.n)} of the shots` : "";
+    if (row.kind === "screens") return `Sets ${tenths(row.n)} of ${nameOf?.(row.b) ? `${nameOf(row.b)}'s` : "the handler's"} ball screens`;
+    return row.kind === "share" ? `Together ${tenths(row.n)} of the shots` : "";
   }
 
   // One icon, coloured by its category. Its words ride along for the tip (hover, focus or tap).
@@ -257,7 +258,7 @@
       ...(B?.links || []).filter((row) => !ka.has(rowKey(row))).map((row) => ({...tag(row, "b"), in: "b", st: touches(row) ? "" : "only"}))];
   }
   // A relationship both fives have, at a different strength.
-  const changed = (row) => Boolean(row.other) && (strengthText(row) !== strengthText(row.other) || row.text !== row.other.text);
+  const changed = (row) => Boolean(row.other) && strengthText(row, (id) => short(M, id)) !== strengthText(row.other, (id) => short(M, id));
 
   function graph() {
     const groups = new Map();
@@ -299,10 +300,10 @@
       const rows = g.list.filter((r) => r.kind === row.kind);
       const st = rows.every((r) => r.st === "lost") ? "lost" : rows.some((r) => r.st === "gained") ? "gained" : rows.every((r) => r.st === "only") ? "only" : "";
       const flag = st === "gained" ? `<g class="fx-flag"><circle cx="11" cy="-11" r="6.5"/><path d="M8 -11h6M11 -14v6"/></g>` : st === "lost" ? `<g class="fx-flag is-lost"><circle cx="11" cy="-11" r="6.5"/><path d="M8 -11h6"/></g>` : "";
-      const moved = !st && rows.some(changed) ? `<g class="fx-flag is-changed"><circle cx="11" cy="-11" r="6.5"/><path d="M8 -9.5l3-3 3 3"/></g>` : "";
+      const moved = !st && rows.some(changed) ? `<g class="fx-flag is-changed"><circle cx="11" cy="-11" r="6.5"/><path d="M8.2 -13h5.6M11 -15.8v5.6M8.2 -7.6h5.6"/></g>` : "";
       return `<g class="fx-badge-wrap${st ? ` is-${st}` : ""}" transform="translate(${u.toFixed(1)} ${v.toFixed(1)})" color="${C[row.cat]}"><circle class="fx-badge" r="14" stroke="${C[row.cat]}" stroke-width="1.2"/><g transform="translate(-8.5 -8.5) scale(.71)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${PATH[row.kind]}"/></g>${flag}${moved}</g>`;
     }).join("");
-    const label = `${pairTitle(g)}: ${kinds.map((row) => M.kinds[row.kind]?.title).join(", ")}`;
+    const label = `${pairTitle(g)}: ${kinds.map((row) => `${M.kinds[row.kind]?.title || ""}${g.list.some((r) => r.kind === row.kind && !r.st && changed(r)) ? " (another strength in the other five)" : ""}`).join(", ")}`;
     return `<g class="fx-wire" role="button" tabindex="0" data-fx-wire="${esc(g.id)}" aria-label="${esc(label)}"><path d="${line}" stroke="var(--fx-under)" stroke-width="8"/>${stroke}<path d="${line}" stroke="transparent" stroke-width="28"/>${badges}</g>`;
   }
 
@@ -335,12 +336,27 @@
   const label = (side) => (side === "a" ? M.labels.a : M.labels.b);
   const nowName = () => M.labels.now;
   const inFive = (row) => (!comparing() || view() !== "both" ? "" : row.in === "a" ? `With ${altNames("a")}` : row.in === "b" ? `With ${altNames("b")}` : "In both fives");
-  const withLine = (row) => (row.read_in === "likely" && row.with?.length ? `In a five with ${names(row.with.map((id) => short(M, id)))}` : row.in === "g" ? `In ${nowName().toLowerCase()}` : "");
-  // Its strength in the five read and, when the other five has it too at another strength, that one beside it.
-  const numberIn = (text) => (/about \d+ in 10|\ball\b/.exec(text || "") || [""])[0];
+  // A group's pair: the five it is read in (yours, when the two are in it; else the five the two would most likely share).
+  function withLine(row) {
+    if (row.in !== "g" || !row.with?.length) return "";
+    if (row.read_in === "five" && fiveKey([row.a, row.b, ...row.with]) === fiveKey(M.base)) return `In ${nowName().toLowerCase()}`;
+    return `In a five with ${names(row.with.map((id) => short(M, id)))}`;
+  }
+  // Its strength in the five read and, when the other five has it too at another strength, both, each named.
+  const nameOf = (id) => short(M, id);
+  const strength = (row) => strengthText(row, nameOf);
+  const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
+  // The second strength says only what differs when the words around the number are the same ("about 6 in 10").
+  const NUMBER = /^(.*?)(about \d+(?:\.\d+)? (?:in 10|points?)|under 1 point|all)(.*)$/;
+  function tail(first, second) {
+    const x = NUMBER.exec(first), y = NUMBER.exec(second);
+    return x && y && x[1].toLowerCase() === y[1].toLowerCase() && x[3] === y[3] ? y[2] : lower(second);
+  }
   function amountLine(row) {
-    const mine = strengthText(row) || numberIn(row.text), theirs = row.other ? strengthText(row.other) || numberIn(row.other.text) : "";
-    if (theirs && theirs !== mine) return `<p class="fx-amount is-changed">${[[row.from, mine], [row.other.from, theirs]].sort((p, q) => (p[0] === "a" ? -1 : 1) - (q[0] === "a" ? -1 : 1)).map(([from, text]) => `<span><b>${esc(label(from))}:</b> ${esc(text || "not named")}</span>`).join("")}</p>`;
+    if (changed(row)) {
+      const [[fa, ta], [fb, tb]] = [[row.from, strength(row)], [row.other.from, strength(row.other)]].sort((p, q) => (p[0] === "a" ? -1 : 1) - (q[0] === "a" ? -1 : 1));
+      return `<p class="fx-amount is-changed"><span class="fx-amount-label">${esc(label(fa))}:</span> ${esc(lower(ta))}<span class="fx-amount-sep" aria-hidden="true"> · </span><span class="fx-amount-label">${esc(label(fb))}:</span> ${esc(tail(ta, tb))}</p>`;
+    }
     return row.amount ? `<p class="fx-amount">${esc(row.amount)}</p>` : "";
   }
   const item = (row) => {
@@ -366,9 +382,14 @@
   const fiveLine = (ids) => `<p class="fx-five">${ids.map((id) => esc(short(M, id))).join(" · ")}</p>`;
   // What the five on show is called: Now (the five as it is) or a hypothetical one (a preview, the five after a move).
   function fiveTitle() {
-    if (view() === "a" || (!comparing() && !M.swapped)) return {caps: "Now", title: `Now: ${nowName().toLowerCase()}`};
-    const generic = M.labels.b === "Hypothetical" || !M.labels.b;
-    return {caps: "Hypothetical", title: generic && comparing() ? `Hypothetical: ${altNames("b")} for ${altNames("a")}` : `${M.labels.b}${/hypothetical/i.test(M.labels.b) ? "" : " (hypothetical)"}`};
+    const named = (text) => ({caps: "Hypothetical", title: `${text}${/hypothetical/i.test(text) ? "" : " (hypothetical)"}`});
+    const now = {caps: "Now", title: `Now: ${nowName().toLowerCase()}`};
+    if (view() === "a") return now;
+    // A move that leaves the five as it is: the same five, after the move (its bench and minutes change).
+    if (!comparing()) return M.swapped ? named(M.labels.b) : M.move && M.labels.plain ? named(M.labels.plain) : now;
+    // The five the map opened on (the five after a deal) keeps its name; a five the GM made names its swap.
+    const opened = fiveKey(M.five) === fiveKey(M.start) && M.start.join() === M.five.join();
+    return (!M.labels.b || M.labels.b === "Hypothetical" || !opened) ? {caps: "Hypothetical", title: `Hypothetical: ${altNames("b")} for ${altNames("a")}`} : named(M.labels.b);
   }
 
   function fivePanel(vis) {
@@ -383,11 +404,11 @@
       const gained = vis.filter((row) => row.st === "gained"), lost = vis.filter((row) => row.st === "lost"), diff = vis.filter((row) => !row.st && changed(row));
       const block = (title, rows) => rows.length ? `<div class="fx-group"><div class="fx-caps">${title}</div>${rows.map(item).join("")}</div>` : "";
       changes = (moved.length ? `<div class="fx-change"><div class="fx-caps">Compared with ${esc(nowName().toLowerCase())}</div>${moved.map((row) => `<p title="${esc(row.why || "")}">${esc(row.text)}</p>${row.detail ? `<p class="fx-sub">${esc(row.detail)}</p>` : ""}`).join("")}</div>` : "")
-        + block("Gained", gained) + block("Lost", lost) + block("Stronger or weaker", diff);
+        + block("Gained", gained) + block("Lost", lost) + block("Another strength than now", diff);
     }
     // Now: its own relationships, each with the hypothetical five's strength beside it when that differs.
     const own = view() === "a" && comparing() ? vis.filter((row) => changed(row)) : [];
-    const shift = own.length ? `<div class="fx-group"><div class="fx-caps">Stronger or weaker in the hypothetical five</div>${own.map(item).join("")}</div>` : "";
+    const shift = own.length ? `<div class="fx-group"><div class="fx-caps">Another strength in the other five</div>${own.map(item).join("")}</div>` : "";
     const quiet = vis.some((row) => row.st !== "lost") ? "" : `<p class="fx-quiet">No link the game's rules name in this five.</p>`;
     return `<div class="fx-caps">${esc(head.caps)} · ${sideWord()}</div><h3>${esc(head.title)}</h3>${comparing() ? fiveLine(shownIds) : ""}${changes}${shift}${list.map((note) => `<p title="${esc(note.why || "")}">${esc(note.text)}</p>`).join("")}${quiet}`;
   }
@@ -400,7 +421,8 @@
       return `<div class="fx-side"><div class="fx-caps">${esc(label(side))}</div>${who}${rows.map(brief).join("") || `<p class="fx-quiet">No link the game's rules name with these four.</p>`}</div>`;
     };
     const only = vis.filter((row) => row.st === "only"), diff = vis.filter((row) => row.in === "ab" && changed(row));
-    return `<div class="fx-caps">Compare · ${sideWord()}</div><h3>${esc(altNames("a"))} or ${esc(altNames("b"))}</h3><p class="fx-sub">With ${esc(names(common.map((id) => short(M, id))))}. Each five read on its own.</p>${block("a")}${block("b")}${diff.length ? `<div class="fx-side"><div class="fx-caps">In both fives, at another strength</div>${diff.map(brief).join("")}</div>` : ""}${only.length ? `<div class="fx-side"><div class="fx-caps">Between the others, in one five only</div>${only.map(brief).join("")}</div>` : ""}`;
+    const twin = (row) => `<div class="fx-item is-brief is-changed"><p><span style="color:${C[row.cat]}">${icon(row.kind, 15)}</span>${esc(`${short(M, row.a)} & ${short(M, row.b)}`)} · ${esc(M.kinds[row.kind]?.title || "")}</p>${amountLine(row)}</div>`;
+    return `<div class="fx-caps">Compare · ${sideWord()}</div><h3>${esc(altNames("a"))} or ${esc(altNames("b"))}</h3><p class="fx-sub">With ${esc(names(common.map((id) => short(M, id))))}. Each five read on its own.</p>${block("a")}${block("b")}${diff.length ? `<div class="fx-side"><div class="fx-caps">In both fives, at another strength</div>${diff.map(twin).join("")}</div>` : ""}${only.length ? `<div class="fx-side"><div class="fx-caps">Between the others, in one five only</div>${only.map(brief).join("")}</div>` : ""}`;
   }
 
   function groupPanel(vis) {
@@ -531,7 +553,7 @@
         const data = await load(groupRequest(ask));
         if (M !== mine) return;
         remember(data);
-        if (data && !data.group) M.groups.set(fiveKey(ask), []);
+        if (data) M.groups.set(fiveKey(ask), data.group?.pairs || []);
       } catch (error) {
         if (M === mine) { M.groups.set(fiveKey(ask), []); globalThis.showToast?.(error.message || "Could not read these players.", true); }
       }
@@ -797,7 +819,7 @@
       fetch: opts.fetch, fives: new Map(), groups: new Map(), group: null, players: {}, kinds: read.kinds || {}, side: "all", picked: [], hover: "", locked: "", history: [],
       focus: String(start[0] || ""), swapped: fiveKey(start) !== fiveKey(base), view: "b", root: null, projection: read.projection || null,
       labels: {a: "Now", b: "Hypothetical", plain: foreign ? "Their current five" : "Your current five", now: foreign ? "Their current five" : "Your current five", ...(opts.labels || {})},
-      fresh: (opts.fresh || read.adding || []).map(String), before: read.before || null, foreign, request: opts.request || null,
+      fresh: (opts.fresh || read.adding || []).map(String), before: read.before || null, foreign, request: opts.request || null, move: Boolean(read.adding?.length || read.without?.length),
       team: String(opts.team || read.team?.abbrev || read.team_id || ""), layout: opts.layout || (foreign ? "team" : read.adding?.length || read.without?.length ? "move" : "home"),
       note: opts.note || (foreign ? "Their team as their coach plans it: nothing of yours changes." : "A preview only: your minutes and your five stay as they are."), pos: {}};
     M.pos = loadLayout();
