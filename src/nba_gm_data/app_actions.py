@@ -9585,6 +9585,9 @@ def _accept_offer_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
                                    today, before)
         except Exception:  # noqa: BLE001
             note = None
+        # PASS61-DESK: the talk that became this trade (and its group) is not one the trade "closed": it was said as
+        # "ATL talks closed: their deal used Deni Avdija." right after you accepted ATL's deal.
+        waiting = [item for item in waiting if (item.get("offer_context") or {}).get("status") != "accepted_executed"]
         closed = _close_overtaken_offers(canonical, save, waiting)
         write_save(save_path, save)
         return {"status": "applied", "result": result, "standing_note": note, "closed_offers": closed,

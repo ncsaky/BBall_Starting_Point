@@ -215,6 +215,11 @@ class ViewAndAcceptTests(Desk):
         self.assertEqual(shown["original"]["from_assets"][1]["id"], "role")
         self.assertEqual(shown["talk_id"], "o-sell")
         self.assertIn("accept", shown["moves"])
+        # The deal on the table as the trade workspace puts it in its tiles: every team's part, by asset id.
+        legs = shown["table_deal"]["transfers"]
+        self.assertEqual([(leg["from_team_id"], leg["to_team_id"]) for leg in legs],
+                         [(USER, AI), (AI, USER), (AI, OTHER), (OTHER, USER)])
+        self.assertEqual([a["id"] for leg in legs for a in leg["assets"]], ["u1", "star", "role", "o1"])
 
     def accept(self, row):
         calls = []
@@ -239,6 +244,35 @@ class ViewAndAcceptTests(Desk):
         row["talk"]["table"] = None                           # its own three-team step goes the way it always did
         row["talk"]["ladder"] = [{"id": "o-sell", "transfers": deepcopy(REDIRECT["transfers"])}]
         self.assertEqual(self.accept(row), ["multi"])
+
+    def test_the_talk_you_accept_is_not_said_to_be_closed_by_its_own_trade(self):
+        # In play: accepting ATL's three-team yes toasted "ATL talks closed: their deal used Deni Avdija."
+        row = self.sell_talk()
+        self.counter(row, REDIRECT, three())
+        other = {"proposal": {"id": "o-other"}, "offer_context": {"status": "pending_user_review"}, "talk": {"stage": "offer"}}
+        self.save["user_trade_offers"].append(other)
+        seen = []
+
+        def close_group(status):
+            row["offer_context"]["status"] = status
+
+        def overtaken(canonical, save, waiting=None):
+            seen.extend(item["proposal"]["id"] for item in waiting or [])
+            return []
+
+        fresh = {"proposal": {"id": "fresh"}, "legality": {"status": "legal"}}
+        with patch.object(offers, "accept_check", return_value=(fresh, True)), \
+                patch("nba_gm_data.transactions.apply_trade_to_state", return_value={"status": "applied"}), \
+                patch("nba_gm_data.transactions.trade_team_ids", return_value=[USER, AI, OTHER]), \
+                patch("nba_gm_data.trade_standing.trade_done"), \
+                patch.object(talks, "deal_note", return_value=None), \
+                patch.object(aa, "_close_overtaken_offers", side_effect=overtaken), \
+                patch.object(aa, "write_save"), \
+                patch.object(aa, "user_trade_offers_payload", return_value={"offers": []}):
+            result = aa._accept_offer_talk({}, Path("unused.json"), self.save, self.active, row, row["talk"],
+                                           talks.current_package(row["talk"]), USER, DAY, close_group)
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(seen, ["o-other"], "only the other waiting talks are checked against the trade")
 
 
 if __name__ == "__main__":

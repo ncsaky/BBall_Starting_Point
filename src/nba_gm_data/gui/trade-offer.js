@@ -139,9 +139,12 @@
 
   // ------------------------------------------------------------------ the conversation open in the Builder
 
+  // The conversation open in the Builder, or null. It ends here when its team leaves the deal, and an ended one when
+  // the tiles change (a new deal is yours to check and offer: the column goes back to Check and Make offer).
   function active() {
     const nego = state.tradeNego;
     if (!nego || nego.save !== state.currentSave || state.modal?.kind !== "tradeRoom" || state.tradeTab !== "builder") return null;
+    if (nego.talk?.stage === "over" && tilesKey() !== nego.tilesKey) return null;
     return [state.tradePartner, ...(state.tradeAdditionalTeams || [])].includes(nego.partner) ? nego : null;
   }
 
@@ -254,8 +257,10 @@
   function closedView(prev, raw, reason) {
     const thread = [...((raw && raw.thread) || prev?.thread || [])];
     if (reason && !thread.some((line) => line.text === reason)) thread.push({who: "memo", text: reason});
+    // The talk as the server left it (raw): the offer you sent last and their first deal, to load back or pocket.
     return {...(prev || {}), thread, stage: "over", outcome: raw?.outcome || prev?.outcome || "", moves: [], options: [],
-      current: undefined, table: null, table_deal: null, closed: true};
+      current: undefined, table: null, table_deal: null, closed: true,
+      offered: raw?.last_package || prev?.offered || null, original: raw?.original || prev?.original || null};
   }
 
   // What the tiles hold now becomes the deal "Undo changes" goes back to (table: the deal on the table it came from).
@@ -268,6 +273,8 @@
   // After an answer: a new deal of his on the table goes in the tiles (a counter, another price, your offer he said
   // yes to) unless you were changing them; a plain no keeps what you sent, to change and send again.
   async function settle(nego, name, beforeTable, wasEdited) {
+    // An ended talk stays in the column over the deal as it stood when it ended, until the tiles change.
+    if (nego.talk?.stage === "over") { keep(nego); return; }
     const table = tableOf(nego.talk);
     const key = table ? packageKey(table) : "";
     if (name === "make_offer") {
@@ -419,7 +426,9 @@
 
   function dealWords(deal) {
     const user = userAbbrev();
-    const names = (assets) => assets.map((asset) => esc(asset.label || asset.name || assetId(asset))).join(", ");
+    // A pick's owner goes without saying (the side giving it owns it); its conditions are said once, at the end.
+    const short = (asset) => String(asset.label || asset.name || assetId(asset)).split(";")[0].replace(/\s*\((?:owned by [^)]*|own pick)\)/g, "").trim();
+    const names = (assets) => assets.map((asset) => esc(short(asset))).join(", ");
     const legs = legsOf(deal);
     const get = legs.filter((leg) => leg.to === user).flatMap((leg) => leg.assets);
     const give = legs.filter((leg) => leg.from === user).flatMap((leg) => leg.assets);
@@ -455,13 +464,16 @@
   function editedMoves(nego, talk, table) {
     const errors = (g("tradePickRuleErrors")?.() || []).length;
     const empty = !(g("tradeWorkspaceParticipants")?.() || []).some((row) => (row.selected || []).length);
+    // As Make offer: a deal your Check found against the trade rules is not sent (nothing in the tiles changed since).
+    const checked = state.tradeCandidate;
+    const blocked = checked?.private_read ? checked.private_read.legal === false : checked?.legality?.status === "illegal";
     const back = table
       ? `<button type="button" class="tr-text-button" data-nego-load="table" title="Put the deal on the table back in the tiles">${fromTable(nego) ? "Undo changes" : talk.table === "agreed" ? "Load the agreed deal" : "Load their offer"}</button>`
       : nego.base ? `<button type="button" class="tr-text-button" data-nego-load="base" title="Put the deal back as it was">Undo changes</button>` : "";
     const final = talk.kind === "offer" ? `<label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>` : "";
     const team = talk.partner_abbrev || nego.partner;
     return `${back}${final}<button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent." ${errors || empty ? "disabled" : ""}>Check</button>
-      <button type="button" class="tr-button is-primary" data-nego-send title="${attr(`Send this deal to ${team} in these talks. They answer for real and remember it.`)}" ${errors || empty ? "disabled" : ""}>${esc(sendLabel(talk))}</button>`;
+      <button type="button" class="tr-button is-primary" data-nego-send title="${attr(`Send this deal to ${team} in these talks. They answer for real and remember it.`)}" ${errors || empty || blocked ? "disabled" : ""}>${esc(sendLabel(talk))}</button>`;
   }
 
   function panel(nego) {
@@ -558,5 +570,5 @@
   }
 
   globalThis.TradeOffer = {BANDS, bandOf, open, refresh, close, active, subject, edited, theirTable, panel, make, move,
-    sendCounter, talkPayload, wire, request, packageKey, tilesKey};
+    sendCounter, talkPayload, wire, request, packageKey, tilesKey, dealWords, pocketDeal};
 })();

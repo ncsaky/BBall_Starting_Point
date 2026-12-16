@@ -144,7 +144,10 @@ body.unified-terminal-ui #modalRoot .tn-desk .tn-moves .tt-decline { flex: 1 1 1
 body.unified-terminal-ui #modalRoot .tn-desk .tn-moves .tt-decline:empty { display: none; }
 body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .tr-button { flex: 1 1 auto; }
 body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .tr-button.is-primary { flex: 1 1 100%; }
-body.unified-terminal-ui #modalRoot .tn-desk .tn-moves .trade-final-toggle { margin-right: auto; }
+/* Tools (Find pick years) take their own row; the ways back sit left, Check and the final-offer box right. */
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .th-open { flex: 1 1 100%; margin-right: 0; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > .th-undo { margin-right: 0; }
+body.unified-terminal-ui #modalRoot .tn-desk .tn-moves > [data-nego-load] { margin-right: auto; }
 body.unified-terminal-ui #modalRoot .tn-desk .tr-unwanted { padding: 8px 0 0; }
 /* The read (Check) in the column: the dial small beside its words, as on a narrow window. */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-desk #evaluateTrade { flex: none; }
@@ -152,3 +155,5 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer > .tr-dial { grid-row: 1 / span 3; width: 72px; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer > :not(.tr-dial) { grid-column: 2; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-verdict .tn-read .tr-answer-word { font-size: 14px !important; }
+/* The fit line under the read wraps in the narrow column (its pill is one line tall elsewhere). */
+body.unified-terminal-ui #modalRoot#modalRoot .tn-desk .tr-fit-link { height: auto !important; min-height: 24px; max-width: 100%; padding: 4px 10px !important; line-height: 1.3 !important; text-align: left; white-space: normal; }
