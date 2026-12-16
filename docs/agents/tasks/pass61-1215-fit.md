@@ -1,6 +1,6 @@
 # PASS61-FIT · Richer, engine-checked fit relationships; a fit map you can drag (Pass 6.1 worker, Opus)
 
-Progress: 2/9 - mapping the engine's two-teammate interactions
+Progress: 5/9 - building the richer links (research finding committed)
 
 ## Plan (M = 9)
 1. Read the rules, notes, approved player model and the existing fit code.
@@ -95,6 +95,82 @@ pair of different strengths). Focused tests and fit browser tests; new tests for
 five, positions, >5 players, other team. Report at the top of this file, including the research table (mechanism,
 engine path, inputs, sign, measured size) and the similar-player examples in plain words.
 
+## Research (Phase A)
+
+### Method
+- Save: a copy of `p61_was_dec19` (Dec 19, 2034; Washington managed) made with `save_copy` into `output/p61-fit/saves/`.
+  `scripts/research/fit_pairs_1215.py dump` writes every rostered player's inputs and engine card
+  (`output/p61-fit/research/cast.json`, `flats.json`, 448 players).
+- Games: the engine's own `stage2.game.Game` with the coach off and fixed fives (the FIT-1213 style), against three
+  real opposing fives (Oklahoma City, Denver, New York: each team's five most-used players). A thin subclass only
+  records; nothing in the engine changes. Each five is scored in expected points: the real points minus, for every
+  ordinary shot and free throw, made-or-missed less its chance (same average, about half the noise: one five's
+  game-to-game spread 8.6 points per 100 instead of 12.0). It also records every ball screen (handler, screener, the
+  two defenders in the action and the coverage), who guarded whom on each shot, and the rebounds.
+- Two designs: (1) Washington five-by-five: every five from Washington's ten most-used players (252 fives) x 3
+  opponents x 150 games; each pair's interaction is how much better or worse the fives with both do than the two
+  players' separate values predict (least squares over all 252 fives, centred so each player's pairs average zero).
+  (2) Look-alike quartets on other rosters: two similar players (A, B) beside a teammate (T1) and beside a control
+  (T2), three fixed others, 3 opponents x 400 games per arm: the difference in differences (A - B beside T1) - (A - B
+  beside T2), with a paired standard error.
+- Analytic check (`output/p61-fit/research/analytic.py`, scratch): the same pair interaction computed from the engine's
+  own formulas (the rim term, the matchup rule and the defender terms, the rebound kernel) for every Washington pair.
+
+### Where two teammates really interact in Stage 2 (and where they do not)
+
+Sizes are pair interactions in points per 100 possessions (how much better or worse the two are together than their
+separate values say), measured on Washington's ten (252 fives x 3 opponents x 150 games; noise about 0.09 a pair).
+The Washington numbers are centred (each player's pairs average zero: a five always holds four pairs per player, so
+only differences between a player's partners are measurable). "Formula" is the same interaction worked out from the
+engine's own rule for every Washington five (`output/p61-fit/research/analytic.py`, `share_check.py`).
+
+| Relationship | Engine path | Inputs that drive it | Sign | Measured |
+|---|---|---|---|---|
+| Two rim protectors | `stage2/game.py` `TeamState._refresh` (rim term = 0.6 x the five's best + 0.4 x its average), read in `Game._shot` on every close shot (drives, hooks, finishes) | rim protection (`rim_d`: interior defense, shot blocking, size and length) | hurts: the second adds little | Kessler + Murray-Boyles -0.75, Kessler + VanDijk -0.53, Murray-Boyles + VanDijk -0.26 (formula -0.88, -0.57, -0.46). The three biggest pair effects on the team, all this one rule |
+| Cover (a stopper takes their top scorer) | `stage2/matchups.py` `assign` (size first, then the best on-ball defender on the biggest scorer) and the per-matchup terms in `Game._refresh_matchups` / `_shot` | containment, on-ball defense, closeouts, length, height | helps when the next man in line is a much weaker defender | Haliburton + Murray-Boyles +0.19, Jakucionis + Murray-Boyles +0.23 (formula +0.17, +0.10) |
+| Shot demand | `TeamState._refresh`: the shooter is drawn by usage to the power 1.3 | usage (shot-creation tendencies, handle, size of role) and each player's own points per shot (his shot mix x his make tables) | either way: shots move between the two; it helps when the better shooter takes shots from the worse one | Dybantsa + Tatum +0.32 (formula +0.53): Tatum makes 0.93 points a shot, the team's fewest, so shots Dybantsa takes from him are worth more. Card points per shot match the games' to r = 0.97 |
+| Ball screens | `Game._screen`, `screens.py` (screener drawn by screen weight among the other four; coverage from the height gap, the screener's defender and the handler's pull-up threat) | screen setting and screen-and-roll tendencies, strength; handler's self-created shots | how they play, not a gain: no measurable value | Kessler is the most frequent screener for every handler; a guard's screen draws a switch, show or trap much more often (Dybantsa as handler: 0.56 with Wallace screening, 0.24 with Kessler). Points per screen play differ by at most 0.03 by screener (under 0.15 a game) |
+| Roll behind a pull-up handler | `Game._screen` roll branch | roller's finishing and roll share; handler's pull-up threat (drop against show or trap) | small help | at most 0.02 points per roll by handler: not measurable as a pair value |
+| Drawing their stopper / hiding their big | the opponent's `assign` | usage, three-point threat | small | formula at most 0.13 for any Washington pair |
+| Glass | `rebounding.py` kernel (pulls are shared, so two crashers overlap) | rebounding skill and crash tendency | hurts slightly | offensive glass Kessler + Murray-Boyles -0.13 (formula); defensive at most 0.05 |
+| Two stoppers | `assign` | containment | against a one-scorer opponent they overlap; against real opponents with two scorers they do not | Gonzalez + Murray-Boyles +0.35 measured (formula against a one-scorer five -0.29). Not drawn |
+
+Not pair links: creation, three-point spacing, perimeter defense, rotations, pressure and pace are five-man averages in
+the engine (each player adds his part whoever is beside him), so they stay team notes, never a line between two players.
+
+Five-level quality dwarfs all of this: Washington's 252 fives range over 17 points per 100, the biggest pair effect is
+under 1. Other rosters (paired four-arm tests, 400 games x 3 opponents per arm, about +/- 0.5 each): Garland or Carr
+beside Duren -0.44, Ngongba or Sarr beside Okafor +0.33, Zion or K. George beside Quickley -0.92, Petrovic-Lundqvist
+or Avdija beside Lively +1.06; only the last reaches two standard errors.
+
+### Look-alikes whose relationships differ (Washington, measured contrasts)
+- Bigs: Kessler vs VanDijk (centres, 80.8 and 78.2 overall). Beside Murray-Boyles, Kessler is worth 0.56 points per
+  100 less than VanDijk relative to their other partners: both protect the rim, but Kessler is the stronger, so with
+  him Murray-Boyles' rim protection counts for less (two rim protectors), and VanDijk leaves Murray-Boyles more to do.
+- Forwards: Murray-Boyles vs Gonzalez (both defensive forwards). Beside Kessler, Murray-Boyles is 0.80 worse: he is
+  the second-best rim protector on the team (1.24 against Gonzalez's 0.82), so he overlaps with Kessler at the rim.
+- Wings: Gonzalez vs Tatum beside Dybantsa: -0.60. Tatum and Dybantsa both want the ball (usage .33 and .37);
+  shots Dybantsa takes from Tatum are worth more (1.05 against 0.93 points a shot), while Gonzalez barely competes.
+- Guards: Haliburton vs Wallace (point guards, 83.1 and 83.3). Haliburton runs 9 ball screens a game in these fives
+  (Wallace 3.6), with Kessler setting the most of them; Wallace screens himself and his screens draw switches and
+  shows. Defensively Haliburton is the one a stopper covers for (containment -0.38 against Wallace's +0.81).
+  Their measured contrasts beside Jakucionis (-0.62) and Joksimovic (+0.32) are real but not explained by any one
+  rule above (the opponents' matchups against three-guard fives are the likely source), so the map says nothing there.
+
+### Vocabulary (decided)
+Several relationships per pair, each a row {kind, class, side, tone, strength for this five, words}:
+- Complement, offense: ball screens (who sets how many of whose screens in this five, and the coverage they draw: a
+  fact, tone neutral); the roll behind a pull-up handler (kept with its existing gates; tone helps, small).
+- Cover, defense: a stopper takes their top scorer from a weaker defender (tone helps; strength in points per 100 from
+  the matchup rule for this five).
+- Overlap, defense: two rim protectors (tone hurts; strength in points per 100 from the rim rule for this five).
+- Competition, offense: shot demand (both want the ball; the shots they share in this five; tone helps or hurts by
+  the share rule and their points per shot, neutral when it is close).
+- Dropped: "drawing their stopper" (no measurable value), two stoppers (wrong sign against real opponents), glass
+  (too small). No new classes; no new icons needed (the six approved icons cover the kept kinds).
+- Strength is per five: the same pair in two fives can differ (Kessler's share of Haliburton's screens falls when
+  Murray-Boyles also screens; rim overlap grows when the third rim protector sits). The comparison views show both.
+
 ## Boundaries
 - Worktree `.claude/worktrees/p61-fit`, branch `claude/p61-fit`; WIP commits only; no push/merge.
 - Server 8812 (stop when idle), DevTools 9412, scratch `output/p61-fit/`. Saves copied with `save_copy` into
@@ -106,3 +182,8 @@ engine path, inputs, sign, measured size) and the similar-player examples in pla
 - Dec 15: task file made; rules, notes, fit code and Stage 2 engine read. Save copy at output/p61-fit/saves/p61_was_dec19.json;
   cast and flats dumped to output/p61-fit/research/ (448 players). One fixed-five game with the coach off takes ~13 ms.
   Next: engine pair map, then scripts/research/fit_pairs_1215.py experiments.
+- Dec 15 night: research done and written above (factorial_team_was.json, quartets.json, analytic*.json in
+  output/p61-fit/research/; scratch analysis scripts there too). Next: Phase B. Links: fit_map.links gets tone and a
+  per-five strength (rim overlap and cover in points per 100 from the engine formulas, screens as share, shot demand
+  with the share rule), drop "stopper"; then fit-map.js (drag on/off, stable positions, >5 players, other team's map,
+  comparison wording), lineup_fit `team`, team page button, tests, screenshots.
