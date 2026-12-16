@@ -136,6 +136,7 @@ function simTalkNoticeMarkup(talk, index) {
   </article>`;
   }
   const face = (typeof knownPlayerRow === "function" ? knownPlayerRow(talk.player_id) : null)?.headshot_url || talk.headshot_url || "";
+  if (talk.result) return simResultNoticeMarkup(talk, index, face);
   const title = talk.what === "counter" ? `${talk.name}'s agent answered` : `${talk.name}'s agent called`;
   const offer = talk.offer ? `${money(talk.offer.aav)} × ${Number(talk.offer.years)}` : "";
   const stands = !talk.until ? "" : talk.until <= (talk.delivered || talk.date) ? "good today only" : `open through ${talk.untilLabel || formatDashboardShortDate(talk.until)}`;
@@ -146,6 +147,21 @@ function simTalkNoticeMarkup(talk, index) {
     <div class="sim-notice-body"><h4>${escapeHtml(title)}</h4>
       <p>${line}</p>
       <button type="button" class="sim-notice-action" data-sim-talk-open data-index="${index}">Open talks</button></div>
+  </article>`;
+}
+
+// PASS61-MONEY: a result in your contract talks while the days went by (a deal agreed on a later day, an answer without
+// a counter, an offer lapsing, a deadline, a withdrawn offer, a minutes promise): one notice each, worded by the game
+// (contract_talks.contract_result). The terms only when they are a deal or his own offer.
+function simResultNoticeMarkup(talk, index, face) {
+  const offer = talk.offer ? `${money(talk.offer.aav)} × ${Number(talk.offer.years)}` : "";
+  const line = offer ? `<strong>${escapeHtml(offer)}</strong>${talk.line ? ` · ${escapeHtml(talk.line)}` : ""}`
+    : escapeHtml(talk.line || talk.text || "");
+  return `<article class="sim-notice is-talk is-result${simNoticeClasses(talk)}" data-sim-notice-key="${simNoticeKey(talk)}">
+    ${face ? `<span class="sim-notice-art"><img src="${escapeAttr(face)}" alt="" referrerpolicy="no-referrer" /></span>` : ""}
+    <div class="sim-notice-body"><h4>${escapeHtml(talk.title || talk.name || "")}</h4>
+      <p>${line}</p>
+      <button type="button" class="sim-notice-action" data-sim-talk-open data-index="${index}">${escapeHtml(talk.button || "Open talks")}</button></div>
   </article>`;
 }
 
@@ -208,11 +224,14 @@ const simListWords = (names) => (names.length > 1 ? `${names.slice(0, -1).join("
 
 function simStopMessage(injuries, date, talks = []) {
   const hurt = [...new Set((injuries || []).map((row) => row.name))];
-  const callers = [...new Set((talks || []).filter((row) => row.what !== "pocket").map((row) => row.name))];
-  const pocketed = (talks || []).filter((row) => row.what === "pocket").length;
+  const stops = (talks || []).filter((row) => row.stops !== false);   // PASS61-MONEY: a result that only tells never stops
+  const callers = [...new Set(stops.filter((row) => row.what !== "pocket" && !row.result).map((row) => row.name))];
+  const results = [...new Set(stops.filter((row) => row.result).map((row) => row.title || row.name))];
+  const pocketed = stops.filter((row) => row.what === "pocket").length;
   const parts = [];
   if (hurt.length) parts.push(`${simListWords(hurt)} ${hurt.length > 1 ? "are" : "is"} hurt`);
   if (callers.length) parts.push(`${callers.length > 1 ? `the agents of ${simListWords(callers)} called` : `${callers[0]}'s agent called`}`);
+  if (results.length) parts.push(simListWords(results));
   if (pocketed) parts.push(pocketed > 1 ? `${pocketed} pocketed deals can be made` : "a pocketed deal can be made");
   const words = parts.join(". ");
   return `Stopped ${formatDashboardShortDate(date) || "today"}: ${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
@@ -297,6 +316,7 @@ async function openSimOffers(notice) {
   }
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
+  if (!gone && notice?.talk && await globalThis.TradeOffer?.open?.(String(notice.id))) return;  // PASS61-DESK: in the Trade Room
   await openTradeOffersModal();
   if (gone || !notice) return;
   const id = String(notice.id);

@@ -30,7 +30,7 @@ function context(extra = {}) {
     ...extra,
   };
   vm.createContext(ctx);
-  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
+  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradePeopleRun', 'tradeMarginOf', 'tradeMarginMark', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
   // The shared contract helpers (app-dashboard-blocks.js) the tiles read contracts with.
   vm.runInContext(app.slice(app.indexOf('function contractLabel('), app.indexOf('function playerHeadshotMarkup(')), ctx);
   return ctx;
@@ -81,6 +81,27 @@ test('the answer is one word, a dial and one short line; the numbers wait behind
   assert.match(accepted, /Accepts/); assert.doesNotMatch(accepted, /above their price|3\.0/); assert.match(accepted, /id="applyBuiltTrade"[^>]*>Accept Trade/);
   const blocked = ctx.tradeReadout({legality: {status: 'illegal', issues: ['ATL incoming salary exceeds practical matching tolerance.']}, evaluations: []});
   assert.match(blocked, /Not possible/); assert.match(blocked, /ATL incoming salary exceeds/);
+});
+
+test('PASS61-DESK: a team another person runs keeps its numbers (as before Pass 6); a computer team does not', () => {
+  const ctx = context();
+  ctx.state.multiplayer = {league: {managers: [{team_id: 'team_okc'}, {team_id: 'team_atl'}]}};
+  const person = {perspective_team_id: 'team_atl', accepted: false, net_value: -1.5, acceptance_threshold: 1.5, decision_reasons: ['net value -1.5 below threshold 1.5']};
+  const declined = ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [person]});
+  assert.match(declined, /3\.0 short of their price/);
+  assert.match(declined, /--tr-needle:-24\.3deg/, 'the needle at its margin: 50 - 3.0 x 4.5');
+  const yes = ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [{...person, accepted: true, net_value: 4, acceptance_threshold: 1}]});
+  assert.match(yes, /3\.0 above their price/);
+  // Two teams: each team's own margin beside its answer, a people-run one only.
+  const both = ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [person, {perspective_team_id: 'team_bos', accepted: false, net_value: -9, acceptance_threshold: 1}]});
+  assert.match(both, /<b>ATL<\/b><span>No<\/span><em>−3\.0<\/em>/);
+  assert.match(both, /<b>BOS<\/b><span>No<\/span><\/li>/);
+  assert.doesNotMatch(both, /short of their price/, 'a computer team in the deal: no margin line');
+  // A computer team (or one whose answer the server hid) keeps Pass 6's fixed places.
+  ctx.state.multiplayer = null;
+  assert.doesNotMatch(ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [person]}), /short of their price/);
+  ctx.state.multiplayer = {league: {managers: [{team_id: 'team_atl'}]}};
+  assert.doesNotMatch(ctx.tradeReadout({legality: {status: 'legal'}, evaluations: [{...person, willingness_hidden: true}]}), /short of their price/);
 });
 
 test('a deal tile shows face, name, position and age, value as a bar, coloured OVR, $X × N, roles as a field', () => {

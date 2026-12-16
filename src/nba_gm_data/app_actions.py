@@ -1218,6 +1218,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return lineup_fit_action(root, canonical, save_path, payload)
     if action == "extension_board":
         return extension_board_action(canonical, save_path)
+    if action == "payroll_room":
+        return payroll_room_action(canonical, save_path, payload)
     if action == "set_pair_preference":
         return set_pair_preference_action(root, canonical, save_path, payload)
     if action == "set_player_rest":
@@ -5143,12 +5145,7 @@ def extension_room_payload(
         from .contract_ai import EXTENSION_MAX_RAISE
         from .contract_terms import SALARY_PATHS, factor_table, multipliers, path_rate
         season_spaces = extension_season_spaces(active, save, team["id"], candidate_id, start_season, max(1, safe_years))
-        max_aav_by_path = {
-            path: {str(years): round(min([first_year_limit] + [space / mult for space, mult in zip(
-                season_spaces[:years], multipliers(years, path_rate(path, EXTENSION_MAX_RAISE)))]), 2)
-                   for years in range(1, safe_years + 1)}
-            for path in SALARY_PATHS
-        }
+        max_aav_by_path = extension_max_aav_by_path(first_year_limit, season_spaces, safe_years)
         max_aav_by_years = dict(max_aav_by_path["flat"])
         preferred_years = min(max(1, int(candidate.get("projected_years") or 3)), max(1, safe_years))
         current_year = season_start_year_for_app(save_active_contract_season(save))
@@ -5669,6 +5666,31 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
     return {"date": today, "deadline": deadline, "rows": rows}
 
 
+def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """PASS61-MONEY: what a draft contract for one of the user's players (``player_id`` with ``draft`` {aav, years,
+    salary_path, option}, or none; ``kind`` "plan" for the payroll page's planner) leaves for his other players whose
+    deals are coming up: each one's limits by route (extension today, Bird rights when his deal ends), the team's
+    lines and payroll in that season with the draft in it, the tax his salary would cost and what crossing each apron
+    shuts. Read-only (payroll_room.build, from the read cache's league): nothing is written, and nobody's asking price
+    or valuation is sent."""
+    from . import payroll_room
+
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
+    abbrev = str((save.get("meta") or {}).get("user_team_abbrev") or user_team_abbrev(canonical, save_path))
+    team = resolve_team(active, abbrev)
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
+    try:
+        room = extension_room_payload(canonical, save_path, abbrev, None, _shared=True, _lean=True)
+        candidates = room.get("candidates") or []
+    except AppActionError:
+        candidates = []
+    draft = payload.get("draft") if isinstance(payload.get("draft"), dict) else None
+    kind = str(payload.get("kind") or "") or None
+    return payroll_room.build(save, active, team, today, candidates, player_id=str(payload.get("player_id") or "") or None,
+                              draft=draft, kind=kind if kind in {"extension", "re_signing", "free_agent", "plan"} else None)
+
+
 def contract_talks_catch_up(canonical: dict[str, Any], save_path: Path, player_id: str) -> bool:
     """CONTRACT-TALKS (UI notes Dec 10: "It's September 16 and there's no answer"): the offseason's calendar jumps
     skip the talks' daily update, so an answer due on the way waited for the next simulated day. Before his talks are
@@ -6112,6 +6134,20 @@ def extension_max_legal_aav_for_app(
         cap = team_cap_summary(active, save, team_id, season=season)
         spaces.append(max(0.0, float(cap.get("hard_cap_space_millions") or 0.0) + salary_by_season.get(season, 0.0)))
     return round(min(spaces) if spaces else 0.0, 2)
+
+
+def extension_max_aav_by_path(first_year_limit: float, season_spaces: list[float], safe_years: int) -> dict[str, dict[str, float]]:
+    """CONTRACT-TERMS: the most an extension's first season may pay (millions) for each salary path and length: the
+    first season under the CBA limit, and every season under the room ``extension_season_spaces`` gives (a rising
+    deal's later seasons are larger). Shared by the extension page and the payroll room (PASS61-MONEY)."""
+    from .contract_ai import EXTENSION_MAX_RAISE
+    from .contract_terms import SALARY_PATHS, multipliers, path_rate
+    return {
+        path: {str(years): round(min([first_year_limit] + [space / mult for space, mult in zip(
+            season_spaces[:years], multipliers(years, path_rate(path, EXTENSION_MAX_RAISE)))]), 2)
+               for years in range(1, safe_years + 1)}
+        for path in SALARY_PATHS
+    }
 
 
 def extension_season_spaces(active: dict[str, Any], save: dict[str, Any], team_id: str, player_id: str,
@@ -7598,9 +7634,10 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
                 "reason": f"Match or pass first: {names} signed an offer sheet with another team."}
     calls = list(result.get("talk_calls") or [])
     if result.get("status") == "talk_call":
-        names = " and ".join(dict.fromkeys(str(c.get("name") or "A player") for c in calls))
+        # PASS61-MONEY: who called, or the result to act on (a withdrawn offer); results that only tell ride along.
+        from .sim_watch import talk_stop_reason
         return {"status": "talk_call", "result": result, "room": room, "talk_stops": calls,
-                "reason": f"{names}'s agent called. Answer before the next market day."}
+                "reason": talk_stop_reason(calls)}
     return {"status": "advanced", "result": result, "room": room, "talk_stops": calls}
 
 
@@ -9313,9 +9350,15 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     if talk.get("kind") == "offer":  # PASS6-NEGO: your offer from the Builder, to load back into it
         view["offered"] = deepcopy(talk.get("last_package"))
         view["multi"] = bool(talk.get("multi"))
+    # PASS61-DESK: their first deal in this conversation, to read, load back into the trade workspace and pocket.
+    view["original"] = talks.original_of(talk)
+    view["talk_id"] = (offer.get("proposal") or {}).get("id") or offer.get("id")
     package = talks.current_package(talk)
     if package is not None:
-        if talk.get("kind") == "offer":
+        # PASS61-DESK: the deal on the table as the trade workspace puts it in its tiles (teams, asset ids, conditions).
+        view["table_deal"] = talks.table_package(package)
+        if talk.get("kind") == "offer" or (table.get("agreed") and package.get("transfers")):
+            # PASS61-DESK: a three-team deal of yours they said yes to is checked the way it runs, in any talk.
             from .trade_offers import offer_candidate
             clean = {k: v for k, v in package.items() if k not in {"agreed", "counter", "memory_n"}}
             try:
@@ -9396,11 +9439,13 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         package = talks.current_package(talk or {})
         if package is None:
             raise AppActionError("There is no offer on the table yet.")
+        if talk.get("kind") == "offer" or (package.get("agreed") and package.get("transfers")):
+            # PASS61-DESK: a three-team deal of yours they said yes to (a counter you sent from the trade workspace)
+            # runs through the same path as your own offers, checked again first.
+            return _accept_offer_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
+                                      close_group)
         if talk.get("kind") == "multi":
             return _accept_multi_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
-                                      close_group)
-        if talk.get("kind") == "offer":
-            return _accept_offer_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
                                       close_group)
         fresh = talks.fresh_candidate(active, package, today, talks._seed(offer))
         if (fresh.get("legality") or {}).get("status") == "illegal":
@@ -9472,6 +9517,7 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         if talk is None:
             raise AppActionError("This offer is not a conversation.")
         offer["talk"] = talk
+    talks.note_original(talk)  # PASS61-DESK: their first deal stays as it was, whatever this move changes
     try:
         talk = talks.act(active, save, offer, move, payload, user_id, today)
     except talks.TalkError as exc:
@@ -9576,6 +9622,9 @@ def _accept_offer_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
                                    today, before)
         except Exception:  # noqa: BLE001
             note = None
+        # PASS61-DESK: the talk that became this trade (and its group) is not one the trade "closed": it was said as
+        # "ATL talks closed: their deal used Deni Avdija." right after you accepted ATL's deal.
+        waiting = [item for item in waiting if (item.get("offer_context") or {}).get("status") != "accepted_executed"]
         closed = _close_overtaken_offers(canonical, save, waiting)
         write_save(save_path, save)
         return {"status": "applied", "result": result, "standing_note": note, "closed_offers": closed,

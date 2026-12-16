@@ -244,8 +244,10 @@ async function openTradeMarketBoard() {
 async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {}) {
   state.tradeMarketOpen = Boolean(options.market);
   state.tradePocketOpen = Boolean(options.pocket);
-  // A talk's Counter opens its deal here (trade-talks.js openInBuilder); any other way in is the plain builder.
-  state.tradeTalkCounter = options.talkCounter || null;
+  // PASS61-DESK: a conversation opens here through TradeOffer.open (trade-offer.js: options.nego, its deal put in the
+  // tiles by options.prepare once the rosters are in). It stays with the Builder until another deal is started here.
+  const keptNego = !options.nego && !options.targetTeam && !options.targetPlayerId && !options.targetPickId && state.tradeNego?.save === state.currentSave ? state.tradeNego : null;
+  state.tradeNego = options.nego || keptNego;
   if (state.tradeAdditionalSave !== state.currentSave) {
     state.tradeAdditionalSave = state.currentSave;
     state.tradeAdditionalTeams = [];
@@ -277,6 +279,7 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
     const side = state.tradeFinderTargetTeam ? "To" : "From";
     state[`selected${side}`] = hydrateTradeSelection([{kind:options.targetPickId ? "pick" : "player",id:options.targetPickId || options.targetPlayerId}], state.data[side === "From" ? "tradeUser" : "tradePartner"]);
   }
+  if (options.prepare && !(await options.prepare())) return;
   state.modal = {
     kind: "tradeRoom",
     title: "Trade Room",
@@ -284,6 +287,8 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
     body: tradeRoomModalBody(),
   };
   renderModal();
+  // A conversation kept from before is read again: days may have passed, or it may have ended.
+  if (keptNego && state.tradeNego === keptNego && !state.simulationRunning) globalThis.TradeOffer?.refresh?.().catch(() => {});
 }
 
 function rememberTradeWorkspace() {
@@ -759,24 +764,24 @@ function renderTradeBuilder(root) {
   const freshVerdict = Boolean(state.tradeVerdictFresh);
   state.tradeVerdictFresh = false;
   // PASS6-NEGO: Check is private (the assistant's read); Make offer sends the deal for real (trade-offer.js).
-  const offered = !empty && globalThis.TradeOffer?.current?.(JSON.stringify(builtTradeRequest()));
   const read = candidate?.private_read;
   const blocked = read ? read.legal === false : candidate?.legality?.status === "illegal";
-  // Countering a team in trade talks: the deal goes back to the talks as your offer, not to a fresh evaluation.
-  if (state.tradeTalkCounter && (multi || state.tradeTalkCounter.partner !== state.tradePartner || state.tradeTab !== "builder")) state.tradeTalkCounter = null;
-  const talkCounter = state.tradeTalkCounter;
+  // PASS61-DESK: a conversation open here (trade-offer.js) holds the right column: the thread, their first offer and
+  // every move, with the deal in the tiles to change; two teams or more. It ends here when its team leaves the deal.
+  const nego = globalThis.TradeOffer?.active?.() || null;
+  if (!nego && state.tradeNego?.save === state.currentSave && state.tradeTab === "builder") state.tradeNego = null;
   // Three steps (user, 2026-11-26): "the checkbox list of assets and the page showing the assets that have been
   // selected should be separate, and then the what-it-does section is still separate from that". state.tradeView:
   // "pick" (both teams' lists), "deal" (what each side gives, the salary check, the other side's answer) and
   // "effect" (what the trade would mean for a team, in sections).
-  if (!["pick", "deal", "effect"].includes(state.tradeView)) state.tradeView = empty ? "pick" : "deal";
-  const view = empty ? "pick" : state.tradeView;
+  if (!["pick", "deal", "effect"].includes(state.tradeView)) state.tradeView = empty && !nego ? "pick" : "deal";
+  const view = empty && !nego ? "pick" : state.tradeView;
   const strip = participants.map(row => `<button type="button" class="tr-strip-side${row.side === current.side ? " is-current" : ""}" data-trade-roster-side="${escapeAttr(row.side)}">${teamLogoSrc(row.team) ? `<img src="${escapeAttr(teamLogoSrc(row.team))}" alt="" />` : ""}<strong>${escapeHtml(row.team)}</strong><span>${row.selected.length ? row.selected.map(asset => escapeHtml(asset.kind === "player" ? (asset.name || "").split(" ").slice(-1)[0] : tradePickText(asset).short)).join(", ") : "nothing yet"}</span></button>`).join('<i aria-hidden="true">⇄</i>');
-  const step = (target, number, label) => `<button type="button" data-trade-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target !== "pick" && empty ? "disabled" : ""}><i>${number}</i>${label}</button>`;
+  const step = (target, number, label) => `<button type="button" data-trade-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target !== "pick" && empty && !(nego && target === "deal") ? "disabled" : ""}><i>${number}</i>${label}</button>`;
   const fit = view === "pick" ? tradeSalaryOptions(participants) : null;
   const counts = participants.map(row => `<span><b>${escapeHtml(row.team)}</b> ${row.selected.length ? `gives ${row.selected.length}` : "nothing yet"}</span>`).join("");
   // The deal page gets the game's "show for each player" toggles (UI notes Dec 9, night), shared with the offers pop-up.
-  const onward = view === "pick" ? `<span class="tr-steps-count">${fit ? tradeFitSummary(fit, participants) : counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty ? "disabled" : ""}>The deal ›</button>`
+  const onward = view === "pick" ? `<span class="tr-steps-count">${fit ? tradeFitSummary(fit, participants) : counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty && !nego ? "disabled" : ""}>The deal ›</button>`
     : view === "deal" && typeof offerViewsBar === "function" ? offerViewsBar() : "";
   const steps = `<nav class="tr-steps" aria-label="Trade steps">${step("pick", 1, "Pick assets")}${step("deal", 2, "The deal")}${step("effect", 3, "What it does")}<span class="tr-steps-onward">${onward}</span></nav>`;
   // Two teams: both lists side by side. More teams: one list at a time, chosen from the strip.
@@ -795,17 +800,8 @@ function renderTradeBuilder(root) {
         <section class="tr-stage" style="--tr-sides:${participants.length}">
           ${participants.map(row => tradeDealSide(row, participants, fresh)).join("")}
         </section>
-        <aside class="tr-verdict${freshVerdict ? " is-fresh" : ""}" aria-label="The other side's answer">
-          ${talkCounter ? `<div id="tradeRead">${tradeReadout(read ? candidate : null, `${talkCounter.opening ? "Offer to" : "Counter to"} ${talkCounter.partner}`)}</div>
-          <div class="tr-verdict-actions">
-            <button type="button" class="tr-text-button" data-talk-counter-back>Back to talks</button>
-            <button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent." ${tradePickRuleErrors().length || empty ? "disabled" : ""}>Check</button>
-            <button type="button" class="tr-button is-primary" data-talk-counter-send ${empty ? "disabled" : ""}>${talkCounter.opening ? "Send offer" : "Send counter"}</button>
-          </div>` : offered ? `<div id="tradeRead">${globalThis.TradeOffer.panel(offered)}</div>${offered.talk?.stage === "build" ? `
-          <div class="tr-verdict-actions">
-            <label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>
-            <button type="button" class="tr-button is-primary" data-make-offer>Make offer</button>
-          </div>` : ""}` : `<div id="tradeRead">${tradeReadout(candidate)}</div>
+        <aside class="tr-verdict${freshVerdict ? " is-fresh" : ""}${nego ? " tn-aside" : ""}" aria-label="${nego ? escapeAttr(`Talks with ${nego.partner}`) : "The other side's answer"}">
+          ${nego ? globalThis.TradeOffer.panel(nego) : `<div id="tradeRead">${tradeReadout(candidate)}</div>
           <div class="tr-verdict-actions">
             <label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>
             <button type="button" id="evaluateTrade" class="tr-text-button" title="Your assistant's read. Nothing is sent." ${tradePickRuleErrors().length || empty ? "disabled" : ""}>Check</button>
@@ -863,8 +859,6 @@ function renderTradeBuilder(root) {
   wireTradeAssetControls(body);
   body.querySelector("#tradeFinalOffer")?.addEventListener("change", event => { state.tradeFinalOffer = Boolean(event.target.checked); });
   body.querySelector("#evaluateTrade")?.addEventListener("click", () => evaluateBuiltTrade().catch(error => showToast(error.message || String(error), true)));
-  body.querySelector("[data-talk-counter-send]")?.addEventListener("click", () => Promise.resolve(globalThis.TradeTalks?.sendCounter?.()).catch(error => showToast(error.message || "Could not reach that team.", true)));
-  body.querySelector("[data-talk-counter-back]")?.addEventListener("click", () => Promise.resolve(globalThis.TradeTalks?.backToTalks?.(state.tradeTalkCounter?.proposalId)).catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#applyBuiltTrade")?.addEventListener("click", () => applyCandidate(state.tradeCandidate, "builder").catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#acceptCounterTrade")?.addEventListener("click", () => applyCandidate(state.tradeCandidate?.counter_offer, "counter").catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#editCounterTrade")?.addEventListener("click", () => editCounterOffer());
@@ -1035,7 +1029,7 @@ function tradePickRuleSummary(pickId) {
 }
 function tradePickTermsPopover() {
   const pickId = state.tradePickTermsFor;
-  if (!pickId || state.tradeTab === "finder" || state.tradeTalkCounter || !globalThis.TradePickTerms) return "";
+  if (!pickId || state.tradeTab === "finder" || !globalThis.TradePickTerms) return "";
   const rows = tradePickParticipants();
   const owner = rows.find(row => (row.selected || []).some(asset => asset.kind === "pick" && asset.id === pickId));
   const pick = owner?.selected.find(asset => asset.id === pickId);
@@ -1652,19 +1646,29 @@ async function inspectFinderTrade(index, list = state.tradeResults) {
 }
 
 // A three-team deal from the finder (user, 2026-12-07) opens with every team in the builder: the user's main partner
-// is the team the user sends to, the rest join as extra teams, and each asset keeps the team it goes to.
-async function inspectFinderMultiTeam(candidate, legs) {
+// is the team the user sends to, the rest join as extra teams, and each asset keeps the team it goes to. PASS61-DESK:
+// in a conversation the main partner stays the team the talks are with (`partner`).
+async function inspectFinderMultiTeam(candidate, legs, partner = "") {
+  if (!await loadTradeLegs(legs, partner)) return;
+  state.tradeCandidate = candidate;
+  state.tradeTab = "builder";
+  renderTradeRoom();
+}
+
+// Every team's part of a deal in the builder's lists (nothing drawn): the main partner is `partner` when it is in the
+// deal, else the team the user sends to. False when the rosters could not be loaded for it.
+async function loadTradeLegs(legs, partner = "") {
   const user = userTeam();
   const assetOf = spec => ({kind: spec.kind, id: spec.id ?? spec.value});
   const teams = [...new Set(legs.flatMap(leg => [teamLabel(leg.from_team_id), teamLabel(leg.to_team_id)]))];
   const firstTo = legs.find(leg => teamLabel(leg.from_team_id) === user)?.to_team_id;
-  state.tradePartner = firstTo ? teamLabel(firstTo) : teams.find(team => team !== user);
+  state.tradePartner = partner && teams.includes(partner) && partner !== user ? partner : firstTo ? teamLabel(firstTo) : teams.find(team => team !== user);
   state.tradeAdditionalTeams = teams.filter(team => team !== user && team !== state.tradePartner);
   state.tradeExtraSelections = {};
   state.tradeAssetRoutes = {};
   state.selectedFrom = [];
   state.selectedTo = [];
-  if (!await loadTradeRoomAssets()) return;
+  if (!await loadTradeRoomAssets()) return false;
   const sent = (team, payload) => hydrateTradeSelection(
     legs.filter(leg => teamLabel(leg.from_team_id) === team).flatMap(leg => leg.assets.map(assetOf)), payload);
   state.selectedFrom = sent(user, state.data.tradeUser);
@@ -1674,9 +1678,7 @@ async function inspectFinderMultiTeam(candidate, legs) {
     state.tradeAssetRoutes[tradeRouteKey(teamLabel(leg.from_team_id), assetOf(spec))] = teamLabel(leg.to_team_id);
   }
   state.tradePickRules = [];
-  state.tradeCandidate = candidate;
-  state.tradeTab = "builder";
-  renderTradeRoom();
+  return true;
 }
 
 // The deal on the Builder as the server takes it: two teams, or every team's legs (three-team deals).
@@ -1784,7 +1786,7 @@ async function afterTradeDone(result) {
   else if (closedTalks.length) setTimeout(() => showToast(closedTalks.join(" ")), 1600);
   globalThis.ContractTalks?.afterTrade?.(result);
   state.tradeCounterChain = null;
-  state.tradeOffer = null;
+  state.tradeNego = null;
   state.selectedFrom = [];
   state.selectedTo = [];
   state.tradeExtraSelections = {};
@@ -2029,7 +2031,7 @@ function tradeFitCurrent() {
 }
 
 async function loadTradeFit(force = false) {
-  if (state.simulationRunning || state.tradeTalkCounter) return;
+  if (state.simulationRunning) return;
   const {request, fit: known} = tradeFitCurrent();
   if (!request.without.length && !request.adding.length) return;
   if (known && !force && known.status !== "error") return;
@@ -2052,16 +2054,22 @@ async function loadTradeFit(force = false) {
   if (state.tradeFit === fit && save === state.currentSave) tradeFitRefresh();
 }
 
-// The counter-offer's own fit read, for the differences against your offer.
+// The counter-offer's own fit read, for the differences against your offer. PASS61-DESK: in a conversation, his deal on
+// the table while you change the tiles (TradeOffer.theirTable), three teams too.
 function tradeCounterRequest() {
-  const proposal = state.tradeCandidate?.counter_offer?.proposal;
-  if (!proposal || proposal.transfers) return null;
-  const userIsFrom = teamLabel(proposal.from_team_id) === userTeam();
+  const proposal = globalThis.TradeOffer?.theirTable?.() || state.tradeCandidate?.counter_offer?.proposal;
+  if (!proposal) return null;
   const players = assets => (assets || []).filter(asset => asset.kind === "player").map(asset => String(asset.id || asset.value)).sort();
+  if (proposal.transfers) {
+    const legs = proposal.transfers;
+    return {without: players(legs.filter(leg => teamLabel(leg.from_team_id) === userTeam()).flatMap(leg => leg.assets || [])),
+      adding: players(legs.filter(leg => teamLabel(leg.to_team_id) === userTeam()).flatMap(leg => leg.assets || []))};
+  }
+  const userIsFrom = teamLabel(proposal.from_team_id) === userTeam();
   return {without: players(userIsFrom ? proposal.from_assets : proposal.to_assets), adding: players(userIsFrom ? proposal.to_assets : proposal.from_assets)};
 }
 async function loadCounterFit() {
-  if (state.simulationRunning || state.tradeTalkCounter) return;
+  if (state.simulationRunning) return;
   const request = tradeCounterRequest();
   if (!request || (!request.without.length && !request.adding.length)) return;
   const key = tradeFitKey(request);
@@ -2118,7 +2126,7 @@ function tradeFitMapHtml(request) {
   return "";
 }
 async function loadTradeFitMap(request) {
-  if (state.simulationRunning || state.tradeTalkCounter || !globalThis.TradeFit) return;
+  if (state.simulationRunning || !globalThis.TradeFit) return;
   const key = tradeFitKey(request);
   if (state.tradeFitMap?.key === key && state.tradeFitMap.status === "loading") return;
   const map = {key, status: "loading"};
@@ -2149,8 +2157,9 @@ function tradeFitOfferCard(html, offer) {
 // What the counter changes in the fit versus your own offer: the clear lines one has and the other doesn't.
 function tradeFitDifferences(own, counter) {
   const mine = new Set(globalThis.RosterFit?.loudTexts(own) || []), theirs = new Set(globalThis.RosterFit?.loudTexts(counter) || []);
-  return [...[...theirs].filter(text => !mine.has(text)).map(text => `With their counter: ${text}.`),
-    ...[...mine].filter(text => !theirs.has(text)).map(text => `Their counter avoids: ${text}.`)];
+  const word = globalThis.TradeOffer?.theirTable?.() ? "their offer" : "their counter";   // PASS61-DESK: in a conversation
+  return [...[...theirs].filter(text => !mine.has(text)).map(text => `With ${word}: ${text}.`),
+    ...[...mine].filter(text => !theirs.has(text)).map(text => `${word[0].toUpperCase()}${word.slice(1)} avoids: ${text}.`)];
 }
 function tradeCounterFitHtml() {
   const own = tradeFitCurrent().fit, counter = state.tradeCounterFit;
@@ -2172,7 +2181,7 @@ function tradeFitRefresh() {
 // After the trade page is drawn: put the hint and the counter lines in their places and fetch what they need. PASS 6:
 // the steps bar holds the Fit map for the deal as it stands (read a moment after the deal stops changing).
 function tradeFitAfterRender(body, view) {
-  if (state.tradeTalkCounter || state.tradeTab !== "builder") return;
+  if (state.tradeTab !== "builder") return;
   if (globalThis.TradeFit) {
     const request = tradeFitRequest();
     TradeFit.prefetch(request);

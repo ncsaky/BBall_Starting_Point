@@ -583,11 +583,15 @@ def undress(save: dict[str, Any], runtime: dict[str, Any], dressed: list[tuple[s
             store(save).setdefault("limit_reached", []).append(
                 {"player_id": pid, "name": rec.get("name"), "team_id": tid, "season": season, "date": day,
                  "active_games": games[season]})
-            from .save import add_news
-            add_news(save, "roster_move", f"{rec.get('name')} has reached his two-way active-game limit "
-                                          f"({games[season]} games); he stays with the G League affiliate unless "
-                                          f"{str(tid).replace('team_', '').upper()} converts his contract.",
-                     date_value=day)
+            from .save import add_news, human_controlled_team_ids
+            headline = (f"{rec.get('name')} has reached his two-way active-game limit ({games[season]} games); he stays "
+                        f"with the G League affiliate unless {str(tid).replace('team_', '').upper()} converts his contract.")
+            add_news(save, "roster_move", headline, date_value=day)
+            if tid in set(human_controlled_team_ids(save)):   # PASS61-MONEY: yours: a notice, and a watched sim stops
+                from .contract_talks import contract_result
+                contract_result(save, {"player_id": pid, "player_name": rec.get("name"), "team_id": tid, "kind": "two_way"},
+                                day, "two_way_limit", headline, title=f"{rec.get('name')} reached his two-way limit",
+                                line="Convert his contract, or he stays with the G League affiliate.", news=False)
 
 
 def refresh_ratings(active: dict[str, Any], save: dict[str, Any], *, teams: set[str] | None = None) -> None:

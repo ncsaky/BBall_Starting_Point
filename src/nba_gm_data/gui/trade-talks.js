@@ -28,6 +28,11 @@
    when it wants one of yours, and its ways out) instead of ending. A talk the other side ends (it walked out, the deal
    changed) stays in the inbox, closed, with its last words, until you close it or the window. A move that changed
    your standing with that GM says so under its answer (`note` on the line); a trade made says how it left him.
+
+   PASS61-DESK: one negotiation in one place. "Open in Trade Room" on a card (and its Counter / Change offer / Make an
+   offer / Edit, and a call you place) opens the conversation in the Trade Room's Builder through TradeOffer.open
+   (trade-offer.js): the thread, the first offer and every move beside the deal, which is changed in the tiles and
+   sent from there. The inbox keeps its moves; `parts` lends the column the card's own pieces.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -112,6 +117,12 @@
   };
 
   function movesMarkup(talk) {
+    const out = movesList(talk);
+    return out.length ? `<div class="tt-moves tt-main">${out.join("")}</div>` : "";
+  }
+
+  // The buttons for the moves open now (the card's row, and the Trade Room's column: PASS61-DESK).
+  function movesList(talk) {
     const moves = new Set(talk.moves || []);
     const buy = talk.kind === "buy";
     const multi = talk.kind === "multi";
@@ -122,7 +133,7 @@
       if (moves.has("walk_away")) out.push(button(talk.stage === "offer" && agreed ? "Withdraw" : "End talks", "walk_away", {text: true, title: "He remembers an offer you withdraw."}));
       if (moves.has("make_offer")) out.push(builderButton(talk.stage === "offer" ? (agreed ? "Change offer" : "Edit") : "Change offer", talk.stage !== "offer"));
       if (moves.has("accept")) out.push(button(agreed ? "Accept trade" : "Accept counter", "accept", {primary: true, disabled: (talk.current?.legality?.status || "legal") !== "legal"}));
-      return out.length ? `<div class="tt-moves tt-main">${out.join("")}</div>` : "";
+      return out;
     }
     if (talk.stage === "opener") {
       const tiles = talk.options || [];
@@ -153,7 +164,7 @@
       if (moves.has("make_offer")) out.push(builderButton(talk.table === "agreed" ? "Change offer" : "Counter"));
       if (moves.has("accept")) out.push(button("Accept trade", "accept", {primary: true, disabled: !legal}));
     }
-    return out.length ? `<div class="tt-moves tt-main">${out.join("")}</div>` : "";
+    return out;
   }
 
   function packageMarkup(talk) {
@@ -206,7 +217,7 @@
     const team = talk.partner_abbrev || "";
     // PASS3-1214: a closed card is "is-ended", not "is-over" (glass-clear.css turns any .is-over in a pop-up red).
     return `<article class="incoming-offer trade-talk is-${attr(talk.stage === "over" ? "ended" : talk.stage)}${talk.origin === "call" ? " is-call" : ""}" data-talk-index="${index}" data-talk-id="${attr(offer.proposal?.id || offer.id || "")}">
-      <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong>${feelMarkup(talk.standing)}</div>${chip(talk)}</header>
+      <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong>${feelMarkup(talk.standing)}</div><span class="tt-head-end">${chip(talk)}${talk.stage === "over" ? "" : `<button type="button" class="tr-text-button tt-open" data-talk-open title="The conversation beside the deal, to change and answer there">Open in Trade Room</button>`}</span></header>
       ${threadMarkup(talk, team)}
       ${(talk.stage === "opener" && talk.kind !== "multi") || (talk.stage === "build" && talk.origin !== "call") ? optionsMarkup(talk) : ""}
       ${packageMarkup(talk)}
@@ -229,7 +240,9 @@
         openElse(card, offers[Number(card?.dataset.talkIndex)]);
       });
     });
-    root.querySelectorAll(".trade-talk [data-talk-build]").forEach((btn) => {
+    // PASS61-DESK: Counter, Change offer, Make an offer and "Open in Trade Room" all open the conversation in the
+    // Trade Room, beside the deal (trade-offer.js).
+    root.querySelectorAll(".trade-talk [data-talk-build], .trade-talk [data-talk-open]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const card = btn.closest("[data-talk-index]");
         openInBuilder(offers[Number(card?.dataset.talkIndex)]).catch((error) => g("showToast")?.(error.message || "Could not load the rosters.", true));
@@ -386,104 +399,16 @@
     }
   }
 
-  // ---------------------------------------------------------------- your own package (TALKS-YOU-CALL)
-  // Counter, Change offer and Make an offer open the deal in the Trade Builder, both teams' full lists and no cap on
-  // pieces a side (UI notes Dec 11: "Clicking counter should open the deal in the trade builder"; "I unchecked an asset
-  // to pick another and was not allowed due to the 5 asset limit"). The builder's Send counter button puts it back on
-  // the table here as your offer in these talks, so their answer, patience and standing work as before.
-  function talkSides(offer) {
-    const talk = offer.talk || {};
-    if (talk.kind === "offer") return offerSides(offer);
-    const first = offer.proposal || {};
-    const userId = first.from_team_id === talk.partner_id ? first.to_team_id : first.from_team_id;
-    const subject = String(talk.chosen || talk.subject_id || "");
-    const mine = [], theirs = [];
-    const current = talk.current?.proposal;
-    for (const [team, assets] of current ? [[current.from_team_id, current.from_assets], [current.to_team_id, current.to_assets]] : []) {
-      for (const asset of assets || []) {
-        const id = String(asset.id || asset.value || "");
-        if (id) (team === userId ? mine : theirs).push({kind: asset.kind || "player", id});
-      }
-    }
-    // The player the talks are about is always in the deal, on his own side (trade_talks.your_package keeps him there).
-    const side = talk.kind === "buy" ? mine : theirs;
-    if (subject && !mine.concat(theirs).some((asset) => asset.id === subject)) side.unshift({kind: "player", id: subject});
-    return {mine, theirs, subject, subjectSide: talk.kind === "buy" ? "from" : "to"};
-  }
-
-  // PASS6-NEGO: your offer talk: the deal on the table (his counter), else the offer you made.
-  function offerSides(offer) {
-    const talk = offer.talk || {};
-    const deal = talk.current?.proposal || talk.offered || offer.proposal || {};
-    const mine = [], theirs = [];
-    for (const [team, assets] of [[deal.from_team_id, deal.from_assets], [deal.to_team_id, deal.to_assets]]) {
-      for (const asset of assets || []) {
-        const id = String(asset.id || asset.value || "");
-        if (id) (team === talk.partner_id ? theirs : mine).push({kind: asset.kind || "player", id});
-      }
-    }
-    return {mine, theirs, subject: "", subjectSide: ""};
-  }
-
+  // ---------------------------------------------------------------- the Trade Room (PASS61-DESK)
+  // Counter, Change offer, Make an offer and "Open in Trade Room" open the conversation in the Trade Room's Builder:
+  // the deal on the table in the tiles, both teams' full lists and no cap on pieces a side (UI notes Dec 11), the thread
+  // and the moves beside it. Pass 6's round trip (a counter mode in the Builder, then back to this inbox for the answer)
+  // is gone: the answer comes back in the same place.
   async function openInBuilder(offer) {
-    if (!offer || !g("openTradeRoomModal")) return;
-    const talk = offer.talk || {};
-    const partner = talk.partner_abbrev || "";
-    const sides = talkSides(offer);
-    if (talk.kind === "offer") {
-      // Your offer goes back to the Builder as it is; Make offer sends the changed one into the same talks.
-      state.tradeAdditionalTeams = [];
-      state.tradeExtraSelections = {};
-      state.tradeAssetRoutes = {};
-      state.tradePickRules = [];
-      await g("openTradeRoomModal")("builder", {targetTeam: partner});
-      if (state.modal?.kind !== "tradeRoom" || state.tradePartner !== partner) return;
-      state.selectedFrom = g("hydrateTradeSelection")(sides.mine, state.data.tradeUser);
-      state.selectedTo = g("hydrateTradeSelection")(sides.theirs, state.data.tradePartner);
-      state.tradeCandidate = null;
-      state.tradeView = "deal";
-      g("renderTradeRoom")?.();
-      return;
-    }
-    state.tradeAdditionalTeams = [];
-    state.tradeExtraSelections = {};
-    state.tradeAssetRoutes = {};
-    state.tradePickRules = [];
-    // PASS3-1214: opening: no price of theirs on the table yet (your first offer, not a counter).
-    const counter = {proposalId: String(offer.proposal?.id || offer.id || ""), partner, subject: sides.subject,
-      subjectSide: sides.subjectSide, opening: talk.stage !== "offer"};
-    await g("openTradeRoomModal")("builder", {targetTeam: partner, talkCounter: counter});
-    if (state.modal?.kind !== "tradeRoom" || state.tradePartner !== partner) return;
-    state.selectedFrom = g("hydrateTradeSelection")(sides.mine, state.data.tradeUser);
-    state.selectedTo = g("hydrateTradeSelection")(sides.theirs, state.data.tradePartner);
-    state.tradeCandidate = null;
-    state.tradeView = "deal";
-    g("renderTradeRoom")?.();
-  }
-
-  // The builder's two buttons in counter mode: back to the talks as they were, or send the deal as your offer.
-  async function backToTalks(proposalId) {
-    state.tradeTalkCounter = null;
-    await g("openTradeOffersModal")?.();
-    const card = document.querySelector(`.trade-talk[data-talk-id="${CSS.escape(proposalId || "")}"]`);
-    card?.scrollIntoView?.({block: "nearest"});
-    return card;
-  }
-
-  async function sendCounter() {
-    const counter = state.tradeTalkCounter;
-    if (!counter || busy) return;
-    const ids = (list, subjectSide) => list.filter((asset) => !(subjectSide && String(asset.id) === counter.subject))
-      .map((asset) => ({kind: asset.kind || "player", id: String(asset.id || asset.value)}));
-    const extra = {send: ids(state.selectedFrom || [], counter.subjectSide === "from"), receive: ids(state.selectedTo || [], counter.subjectSide === "to")};
-    if (!extra.send.length && !extra.receive.length) return g("showToast")?.("Add something to the deal first.", true);
-    const answer = await send({id: counter.proposalId, proposal: {id: counter.proposalId}, talk: {partner_abbrev: counter.partner}}, "make_offer", extra);
-    // An offer that closed meanwhile (PASS1-1213) has no talks to go back to: the reason is already on screen, and the
-    // builder leaves its counter mode for the offers that are still open (pass 1 review).
-    if ((answer?.status === "unavailable" && answer.closed !== false) || answer?.status === "not_found") { await backToTalks(""); return; }
-    // Back to the talks, with their answer at the bottom of the thread.
-    const card = await backToTalks(counter.proposalId);
-    card?.classList.add("is-fresh");
+    if (!offer) return false;
+    const opened = await globalThis.TradeOffer?.open?.(offer);
+    if (!opened && state.modal?.kind !== "tradeRoom") g("showToast")?.("That conversation could not be opened.", true);
+    return opened;
   }
 
   // ---------------------------------------------------------------- calls (TALKS-YOU-CALL)
@@ -519,6 +444,8 @@
       return result;
     }
     closeCallMenu();
+    // PASS61-DESK: the call opens in the Trade Room, its answer beside the deal; the inbox when that can't be.
+    if (result.proposal_id && await globalThis.TradeOffer?.open?.(String(result.proposal_id))) return result;
     if (state.modal?.kind === "tradeOffers") showInbox(remaining);
     else await g("openTradeOffersModal")?.();
     const card = document.querySelector(`.trade-talk[data-talk-id="${CSS.escape(result.proposal_id || "")}"]`);
@@ -565,5 +492,8 @@
   });
   document.addEventListener?.("keydown", (event) => { if (event.key === "Escape") closeCallMenu(); });
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, sendCounter, backToTalks};
+  // The card's own pieces, for the conversation in the Trade Room (trade-offer.js panel).
+  const parts = {logo, chip, feelMarkup, lineMarkup, movesList, declineList};
+
+  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts};
 })();

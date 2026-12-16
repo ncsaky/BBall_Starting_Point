@@ -165,8 +165,8 @@ function toggleAsset(side, kind, id) {
   else {
     if (state.tradeTab === "finder" && list.filter((item) => !item._with_pick).length >= 5) return showToast("Trade Finder can search up to five assets at once.", true);
     state.tradeFreshAsset = `${side}:${asset.kind}:${asset.id}`;
-    // Trade talks take plain picks: no protections while countering.
-    if (state.tradeTab !== "finder" && !state.tradeTalkCounter && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
+    // PASS61-DESK: protections and swap rights in talks too (a counter carries its conditions).
+    if (state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
     list.push({
       ...asset,
       kind: asset.kind,
@@ -208,10 +208,11 @@ function selectedList(side) {
   return side === "from" ? state.selectedFrom : state.selectedTo;
 }
 
-// Countering in trade talks: the player the talks are about stays in the deal (trade_talks.your_package keeps him).
+// In trade talks the player the talks are about stays in the deal (trade_talks.your_package keeps him). PASS61-DESK:
+// the conversation open in the Builder says who he is and on which side (TradeOffer.subject, trade-offer.js).
 function isTalkSubject(side, id) {
-  const counter = state.tradeTalkCounter;
-  return Boolean(counter && side === counter.subjectSide && String(id) === String(counter.subject));
+  const lock = globalThis.TradeOffer?.subject?.();
+  return Boolean(lock && side === lock.side && String(id) === String(lock.id));
 }
 
 function talkSubjectLocked(side, id) {
@@ -261,17 +262,25 @@ function tradeReadout(candidate, waiting = "Not asked yet") {
   const canApply = legal === "legal" && partners.length > 0 && partners.every(row => row.accepted);
   const counter = canApply ? "" : tradeCounterOffer(candidate.counter_offer, candidate.counter_closed);
   const hasCounter = !canApply && Boolean(candidate.counter_offer?.proposal && !candidate.counter_offer.proposal.transfers);
-  const score = canApply ? 72 : legal === "legal" ? 30 : null;
+  // PASS61-DESK: a team another person runs (multiplayer) keeps its numbers, as before Pass 6: its margin over its
+  // price moves the needle and is said. A computer team's stay out (Pass 6).
+  const person = row => !row.willingness_hidden && typeof tradePeopleRun === "function" && tradePeopleRun(row.perspective_team_id);
+  const margins = partners.length && partners.every(person) ? partners.map(tradeMarginOf).filter(value => value !== null) : [];
+  const margin = margins.length ? Math.min(...margins) : null;
+  // PASS1-1213: a team that says no never has the needle in the green, even when the value clears its line.
+  const rawScore = margin === null ? (canApply ? 72 : legal === "legal" ? 30 : null) : Math.max(2, Math.min(98, 50 + margin * 4.5));
+  const score = rawScore !== null && !canApply && margin !== null ? Math.min(rawScore, 44) : rawScore;
   const refusal = partners.map(row => row.value_line_refusal).find(Boolean);
   const tone = legal !== "legal" ? "blocked" : canApply ? "yes" : hasCounter ? "counter" : "no";
   const word = legal !== "legal" ? "Not possible" : canApply ? (partners.length > 1 ? "All accept" : "Accepts") : hasCounter ? "Counters" : "Declines";
   const issues = [...(candidate.legality?.issues || []), ...(candidate.legality?.manual_review || [])];
-  const reasons = partners.flatMap(row => row.decision_reasons || []).filter(reason => !/^net value/i.test(String(reason)));
+  const reasons = partners.flatMap(row => (row.decision_reasons || []).filter(reason => person(row) || !/^net value/i.test(String(reason))));
   const line = legal !== "legal" ? textValue(issues[0] || "A trade rule blocks this deal.")
     : candidate.final_declined ? "Final offer declined."
     : !canApply && refusal ? textValue(refusal)
+    : margin !== null && !(!canApply && margin >= 0 && reasons.length) ? `${Math.abs(margin).toFixed(1)} ${margin >= 0 ? "above" : "short of"} their price`
     : !canApply && reasons.length ? textValue(reasons[0]) : "";
-  const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span></li>`).join("")}</ul>` : "";
+  const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span>${tradeMarginMark(row, person(row))}</li>`).join("")}</ul>` : "";
   const details = [
     tradeLegalityBadge(candidate),
     tradeLegalityIssues(candidate),
@@ -291,6 +300,31 @@ function tradeReadout(candidate, waiting = "Not asked yet") {
     </div>`;
 }
 
+// PASS61-DESK: teams other people run (multiplayer). Their numbers are theirs to see in a deal with you, as before
+// Pass 6; only computer teams' willingness is kept back (the server hides it: trade_offers.hide_willingness).
+function tradePeopleRun(team) {
+  const managers = (typeof state !== "undefined" ? state.multiplayer?.league?.managers : null) || [];
+  const label = value => (typeof teamLabel === "function" ? teamLabel(value) : value);
+  return Boolean(team) && managers.some(row => row.team_id && (row.team_id === team || label(row.team_id) === label(team)));
+}
+
+// One team's value margin over its price: what it gets minus what it gives (plus strategy and its manager's lean),
+// against the price the deal needs; null when its numbers are not in the answer.
+function tradeMarginOf(row) {
+  const notes = String(row.notes || "");
+  const read = pattern => { const match = notes.match(pattern); return match ? Number(match[1]) : null; };
+  const known = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+  const net = known(row.net_value) ?? read(/net\s+([+-]?\d+(?:\.\d+)?)/i);
+  const threshold = row.incoming_asset_value == null ? read(/threshold\s+([+-]?\d+(?:\.\d+)?)/i) ?? known(row.acceptance_threshold) : known(row.acceptance_threshold);
+  return net !== null && threshold !== null ? net - threshold : null;
+}
+
+function tradeMarginMark(row, shown) {
+  if (!shown) return "";
+  const margin = tradeMarginOf(row);
+  return `<em>${margin === null ? "—" : `${margin >= 0 ? "+" : "−"}${Math.abs(margin).toFixed(1)}`}</em>`;
+}
+
 // PASS6-NEGO: the private read (trade_offers.private_read). A deal the rules block says so first, then how he would
 // see it if it were legal.
 function tradeReadMarkup(candidate, read, dial) {
@@ -301,7 +335,10 @@ function tradeReadMarkup(candidate, read, dial) {
   const word = textValue(read.word || "");
   const teams = read.teams || [];
   const ifLegal = !legal && read.if_legal ? `<span class="tr-answer-if">If it were legal: <b>${escapeHtml(textValue(read.if_legal))}</b></span>` : "";
-  const many = teams.length > 1 ? `<ul class="tr-answer-teams">${teams.map(row => `<li class="is-${escapeAttr(row.band)}"><b>${escapeHtml(row.abbrev || teamLabel(row.team_id))}</b><span>${escapeHtml(textValue(row.word))}</span></li>`).join("")}</ul>` : "";
+  // PASS61-DESK: a team another person runs is not read: its own answer and numbers are listed with the others.
+  const people = (candidate.evaluations || []).filter(row => row.perspective_team_id && !row.willingness_hidden && typeof tradePeopleRun === "function" && tradePeopleRun(row.perspective_team_id));
+  const peopleRows = people.map(row => `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span>${tradeMarginMark(row, true)}</li>`).join("");
+  const many = teams.length + people.length > 1 ? `<ul class="tr-answer-teams">${teams.map(row => `<li class="is-${escapeAttr(row.band)}"><b>${escapeHtml(row.abbrev || teamLabel(row.team_id))}</b><span>${escapeHtml(textValue(row.word))}</span></li>`).join("")}${peopleRows}</ul>` : "";
   const notes = [...new Set(teams.flatMap(row => [row.market, row.memory]).filter(Boolean))];
   const known = [...new Set(teams.map(row => `${row.abbrev}: ${String(row.precision_words || "").toLowerCase()}`))];
   const remembered = read.remembered || [];
@@ -1001,7 +1038,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
     // The raw bracketed wording is dropped once it is spelled out.
     const detailText = [spelled, choice && String(pick.full || "").includes(pick.note) ? "" : pick.full].filter(Boolean).filter((text, index, all) => all.indexOf(text) === index);
     const details = detailText.length ? `<details class="tr-tile-details"><summary>Details</summary>${detailText.map(text => `<p>${escapeHtml(text)}</p>`).join("")}</details>` : "";
-    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && !state.tradeTalkCounter && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
+    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
   }
   const overall = tradeKnownNumber(asset.overall ?? asset.ratings?.overall);
   const roles = typeof playerRoleChip === "function" && (asset.primary_off_role || asset.primary_def_role) ? `<span class="tr-role-pair">${playerRoleChip(asset.primary_off_role)}${playerRoleChip(asset.primary_def_role)}</span>` : "";
@@ -1009,8 +1046,9 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
   void roles;
   const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
-  // PASS6-PLAN: a player coming to you in a two-team deal you are building can be sent straight on (trade-help.js).
-  const redirect = removeSide === "to" && !routeFrom && state.modal?.kind === "tradeRoom" && state.tradeTab === "builder" && state.tradeView === "deal" && !state.tradeTalkCounter
+  // PASS6-PLAN: a player coming to you in a two-team deal you are building can be sent straight on (trade-help.js);
+  // PASS61-DESK: in talks too (their offer, their counter): the third team joins the deal you send back.
+  const redirect = removeSide === "to" && !routeFrom && state.modal?.kind === "tradeRoom" && state.tradeTab === "builder" && state.tradeView === "deal"
     ? globalThis.TradeHelp?.redirectControl?.(asset) || "" : "";
   return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}${tradeHoldMark(asset)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}${redirect}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && (state.tradeTab === "finder" ? state.tradeFinderView === "results" && !removeSide : state.tradeView === "deal")) ? offerReadout(asset) : ""}</li>`;
 }
@@ -1137,7 +1175,9 @@ function tradeEvaluationPanel(row) {
   // checks, talks and offers to you; a Trade Finder deal still carries them for its own tools.
   const userId = typeof state !== "undefined" ? state.home?.save?.user_team?.id : undefined;
   const own = row.perspective_team_id === userId || (typeof userTeam === "function" && teamLabel(row.perspective_team_id) === userTeam());
-  if (row.willingness_hidden || (row.perspective_team_id && !own)) return tradePartnerPanel(row);
+  // PASS61-DESK: a team another person runs (multiplayer) keeps its numbers, as before Pass 6.
+  const person = typeof tradePeopleRun === "function" && tradePeopleRun(row.perspective_team_id);
+  if (row.willingness_hidden || (row.perspective_team_id && !own && !person)) return tradePartnerPanel(row);
   const net = tradeKnownNumber(row.net_value);
   const decision = String(row.decision || "").toLowerCase();
   const legality = String(row.legality_status || "legal").toLowerCase();

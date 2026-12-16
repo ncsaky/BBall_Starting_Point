@@ -120,13 +120,29 @@ test('a trade made says how it left that GM', async () => {
   assert.deepEqual(ctx.toast, ["Trade completed. DEN's GM feels he got the worse of it (D for his side).", false]);
 });
 
-test('Make an offer opens the builder as your first offer when no price is on the table', async () => {
+test('Make an offer opens the talk in the Trade Room: no price yet, the player it is about in the deal', async () => {
+  // PASS61-DESK: no counter mode and no round trip: the conversation opens beside the deal (trade-offer.js).
   const ctx = load();
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui', 'trade-offer.js'), 'utf8'), ctx);
+  Object.assign(ctx, {userTeam: () => 'WAS', teamLabel: (t) => String(t || '').replace('team_', '').toUpperCase(),
+    hydrateTradeSelection: (specs) => specs.map((s) => ({...s})), loadTradeRoomAssets: async () => true, renderTradeRoom: () => {},
+    tradePickRulesRequest: () => [], tradeAssetDestination: (team) => (team === 'WAS' ? ctx.state.tradePartner : 'WAS'),
+    tradeWorkspaceParticipants: () => [{team: 'WAS', side: 'from', selected: ctx.state.selectedFrom || []}, {team: ctx.state.tradePartner, side: 'to', selected: ctx.state.selectedTo || []}]});
   let opened = null;
-  ctx.openTradeRoomModal = async (view, options) => { opened = options; ctx.state.modal = {kind: 'other'}; };
-  await ctx.TradeTalks.openInBuilder(shopping);
-  assert.equal(opened.targetTeam, 'DEN');
-  assert.deepEqual(JSON.parse(JSON.stringify(opened.talkCounter)), {proposalId: 's1', partner: 'DEN', subject: 'a1', subjectSide: 'to', opening: true});
-  await ctx.TradeTalks.openInBuilder({proposal: {id: 's1'}, talk: {...shopping.talk, stage: 'offer', current: {proposal: {from_team_id: 'den', to_team_id: 'was', from_assets: [{id: 'a1', kind: 'player'}], to_assets: []}}}});
-  assert.equal(opened.talkCounter.opening, false);
+  ctx.openTradeRoomModal = async (tab, options) => {
+    opened = options; ctx.state.modal = {kind: 'tradeRoom'}; ctx.state.tradeTab = tab; ctx.state.tradeNego = options.nego; await options.prepare();
+  };
+  assert.equal(await ctx.TradeTalks.openInBuilder(shopping), true);
+  assert.equal(opened.nego.id, 's1');
+  assert.equal(opened.nego.partner, 'DEN');
+  assert.equal(ctx.state.tradeView, 'deal');
+  assert.deepEqual([...ctx.state.selectedTo.map((a) => a.id)], ['a1'], 'the player it is about, on his side');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.TradeOffer.subject())), {id: 'a1', side: 'to'});
+  // A price on the table: its deal is what the tiles hold.
+  const priced = {proposal: {id: 's1'}, talk: {...shopping.talk, stage: 'offer', moves: ['accept', 'ask_more', 'walk_away', 'make_offer'],
+    table_deal: {from_team_id: 'team_den', to_team_id: 'team_was', from_assets: [{id: 'a1', kind: 'player'}], to_assets: [{id: 'b2', kind: 'pick'}]}}};
+  ctx.state.modal = null;
+  await ctx.TradeTalks.openInBuilder(priced);
+  assert.deepEqual([...ctx.state.selectedFrom.map((a) => a.id)], ['b2']);
+  assert.equal(ctx.TradeOffer.edited(), false);
 });

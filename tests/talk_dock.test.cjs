@@ -132,7 +132,8 @@ function realMarkup(patch) {
 // moves for the dock, so the sim buttons stay (an extension talk still hides them through data-ct-nosim).
 const pinned = (html) => {
   const bar = html.slice(html.indexOf('data-ct-bar'));
-  const main = bar.match(/<button[^>]*class="ct-main cx-main"[^>]*data-ct-act="([a-zA-Z]+)"[^>]*data-ct-main( disabled)?[^>]*>([^<]*)</);
+  // The bar's main move is its data-ct-main button (a quieter chip while his counter stands: Pass 6.1).
+  const main = bar.match(/<button[^>]*class="(?:ct-main cx-main|ui-command cx-chip o3-send)"[^>]*data-ct-act="([a-zA-Z]+)"[^>]*data-ct-main( disabled)?[^>]*>([^<]*)</);
   return {main: main ? `${main[1]}:${main[3]}${main[2] ? " (off)" : ""}` : null,
     more: [...bar.matchAll(/role="menuitem" class="cx-item" [^>]*>([^<]*)</g)].map((m) => m[1]),
     final: /data-ct-final/.test(bar), docked: /data-dock="/.test(html)};
@@ -149,24 +150,36 @@ test("before talks: the bar offers wait, ask his price and make the first offer;
   assert.match(bar, /data-ct-first><span>Make the first offer<\/span>/);
   assert.deepEqual(pinned(html), {main: null, more: [], final: false, docked: false});
 });
-test("an open talk with his counter: send is the main move; take his, make it final and step away stand beside it", () => {
+test("an open talk with his counter: Accept his counter is the primary move beside his figure; a new offer is the quieter one", () => {
   const html = realMarkup({status: "open", stage: "open:1", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
   const bar = pinned(html);
-  // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
+  // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2), and it is a chip.
   assert.equal(bar.main, "send:Send new offer");
-  assert.ok(bar.more.some((x) => /^Take his/.test(x)));
+  assert.match(html, /class="ui-command cx-chip o3-send" data-ct-act="send" data-ct-main/);
+  // Pass 6.1: one way to take his counter, the same label in every kind of talks, beside his counter's figure and terms.
+  const sides = html.slice(html.indexOf('class="o3-sides"'), html.indexOf('class="o3-side is-him"'));
+  assert.match(sides, /<button type="button" class="ct-main cx-main o3-accept" data-ct-act="accept" title="Signs now on exactly his terms">Accept his counter<\/button>/);
+  assert.equal((html.match(/data-ct-act="accept"/g) || []).length, 1, "taking his counter is not repeated under More");
+  assert.ok(!bar.more.some((x) => /^Take his|Accept/.test(x)));
+  assert.doesNotMatch(html, /data-ct-useterms|Use his terms/);
   assert.ok(bar.final, "Make it final beside the main button");
   assert.ok(bar.more.includes("Step away"));
   assert.ok(bar.more.length <= 4);
-  assert.match(html, /data-ct-useterms/, "Use his terms turns the form into his counter");
   assert.match(html, /data-ct-aav/, "the salary box stays in the page");
+  assert.match(html, /data-o3-compare/, "the comparables are in the same view as the offer");
+  assert.doesNotMatch(html, /data-ct-panel="compare"/, "no separate comparables tab");
+  // While an offer of yours waits for his answer there is nothing to accept.
+  const waiting = realMarkup({status: "waiting", stage: "waiting", waiting: {until: "Oct 22", untilDate: "2026-10-22"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27"}), moves: ["step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
+  assert.doesNotMatch(waiting, /data-ct-act="accept"/);
 });
 test("waiting: the main move rests and only step away is left; on hold: reopen; signed and over: none", () => {
   const waiting = realMarkup({status: "waiting", stage: "waiting", waiting: {until: "Oct 22", untilDate: "2026-10-22"}, lastOffer: offerOf(16.8, 3), moves: ["step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
   assert.deepEqual(pinned(waiting), {main: "send:Send offer (off)", more: ["Step away"], final: false, docked: false});
   const hold = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Jan 15", untilDate: "2027-01-15"}, moves: ["reopen"], thread: [{kind: "you", text: "Later.", offer: offerOf(16.8, 3)}]});
   assert.equal(pinned(hold).main, "reopen:Reopen talks");
-  assert.match(hold, /o3-panel--offer" data-ct-scroll><p class="o3-plain">He has stepped back from talks for now\.<\/p><\/div>/, "one plain line above the bar, no form");
+  // One plain line and the comparables (read-only), no form (Pass 6.1 keeps the comparables in view).
+  assert.match(hold, /o3-panel--offer" data-ct-scroll><p class="o3-plain">He has stepped back from talks for now\.<\/p><div class="o3-compare" data-o3-compare>/, "one plain line above the comparables, no form");
+  assert.doesNotMatch(hold, /data-ct-form|data-ct-aav/);
   // The stored reason is a key: it is said in words, never printed as is.
   const away = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Sep 2", untilDate: "2034-09-02", reason: "stepped_away"}, moves: ["reopen"]});
   assert.match(away, /<p class="o3-plain">You stepped away\. You can reopen talks any day\.<\/p>/);

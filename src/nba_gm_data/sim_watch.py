@@ -3,7 +3,9 @@
 - a chosen player gets hurt and will miss games: the sim stops at the end of that day, as the Stop button does;
 - an AI team sends them a trade offer: the sim's progress updates carry it, so it can be shown as it arrives;
 - one of their players (or a free agent) makes them an offer in contract talks (PASS6-CALL): his call, his answer
-  with a counter, a call back. The progress updates carry it and the sim stops at the end of that day.
+  with a counter, a call back. The progress updates carry it and the sim stops at the end of that day;
+- a result in their contract talks (PASS61-MONEY): a deal agreed on a later day, an answer without a counter, a lapse,
+  a deadline, a bid withdrawn. The progress updates carry each; one they can act on also stops the sim.
 
 All act only on a sim someone is watching (one with a Stop button). None changes a game or what the save records.
 """
@@ -197,8 +199,37 @@ def watch_talk_offer(save: dict[str, Any], alert: dict[str, Any]) -> None:
 
 
 def talk_stops() -> list[dict[str, Any]]:
-    """The offers in contract talks that arrived during this request's sim (empty when none did)."""
+    """The offers in contract talks that arrived during this request's sim, and the results the user can act on
+    (empty when none did)."""
     return list((watch_state() or {}).get("talks") or [])
+
+
+def watch_talk_result(save: dict[str, Any], alert: dict[str, Any]) -> None:
+    """PASS61-MONEY: a result in the user's contract talks came today (contract_talks.contract_result). The progress
+    updates carry it at once (the page shows it as a notice). One the user can act on (``stops``) is also one of the
+    sim's stops: it goes with the sim's result and a watched sim stops at the end of the day."""
+    state = watch_state()
+    if state is None:
+        return
+    emit_progress(save, "talks", talk_offers=[dict(alert)])
+    if alert.get("stops"):
+        state.setdefault("talks", []).append(dict(alert))
+        if watching_for_talks():
+            request_simulation_stop_from_game()
+
+
+def stopping(calls: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The offers and results among ``calls`` that stop a sim (an offer always does; a result when ``stops``)."""
+    return [call for call in calls if call.get("stops", True)]
+
+
+def talk_stop_reason(calls: Iterable[dict[str, Any]]) -> str:
+    """Why a run of market days stopped, in words: who called, then each result to act on."""
+    stops = stopping(calls)
+    names = " and ".join(dict.fromkeys(str(c.get("name") or "A player") for c in stops if not c.get("result")))
+    parts = [f"{names}'s agent called. Answer before the next market day."] if names else []
+    parts += [str(c.get("text") or "") for c in stops if c.get("result")]
+    return " ".join(part for part in parts if part)
 
 
 def watch_pocket_reminder(save: dict[str, Any], notice: dict[str, Any]) -> None:
