@@ -56,3 +56,10 @@ How (coordinator):
   simulation_progress.SimulationStop: by_user, shown; app_server marks Stop-button stops and sent updates;
   app_actions passes drop_unshown_first_day for plain interactive sims). tests/test_stop_first_day.py (10) pass;
   test_simulation_consistency + test_simulation_pace pass. Proof tool: output/p61-stop/tools/drop_proof.py.
+- Dec 15 23:10: same-seed proofs (one process, one shared league, runtime audit on; tools/drop_proof.py, logs
+  runs/proof2-*.log): Dec 19 week: dropped at the date / dropped just before the first game / stopped after the first
+  day then continued / run twice: all identical to straight through. Dec 23 -> 26 with Dec 24 (no games) dropped at
+  either safe point: identical. Feb 2 -> 5 (busiest market days) dropped Feb 3: identical. A dropped request leaves
+  every file of the save untouched (tools/drop_files.py: sizes, hashes, times). Found (not from this change): Feb 2 -> 5
+  stopped after Feb 3 then continued differs from straight through in one recorded number of one trade negotiation
+  (NOP-LAL over Noa Essengue, round gap 1.06 vs 0.55; trade_market.py observer); checking it on the old code.

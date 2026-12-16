@@ -2947,7 +2947,6 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
     simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     todays = [game for game in games
               if str(game.get("externalGameId")) not in simulated_game_ids]
-    drop_first_day_if_stopped()   # PASS61-STOP: the last point before the first game (no player moved for it yet)
     sitting = sit_players_who_played(save, runtime_canonical, context["schedule"], target)
     # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
     from .two_way import dress_for_games, undress
@@ -2956,6 +2955,9 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         game_id = str(game.get("externalGameId"))
         if game_id in simulated_game_ids:
             continue
+        # PASS61-STOP: before the first game (after it, a game has been shown and this does nothing). Dropping here
+        # leaves the players moved for tonight in this advance's own copies of the league and the save, never shared.
+        drop_first_day_if_stopped()
         result = play_save_game(context, game_id, effective_seed, save)
         record_game_result(save, canonical, game, result)
         add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
