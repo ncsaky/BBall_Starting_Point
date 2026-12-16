@@ -83,7 +83,22 @@
   function tiers(payload) {
     const rows = (payload.tiers || []).map((tier) => `<div class="tp-tier${tier.players.length ? "" : " is-empty"}"><h4>${esc(tier.label.replace(/^./, (c) => c.toUpperCase()))}</h4>
       <div class="tp-chips">${tier.players.map(chip).join("") || `<em>Nobody</em>`}</div></div>`).join("");
-    return `<section class="front-block tp-tiers"><h2><span>Core and roles</span></h2><div class="tp-tier-list">${rows}</div></section>`;
+    // PASS 6.1: this team's fit map, read for their roster as their coach plans it; the managed team stays yours.
+    const fit = globalThis.FitMap ? `<button type="button" class="tp-fit-open" data-tp-fit title="How their players fit together, from the game's own rules">Fit map<i aria-hidden="true">↗</i></button>` : "";
+    return `<section class="front-block tp-tiers"><h2><span>Core and roles</span>${fit}</h2><div class="tp-tier-list">${rows}</div></section>`;
+  }
+
+  // Their fit map in the game's window: the page steps aside while it is open and comes back when it closes. Nothing
+  // here changes Home or the team you manage (lineup_fit reads `team` only).
+  async function openFit(abbrev) {
+    if (!globalThis.FitMap || state.simulationRunning) return;
+    let read = null;
+    try { read = await globalThis.FitMap.load({team: abbrev}); } catch (error) { globalThis.showToast?.(error.message || "Could not read their fit.", true); return; }
+    if (!read || !isOpen() || shown?.team !== abbrev) return;
+    stepAside();
+    const name = read.team?.name || abbrev;
+    globalThis.FitMap.open({read, ids: Object.keys(read.players || {}), five: read.five?.ids || [], team: abbrev, layout: "team", foreign: true,
+      title: `${name}: fit map`, request: {team: abbrev}, fetch: (five, base) => globalThis.FitMap.load({team: abbrev, five, base})});
   }
 
   // Who this team has its history with (rivalries.py): each rival, why, and the regular-season series last year and this.
@@ -260,6 +275,7 @@
     }
     if (target === rootEl()) { close(); return; }
     if (target.closest("[data-tp-picks]") && shown) { openDraftPicksModal(shown.team); return; }
+    if (target.closest(`#${ROOT_ID} [data-tp-fit]`) && shown) { openFit(shown.team); return; }
     // A team in the page's own standings card opens that team.
     const inside = target.closest(`#${ROOT_ID} [data-front-team]`);
     if (inside) { open(inside.dataset.frontTeam); return; }

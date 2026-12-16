@@ -209,3 +209,35 @@ html body.unified-terminal-ui :is(#app, #modalRoot) button.fx-mark.fx-mark.fx-ma
 html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open { display: inline-flex; align-items: center; gap: 4px; min-height: 28px !important; padding: 0 var(--gm-space-3) !important; border: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent) !important; border-radius: var(--gm-radius-pill, 999px) !important; background: color-mix(in srgb, var(--gm-accent) 14%, transparent) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-decoration: none !important; cursor: pointer; }
 html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open:hover { background: color-mix(in srgb, var(--gm-accent) 28%, transparent) !important; }
 html body.unified-terminal-ui #modalRoot button.fx-trade-open.fx-trade-open > i { font-style: normal; color: var(--gm-accent); }
+
+/* ---- PASS 6.1 (user, Dec 15): a free map. Players are dragged from the roster onto the map and off it, and moved
+   anywhere on it (each with a button or a key too); a relationship's strength in its five sits under its sentence, and
+   one both fives have at another strength shows both. */
+.fx-node { touch-action: none; }
+.fx-map.is-dragging, .fx-map.is-dragging * { cursor: grabbing !important; }
+.fx-map.is-dragging .fx-wire { pointer-events: none; }
+.fx-node.is-moving { opacity: .9; }
+.fx-node.is-moving .fx-ring { stroke: #d4e4ff; stroke-width: 2.4; }
+.fx-map.is-off .fx-node.is-moving { opacity: .35; }
+.fx-node.is-target .fx-ring { stroke: var(--gm-accent, #7cc0ff); stroke-width: 3; }
+.fx-sky.is-drop { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gm-accent, #7cc0ff) 55%, transparent); }
+.fx-drag-ghost { position: fixed; z-index: 3100; padding: 6px 12px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: rgba(20, 26, 44, .96); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.fx-chip { display: inline-flex; flex: none; align-items: stretch; gap: 2px; }
+#modalRoot .fx-chip button.fx-in { border-top-right-radius: 4px; border-bottom-right-radius: 4px; cursor: grab; }
+#modalRoot .fx-chip button.fx-add { width: 26px; height: 40px; padding: 0; border: 1px solid var(--gm-line); border-radius: 4px var(--gm-radius-tile) var(--gm-radius-tile) 4px; background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-bold) 16px/1 var(--gm-font); cursor: pointer; }
+#modalRoot .fx-chip button.fx-add:hover { background: var(--gm-glass-button); border-color: var(--gm-line-strong); }
+#modalRoot .fx-chip button.fx-add:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+#modalRoot .fx-insight button.fx-take { margin-top: var(--gm-space-3); height: 26px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+#modalRoot .fx-insight button.fx-take:hover { background: var(--gm-glass-button); }
+.fx-insight .fx-amount { margin: 3px 0 0; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1.35 var(--gm-font); }
+.fx-insight .fx-amount.is-changed { display: flex; flex-wrap: wrap; gap: 2px var(--gm-space-3); }
+.fx-insight .fx-amount.is-changed b { color: var(--gm-ink-2); font-weight: var(--gm-weight-bold); }
+.fx-insight .fx-item.is-brief .fx-amount { margin-left: 23px; }
+.fx-flag.is-changed circle { fill: #f2c46d; }
+.fx-flag.is-changed path { stroke: #191c30; stroke-width: 1.8; }
+.fx-tip .fx-tip-amount { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); }
+/* Another team's page: the map for their roster (team-page.js, the Core and roles tab). */
+.tp-tiers > h2 { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-3); }
+html body.unified-terminal-ui .tp-tiers button.tp-fit-open { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 var(--gm-space-3); border: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent); border-radius: var(--gm-radius-pill); background: color-mix(in srgb, var(--gm-accent) 14%, transparent); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); text-transform: none; letter-spacing: 0; cursor: pointer; }
+html body.unified-terminal-ui .tp-tiers button.tp-fit-open:hover { background: color-mix(in srgb, var(--gm-accent) 28%, transparent); }
+html body.unified-terminal-ui .tp-tiers button.tp-fit-open > i { font-style: normal; color: var(--gm-accent); }
