@@ -24,6 +24,7 @@ from .app_actions import (
     AppActionError, dispatch_app_action, load_app_canonical,
     resolve_app_save_path, safe_filename, validate_app_save_paths, warm_recent_save,
 )
+from . import league_changes  # PASS61-STALE: the change counter on every answer
 from .problem_report import record_server_event
 from .request_lanes import USER, RequestLanes, lane_from_header
 from .save_recovery import MAX_ARCHIVE_BYTES, checkpoints_after
@@ -543,6 +544,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                     # (request_lanes.py).
                     with self._lane(lane_from_header(self.headers.get("X-NBA-GM-Lane"))):
                         started = time.perf_counter()
+                        league_changes.forget()
                         result = dispatch_app_action(
                             action,
                             action_payload,
@@ -555,9 +557,16 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                         result.pop("root", None)
                         result.pop("save_dir", None)
                         result["actions"] = ["list_saves", "runtime_status", "teams"]
+                    # PASS61-STALE: the league's change counter this answer was computed at (league_changes.py): the
+                    # page compares it with the newest it has seen, so an answer from before a move is never shown as
+                    # current, and a newer counter tells it to ask what moved.
+                    seq = league_changes.take()
                     held = test_answer_delay(action, self.headers.get("X-NBA-GM-Test-Delay"))
                     if held:
                         time.sleep(held)  # PASS61-STALE: tests only (off unless NBA_GM_TEST_ANSWER_DELAY is set)
+                    if seq is not None:
+                        self.write_json({"ok": True, "result": result, "league_seq": seq})
+                        return
             self.write_json({"ok": True, "result": result})
         except RequestRejected as exc:
             self.reject(exc)
