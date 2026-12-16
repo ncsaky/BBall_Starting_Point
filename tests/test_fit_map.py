@@ -247,7 +247,7 @@ class FitMapTests(unittest.TestCase):
                 self.assertNotIn("in volume", n["text"])
 
     def test_shared_shot_demand_stays_neutral(self):
-        self.assertIn("not a problem", FM.WHY["share"])
+        self.assertIn("cost nothing in themselves", FM.WHY["share"])
         for row in self.rows():
             if row["kind"] == "share":
                 self.assertNotRegex(row["text"].lower(), r"hurt|clash|conflict|worse|problem")
