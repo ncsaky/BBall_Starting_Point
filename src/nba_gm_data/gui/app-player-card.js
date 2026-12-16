@@ -1385,7 +1385,7 @@ async function advanceFreeAgency(mode) {
   const lastDay = result.room;
   // An agent called on the market's last day: his offer is good for today only, so the market waits here (review,
   // Dec 15: going straight on to late summer closed it unanswered). "Go to late summer" goes on.
-  if (done && calls.length && result.result?.status !== "late_summer") {
+  if (done && calls.some((row) => row.stops !== false) && result.result?.status !== "late_summer") {   // PASS61-MONEY: a result that only tells doesn't hold it
     await refreshDashboardAfterPhaseMutation("freeagency", result.room);
     showSimTalkNotices(calls);
     showToast("The last market day: an agent called. Answer him before going on to late summer.");
