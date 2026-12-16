@@ -79,19 +79,20 @@ const CASES = String.raw`
     again.remove();
   }
 
-  // 2. Taking his counter: "Use his terms" makes the main button "Take his counter"; one request, one sound.
+  // 2. Taking his counter (Pass 6.1): one primary button beside his counter's figure and terms; one request, one sound.
   {
     const el = host("p2");
     const calls = [];
     const d = deferred();
     el._ct = CT.mount(el, S("counter", "p2"), {acceptCounter: (...a) => { calls.push(a); return d.p; }}, {id: "p2", real: true});
-    el.querySelector("[data-ct-useterms]").click();
-    const take = el.querySelector("[data-ct-main]");
-    check("accept: his terms make the main move taking his counter", [take.dataset.ctAct, take.textContent], ["accept", "Take his counter"]);
+    const take = el.querySelector('.o3-sides [data-ct-act="accept"]');
+    check("accept: one primary button beside his counter", [take.textContent, take.classList.contains("ct-main"), el.querySelectorAll('[data-ct-act="accept"]').length], ["Accept his counter", true, 1]);
+    check("accept: sending a new offer is the quieter move", el.querySelector("[data-ct-main]").classList.contains("cx-chip"), true);
     take.click();
     take.click();
     check("accept: a double click sends once", calls.length, 1);
-    check("accept: the button reads as sent", el.querySelector("[data-ct-main]").textContent, "Acceptance sent");
+    check("accept: the button reads as sent", el.querySelector('.o3-sides [data-ct-act="accept"]').textContent, "Acceptance sent");
+    check("accept: the form rests meanwhile", el.querySelector("[data-ct-aav]").disabled, true);
     const before = deals();
     d.resolve({response: true, status: "signed", talks: S("signed-grudging", "p2")});
     await settle();
