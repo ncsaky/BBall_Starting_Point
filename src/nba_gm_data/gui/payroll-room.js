@@ -116,7 +116,7 @@
       ? ZONES.slice(1).map(([kind, , line]) => {
         const qo = Number(row.payroll_millions) - Number(row.apron_payroll_millions ?? row.payroll_millions);
         const was = Math.max(0, Number(row.lines?.[line]) - (line === "tax_line" ? before : before - qo));
-        return was > 0 && was <= scale && Math.abs(was - z[line]) > 0.05 ? `<i class="prm-ghost is-${kind}" style="left:${pct(was)}"></i>` : "";
+        return was > 0 && was <= Math.min(scale, z.end) && Math.abs(was - z[line]) > 0.05 ? `<i class="prm-ghost is-${kind}" style="left:${pct(was)}"></i>` : "";
       }).join("") : "";
     const e = row.extension;
     const ext = e?.eligible && Number(e.most_millions) > 0 ? `<i class="prm-ext" style="left:${pct(e.most_millions)}"></i>` : "";
@@ -191,7 +191,7 @@
     const inst = el.__prm, plan = inst.plan;
     if (!inst.opts.planner || !plan) return "";
     const d = inst.data?.draft && String(inst.data.draft.player_id) === String(plan.playerId) ? inst.data.draft : null;
-    const years = [1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="${n === plan.years}" data-prm-years="${n}">${n}</button>`).join("");
+    const years = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="g-plain" role="radio" aria-checked="${n === plan.years}" data-prm-years="${n}">${n}</button>`).join("");
     const verdict = !d ? "" : d.ok ? `<span class="prm-route">${esc(d.route_text || "")}</span>` : `<span class="prm-refused" role="alert">${esc(d.reason)}</span>`;
     return `<div class="prm-plan"><b title="${esc(plan.name)}">${esc(lastName(plan.name))}</b>
       <label class="prm-salary"><span>$</span><input type="number" min="0" step="0.5" value="${esc(Number(plan.aav).toFixed(1))}" data-prm-aav aria-label="First-year salary, millions" /><span>M ×</span></label>
@@ -233,12 +233,58 @@
           return `${seasonRow(group, data)}${group.map((r, i) => rowMarkup(r, scale, drafted, Boolean(inst.opts.planner), i % 2 === 1)).join("")}`;
         }).join("")}
       </div>
+      <div class="prm-curve" data-prm-curve></div>
       <div class="prm-tip" role="status" hidden></div>
     </section>`;
+    drawCurve(el, seasons[0], null);
     if (inst.pin) {
       const bar = [...el.querySelectorAll("[data-prm-bar]")].find((n) => n.dataset.prmBar === inst.pin);
       if (bar) showTip(el, bar, inst.pinX ?? null); else inst.pin = "";
     }
+  }
+
+  // ------------------------------------------------------------------------------------------ the tax curve
+  // The luxury tax a next deal adds that season, by its first-year salary (the server's tax table: the tax bill with
+  // repeat-taxpayer rates and the payout given up), each stretch in its zone's colour. Pointing at a bar marks that
+  // salary on it. One curve a season: every row of a season starts from the same payroll.
+  function drawCurve(el, season, at, words = "") {
+    const box = el.querySelector("[data-prm-curve]");
+    const rows = (el.__prm?.data?.players || []).filter((r) => r.season === season);
+    const host = el.querySelector(".prm");
+    host?.classList.remove("has-curve");
+    if (!box || !rows.length) { if (box) box.innerHTML = ""; return; }
+    const r0 = rows.reduce((a, b) => ((b.tax_table || []).length > (a.tax_table || []).length ? b : a));
+    const step = Number(r0.tax_step_millions) || 0.5, table = r0.tax_table || [];
+    const reach = Math.max(...rows.map((r) => zonesFor(r).end));
+    const n = Math.min(table.length - 1, Math.ceil(reach / step));
+    if (n < 2 || !(Number(table[n]) > 0.05)) { box.innerHTML = ""; return; }
+    const xmax = n * step, ymaxRaw = Math.max(...table.slice(0, n + 1).map(Number));
+    const yStep = [5, 10, 25, 50, 100, 200].find((s) => ymaxRaw / s <= 4) || 400, ymax = Math.ceil(ymaxRaw / yStep) * yStep;
+    const W = 460, H = 130, L = 40, R = 8, T = 8, B = 18;
+    const X = (v) => L + (v / xmax) * (W - L - R), Y = (v) => T + (1 - v / ymax) * (H - T - B);
+    const z = zonesFor(r0);
+    const cuts = [0, z.tax_line, z.first_apron, z.second_apron, Infinity];
+    const bands = ZONES.map(([kind], i) => {
+      const pts = [];
+      for (let k = 0; k <= n; k += 1) { const v = k * step; if (v >= cuts[i] - 1e-9 && v <= Math.min(cuts[i + 1], xmax) + 1e-9) pts.push([X(v), Y(Number(table[k]))]); }
+      if (pts.length < 2) return "";
+      const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      return `<polygon class="prm-cf is-${kind}" points="${pts[0][0].toFixed(1)},${Y(0).toFixed(1)} ${line} ${pts[pts.length - 1][0].toFixed(1)},${Y(0).toFixed(1)}"/><polyline class="prm-cl is-${kind}" points="${line}"/>`;
+    }).join("");
+    const yTicks = Array.from({length: Math.round(ymax / yStep) + 1}, (_, i) => i * yStep)
+      .map((v) => `<line class="prm-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="prm-yl" x="${L - 5}" y="${(Y(v) + 3.5).toFixed(1)}">${v ? `$${v}M` : "$0"}</text>`).join("");
+    const xStep = [5, 10, 25, 50].find((s) => xmax / s <= 5) || 100;
+    const xTicks = Array.from({length: Math.floor(xmax / xStep) + 1}, (_, i) => i * xStep)
+      .map((v) => `<text class="prm-xl" x="${X(v).toFixed(1)}" y="${H - 4}">${v ? `$${v}M` : "$0"}</text>`).join("");
+    let mark = "";
+    if (at != null && at >= 0 && at <= xmax + 1e-9) {
+      const k = Math.max(0, Math.min(n, Math.round(at / step))), v = Number(table[k]) || 0;
+      mark = `<line class="prm-at" x1="${X(k * step).toFixed(1)}" x2="${X(k * step).toFixed(1)}" y1="${T}" y2="${Y(0).toFixed(1)}"/><circle class="prm-dot" cx="${X(k * step).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5"/>`;
+    }
+    host?.classList.add("has-curve");
+    const head = words ? `<span class="prm-curve-read">${words}</span>` : `<b>Luxury tax a deal adds in ${esc(short(season))}</b><span>by his first-year salary</span>`;
+    box.innerHTML = `<div class="prm-curve-head">${head}</div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Luxury tax added in ${season}: ${money(table[n])} at a first-year salary of ${money(xmax)}`)}">${yTicks}${bands}${xTicks}${mark}</svg>`;
   }
 
   // ------------------------------------------------------------------------------------------ the readout
@@ -266,8 +312,10 @@
     const box = bar.getBoundingClientRect();
     const x = clientX == null ? box.left + box.width * Math.min(1, zonesFor(row).end / scaleOf(rows)) : clientX;
     const f = box.width ? Math.max(0, Math.min(1, (x - box.left) / box.width)) : 0;
-    tip.innerHTML = readout(row, f * scaleOf(rows));
+    const words = readout(row, f * scaleOf(rows));
+    tip.innerHTML = words;
     tip.hidden = false;
+    drawCurve(el, row.season, f * scaleOf(rows), words);
     const host = el.querySelector(".prm")?.getBoundingClientRect();
     if (host) tip.style.top = `${(box.bottom - host.top + 6).toFixed(0)}px`;
     el.querySelectorAll(".prm-row.is-read").forEach((n) => n.classList.remove("is-read"));
@@ -276,6 +324,8 @@
   function hideTip(el) {
     const tip = el.querySelector(".prm-tip");
     if (tip) tip.hidden = true;
+    const first = el.__prm?.data?.players?.[0]?.season;
+    if (first) drawCurve(el, first, null);
     el.querySelectorAll(".prm-row.is-read").forEach((n) => n.classList.remove("is-read"));
   }
 
