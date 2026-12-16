@@ -767,12 +767,7 @@
       && optionOf(c) === optionOf(d) && set(c) === set(d) && (!(c.promises || []).includes("Minutes") || Number(c.minutes) === Number(d.minutes))
       && (c.guaranteed !== false) === (d.guaranteed !== false);
   }
-  function draftFromCounter(t, d) {
-    const c = t.counter;
-    return {...d, aav: Number(c.aav), years: Number(c.years), path: pathOf(t, c), guaranteed: c.guaranteed !== false,
-      promises: [...(c.promises || []), ...(optionOf(c) === "player" && !(c.promises || []).includes("Player option") ? ["Player option"] : [])],
-      minutes: c.minutes ?? d.minutes};
-  }
+
 
   // What matters to him: a bar for each priority he has told you about, strongest first; the rest is one line.
   function prioritiesMarkup(t, prev) {
@@ -859,30 +854,28 @@
     const v = verdictOf(t, ui);
     return `<span class="ct-land cx-verdict is-${esc(v.tone)}" data-ct-lands role="status" title="${esc(termsNote(t, ui.draft))}"><i aria-hidden="true"></i><b>${esc(v.label)}</b></span>`;
   }
-  // The main button: send the offer (final when ticked), or take his counter when the form is exactly his terms.
+  // The bar's button: send the offer (final when ticked). Pass 6.1: taking his counter is its own button beside his
+  // counter (sides3), never this one; while his counter stands, sending is the quieter move, and a draft that is exactly
+  // his counter is not sent as a new offer (it would be judged afresh): accept it instead.
   function mainMove(t, ui) {
     const waiting = t.status === "waiting", standing = Boolean(t.standingBid);
     if (waiting || standing) return {act: "send", label: ui.stance === "final" ? "Send final offer" : "Send offer", off: true};
-    if (t.counter && can(t, "accept_counter") && isCounterDraft(t, ui.draft) && ui.stance !== "final") return {act: "accept", label: "Take his counter", off: false};
     const d = ui.draft, cap = maxFor(t, d.years, d.path);
-    const off = !hasDraft(d) || allOver(t) || (isFA(t) && ui.quote?.ok === false) || (cap != null && d.aav > cap + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
+    const counter = acceptable(t), same = counter && isCounterDraft(t, d);
+    const off = !hasDraft(d) || same || allOver(t) || (isFA(t) && ui.quote?.ok === false) || (cap != null && d.aav > cap + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
     // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
-    const fresh = t.counter && can(t, "accept_counter");
-    return {act: "send", label: ui.stance === "final" ? "Send final offer" : fresh ? "Send new offer" : "Send offer", off};
+    return {act: "send", label: ui.stance === "final" ? "Send final offer" : counter ? "Send new offer" : "Send offer", off, counter, same};
   }
-  const mainHint = (m) => (m.act === "accept" ? "Signs now on exactly his terms" : m.label === "Send new offer" ? "Judged afresh, not his counter" : "");
+  const mainHint = (m) => (m.same ? "This is his counter: accept it beside his figure" : m.counter ? "Judged afresh, not his counter" : "");
   // More: the quieter moves of the moment, in a small menu.
   function moreItems(t, ui) {
     const items = [];
     const waiting = t.status === "waiting", standing = Boolean(t.standingBid);
     if (t.status === "before" && can(t, "open") && !allOver(t)) {
-      items.push(['data-ct-open="ask"', "Ask what he wants"], ['data-ct-open="wait"', "Wait for his call"]);
+      items.push([`data-ct-open="ask" data-ct-cost title="${esc(ASK_COST_WORDS)}"`, "Ask his price"], ['data-ct-open="wait"', "Wait for his call"]);
     }
-    // His counter by its exact shape ("flat"), so it is not mistaken for his rising ask (PASS1-1213).
-    if (t.counter && can(t, "accept_counter") && !waiting && !standing && !isCounterDraft(t, ui.draft)) {
-      const shape = Number(t.counter.years) > 1 ? ` ${String(PATH_WORD[pathOf(t, t.counter)] || "").toLowerCase()}` : "";
-      items.push(['data-ct-act="accept" title="Signs now on exactly his terms"', `Take his ${contract(t.counter.aav, t.counter.years)}${shape}`]);
-    }
+    // Pass 6.1: once talks are open, his price can be asked again (after his counter ran out, or a first time).
+    if (canAskAgain(t)) items.push([`data-ct-act="ask" data-ct-cost title="${esc(ASK_COST_WORDS)}"`, t.ask || t.lapsed ? "Ask his price again" : "Ask his price"]);
     if (!waiting && !standing && can(t, "leave_on_table")) items.push(['data-ct-act="leave"', "Leave it on the table"]);
     if (standing && can(t, "withdraw")) items.push(['data-ct-act="withdraw"', "Withdraw your offer"]);
     if (can(t, "step_away")) items.push(['data-ct-act="away"', "Step away"]);
@@ -994,7 +987,9 @@
      then other offers and leverage. Nothing on screen comes from his private number: no range band, no preferred-length
      marks, no pre-filled salary or length, no live verdict. What he has actually said (his ask, his counter) is shown
      and plotted, and so is the largest amount the rules allow, with the rule. */
-  const O3_PANELS = [["offer", "Offer"], ["compare", "Comparables"], ["talk", "Conversation"]];
+  // Pass 6.1: one view. The comparables and the offer are one panel (salary is set on the comparables plot), so the
+  // switch only goes between the offer and the conversation, and shows only once something has been said.
+  const O3_PANELS = [["offer", "Offer"], ["talk", "Conversation"]];
   const hasDraft = (d) => Number(d?.aav) > 0 && Number(d?.years) > 0;
   const meanOf = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
   // A contract's average a season (his rising ask is compared with signed deals by its average, never its first year).
@@ -1051,6 +1046,12 @@
     const sub = head?.sub ? `<p class="o3-sub o3-headsub">${esc(head.sub)}</p>` : "";
     return `<div class="o3-status">${title}${when ? `<span class="o3-when">${esc(when)}</span>` : ""}</div>${sub}`;
   }
+  // His counter can be taken now: it stands, the server allows it, and no offer of yours is waiting for an answer.
+  const acceptable = (t) => Boolean(t.counter) && can(t, "accept_counter") && !t.standingBid && t.status !== "waiting" && t.status !== "before";
+  const ACCEPT_BUTTON = `<button type="button" class="ct-main cx-main o3-accept" data-ct-act="accept" title="Signs now on exactly his terms">Accept his counter</button>`;
+  // Asking his price once talks are open (contract_talks.ask_allowed): only when the server offers the move.
+  const canAskAgain = (t) => t.status === "open" && (t.moves || []).includes("ask") && !t.standingBid && !t.counter;
+  const ASK_COST_WORDS = "Costs a little patience";
   // Where it stands: your offer and his figure, each with its terms, only once either exists. A free agent's market
   // ask (the free-agent table's, what rival teams bid against) is labelled as that, never as his own terms.
   function sides3(t, ui) {
@@ -1063,17 +1064,20 @@
     const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer" : tb.you ? "Your last offer" : "Your offer";
     const market = Boolean(tb.him) && tb.him === t.marketAsk;
     const himWho = t.status === "signed" ? "Signed" : t.counter && tb.him === t.counter ? "His counter" : market ? "Market ask" : "His ask";
-    const use = t.counter && tb.him === t.counter && can(t, "accept_counter") && !t.standingBid && t.status !== "waiting" && !isCounterDraft(t, ui.draft)
-      ? chip("data-ct-useterms", "Use his terms", "o3-use") : "";
+    // Pass 6.1: taking his counter is the page's one primary move while it stands, labelled the same in every kind of
+    // talks (extension, his own free agency, the open market) and standing beside his counter's figure and terms.
+    const use = acceptable(t) ? ACCEPT_BUTTON : "";
     const side = (cls, who, o, extra, tone = "") => `<div class="o3-side is-${cls}"><span class="o3-who">${esc(who)}</span>${o
       ? `<b class="o3-fig">${esc(contract(o.aav, o.years))}</b><span class="o3-terms">${esc(market ? "What teams bid against, league-wide" : termsLine(t, o) || (Number(o.years) === 1 ? "One season" : ""))}</span>${marksMarkup([...promiseMarks(o), ...(o.guaranteed === false ? ["Non-guaranteed"] : [])])}${extra ? `<span class="o3-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}`
       : `<b class="o3-fig is-none">—</b><span class="o3-terms">${cls === "you" ? "None yet" : "Not asked yet"}</span>`}</div>`;
-    const lapsed = t.lapsed && !t.counter ? `<p class="o3-sub">His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</p>` : "";
+    // A counter that ran out: asking his price again is the way back to a figure (it costs the same patience as asking).
+    const again = canAskAgain(t) ? chip(`data-ct-act="ask" data-ct-cost title="${esc(ASK_COST_WORDS)}"`, "Ask his price again", "o3-askagain") : "";
+    const lapsed = t.lapsed && !t.counter ? `<p class="o3-sub o3-lapsed"><span>His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</span>${again}</p>` : "";
     return `<div class="o3-sides">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="o3-gap">${tb.gap ? `<span>${esc(tb.gap)}</span>` : ""}${use}</div>${side("him", himWho, tb.him, until)}</div>${lapsed}`;
   }
   // His latest words, under the figures (the whole conversation is one press away).
   function quote3(t, ui) {
-    if (ui.panel === "talk" || ui.panel === "compare") return "";
+    if (ui.panel === "talk") return "";
     const last = [...(t.thread || [])].reverse().find((e) => e.kind === "agent" && e.text);
     return last ? `<p class="o3-quote">${esc(last.text)}</p>` : "";
   }
@@ -1084,13 +1088,16 @@
   }
   function tabs3(t, ui, offerLabel = "Offer") {
     const items = O3_PANELS.filter(([k]) => k !== "talk" || (t.thread || []).length).map(([k, label]) => [k, k === "offer" ? offerLabel : label]);
+    if (items.length < 2) return "";
     const k = Math.max(0, items.findIndex(([key]) => key === ui.panel));
     const said = (t.thread || []).filter((e) => e.kind === "agent" || e.kind === "you").length;
     return `<div class="o3-tabs cx-seg ct-long" role="tablist" aria-label="Show" style="--n:${items.length};--k:${k}"><i class="ct-thumb"></i>${items.map(([key, label]) => `<button type="button" role="tab" data-ct-panel="${key}" aria-selected="${ui.panel === key}" tabindex="${ui.panel === key ? 0 : -1}">${esc(label)}${key === "talk" && said ? `<em>${said}</em>` : ""}</button>`).join("")}</div>`;
   }
 
-  /* The offer editor: first-year salary (box and slider, no band), years, raises, how it is paid, promises, and the
-     salary by year with the total. Starts empty: no salary or length comes from his private numbers. */
+  /* The offer editor (Pass 6.1, one view): the first-year salary typed exactly with the largest legal first year and
+     its rule beside it, the comparables plot under it (the salary is set there too: click or drag along his row, or the
+     arrow keys on your draft's mark), then years, salaries by year, raises and promises. Starts empty: no salary or
+     length comes from his private numbers. */
   function domain3(t, ui) {
     const c = legalCeiling(t, ui);
     const lo = Math.max(0.5, Number(ui.payment?.salary?.min_millions) || 1);
@@ -1100,27 +1107,9 @@
   }
   function salary3(t, ui, off) {
     const d = ui.draft, dom = domain3(t, ui), c = legalCeiling(t, ui), has = Number(d.aav) > 0;
-    const now = Number(t.player?.salary);
-    // His ask, his counter and your last offer sit where each is worth the same to him on the draft's terms (PASS1-1213,
-    // Noah Penda: on a flat draft his rising $15.5M ask is a flat $16.7M; drawn at $15.5M, a flat $15.5M looked like his
-    // number and was worth $1.1M a season less to him). The hover gives both figures.
-    const here = (o) => (o && Number(o.aav) > 0 ? {raw: Number(o.aav), v: markAt(t, o, d), path: pathOf(t, o)} : null);
-    const said = (m) => (m.raw && Math.abs(m.raw - m.v) >= 0.05
-      ? `${m.n}: ${money(m.raw)} ${String(PATH_WORD[m.path] || "").toLowerCase()}. On your draft's terms that is ${money(m.v)} ${pathOf(t, d) === "flat" ? "a season" : "in the first year"}.`
-      : `${m.n}: ${money(m.v)}`);
-    const marks = [{key: "now", n: "Now", v: now > 0 && !isFA(t) ? now : null}, {key: "ask", n: "His ask", ...(t.counter ? {} : here(t.ask))},
-      {key: "counter", n: "Counter", ...here(t.counter)}, {key: "last", n: "Your last", ...here(t.lastOffer)}, {key: "top", n: "Legal max", v: c?.top ?? null}]
-      .filter((m) => m.v > 0).map((m) => ({...m, p: dom.at(m.v) * 100}));
-    // The legal maximum is a bare tick (its figure and rule are printed beside the box); the others are labelled.
-    const named = labelsRows(marks.filter((m) => m.key !== "top").map((m) => ({...m, v: m.p})), 17);
-    const top = marks.find((m) => m.key === "top");
-    const ticks = named.map((m) => `<span class="o3-tick is-${m.key}" style="left:${at(m.v)};--row:${m.row}" title="${esc(said(marks.find((x) => x.key === m.key)))}"><i></i><em>${esc(m.n)}</em></span>`).join("")
-      + (top ? `<span class="o3-tick is-top" style="left:${at(top.p)}" title="${esc(`Largest legal: ${money(top.v)}`)}"><i></i></span>` : "");
-    const rows = Math.max(1, ...named.map((m) => m.row + 1));
     const ceiling = c ? `<span class="o3-ceiling"><span>Largest legal</span> <b>${esc(money(c.top))}</b>${c.rule ? ` <em>${esc(c.rule)}</em>` : ""}</span>` : "";
     return `<div class="o3-row o3-salary"><label class="o3-label" for="ctAav">First-year salary</label><div class="o3-field">
-        <div class="o3-line"><span class="ct-box"><b>$</b><input id="ctAav" type="number" inputmode="decimal" step="0.1" min="${dom.lo.toFixed(1)}" max="${(c?.top ?? dom.hi).toFixed(1)}" value="${has ? Number(d.aav).toFixed(1) : ""}" placeholder="—" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>${ceiling}</div>
-        <div class="o3-track${has ? "" : " is-empty"}" style="--rows:${rows}"><span class="o3-rail"></span>${ticks}<input type="range" tabindex="-1" min="${dom.lo.toFixed(2)}" max="${dom.hi.toFixed(2)}" step="0.1" value="${(has ? Number(d.aav) : dom.lo).toFixed(1)}" data-ct-range aria-label="First-year salary, in millions" ${off ? "disabled" : ""}></div></div></div>`;
+        <div class="o3-line"><span class="ct-box"><b>$</b><input id="ctAav" type="number" inputmode="decimal" step="0.1" min="${dom.lo.toFixed(1)}" max="${(c?.top ?? dom.hi).toFixed(1)}" value="${has ? Number(d.aav).toFixed(1) : ""}" placeholder="—" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>${ceiling}</div></div></div>`;
   }
   function years3(t, ui, off) {
     const d = ui.draft, open = yearsOpen(t, d.path);
@@ -1160,83 +1149,190 @@
     const sched = hasDraft(d) ? schedMarkup(q) : "";
     return `<div class="o3-form${off ? " is-waiting" : ""}" data-ct-form>
       ${salary3(t, ui, off)}
+      ${compare3()}
       ${years3(t, ui, off)}
       <div class="o3-row o3-byyear"><span class="o3-label">By year</span><div class="o3-field"><span class="ct-sched" data-ct-sched>${sched || `<span class="o3-plain is-dim">Choose a salary and a length</span>`}</span><span class="o3-total" data-ct-total>${esc(total3(d, q))}</span></div></div>
       ${raises3(t, ui, off)}
       ${promises3(t, d, off)}</div>`;
   }
 
-  // The comparables area: drawn once its data comes (contract_comparables, read-only), redrawn as the draft moves.
+  /* The comparables plot (Pass 6.1, one view): signed deals of players like him, average salary a season across and
+     current OVR up. His own row, at his OVR, holds what he is paid now (or was, as a free agent), his ask or counter,
+     your last offer, the largest legal salary (a dashed line) and your draft. Clicking the plot or dragging along his
+     row sets your draft's salary (the arrow keys move it too): the salary moves, his OVR does not. Every mark is public:
+     signed deals, what he has said, what you have offered, the rules. No band, no suggested salary. */
   function compare3() { return `<div class="o3-compare" data-o3-compare><div class="ct-loading" role="status"><i aria-hidden="true"></i><span>Finding signed deals like his</span></div></div>`; }
   function niceStep(span) { const raw = span / 4, mag = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) || raw; }
-  function compsSvg(t, ui, data, width, height) {
-    const rows = data?.comparables || [];
-    const W = Math.max(280, Math.round(width || 440)), H = Math.max(120, Math.min(330, Math.round(height || 214))), L = 40, R = 10, T = 14, B = 24;
-    const his = Number(data?.overall) || 0, x0 = his - 8.5, x1 = his + 8.5;
-    const c = legalCeiling(t, ui);
-    const marks = [];
-    if (t.counter) marks.push({k: "counter", n: "Counter", v: avgOf(t.counter)});
-    else if (t.ask) marks.push({k: "ask", n: "His ask", v: avgOf(t.ask)});
-    if (t.lastOffer) marks.push({k: "last", n: "Your last", v: avgOf(t.lastOffer)});
-    const d = ui.draft;
-    if (hasDraft(d) && !isCounterDraft(t, d)) {
-      const sched = isFA(t) && ui.quote?.ok && (ui.quote.schedule || []).length === Number(d.years) ? ui.quote.schedule.map((r) => Number(r.salary_millions)) : null;
-      const v = sched ? meanOf(sched) : Number(d.aav);
-      if (!(t.lastOffer && Math.abs(avgOf(t.lastOffer) - v) < 0.05)) marks.push({k: "draft", n: "Your draft", v});
-    }
-    // The scale follows the bulk of the deals (up to the 90th percentile), the ceiling and the marks; a deal above it
-    // sits on the top edge as a small triangle, its real figure in its hover.
-    const pays = rows.map((r) => r.annual_salary).sort((a, b) => a - b);
-    const bulk = pays.length ? pays[Math.min(pays.length - 1, Math.floor(pays.length * 0.9))] : 0;
-    const top = Math.max(10, bulk, c?.top || 0, ...marks.map((m) => m.v || 0)) * 1.12;
-    const step = niceStep(top), yMax = Math.ceil(top / step) * step;
-    const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + (1 - v / yMax) * (H - T - B);
-    const grid = [];
-    for (let v = 0; v <= yMax + 1e-9; v += step) grid.push(`<line class="o3-grid" x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="o3-ylab" x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}">${v ? `$${Number(v.toFixed(1))}M` : "0"}</text>`);
-    const xs = [];
-    for (let v = Math.ceil(x0); v <= Math.floor(x1); v += 1) if (Math.round(v - his) % 2 === 0) xs.push(`<text class="o3-xlab" x="${X(v).toFixed(1)}" y="${H - 6}">${v}</text>`);
-    const pts = rows.map((r, i) => {
-      const label = esc(`${r.name}, ${r.team || ""}, age ${r.age}, ${r.overall} OVR, ${money(r.annual_salary)} a season, ${r.years_left} left`);
-      const x = X(r.overall).toFixed(1);
-      if (r.annual_salary > yMax) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${x} ${T - 1} l4.5 7 h-9 z" tabindex="0" role="button" data-o3-pt="${i}" aria-label="${label}. Opens his card."/>`;
-      return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${x}" cy="${Y(r.annual_salary).toFixed(1)}" r="4.2" tabindex="0" role="button" data-o3-pt="${i}" aria-label="${label}. Opens his card."/>`;
-    }).join("");
-    const gx = X(his).toFixed(1);
-    const guide = `<line class="o3-guide" x1="${gx}" x2="${gx}" y1="${T}" y2="${H - B}"/><text class="o3-guide-lab" x="${(Number(gx) + 5).toFixed(1)}" y="${T + 8}">${esc(lastName(t.player?.name))} ${esc(his.toFixed(1))}</text>`;
-    const ceil = c ? `<line class="o3-ceil" x1="${L}" x2="${W - R}" y1="${Y(c.top).toFixed(1)}" y2="${Y(c.top).toFixed(1)}"/><text class="o3-ceil-lab" x="${W - R - 2}" y="${(Y(c.top) - 4).toFixed(1)}">Largest legal ${esc(money(c.top))}</text>` : "";
-    // Your draft's mark is a handle when the offer form is open: drag it, or use the arrow keys. It moves the same salary box
-    // the typed figure does (compsDrag), in the plot's own unit: the draft's average salary a season.
-    const off = t.status === "waiting" || Boolean(t.standingBid);
-    const editable = hasDraft(d) && !off && !entryState(t, ui) && ui.panel !== "talk" && !ended(t);
-    const ratio = hasDraft(d) && Number(d.aav) > 0 ? Number(d.aav) / ((marks.find((m) => m.k === "draft") || {}).v || Number(d.aav)) : 1;
-    const dom = domain3(t, ui);
-    const lo = dom.lo / ratio, hi = Math.min(c?.top ?? Infinity, yMax * ratio) / ratio;
-    const qs = marks.filter((m) => m.v > 0).map((m) => {
-      if (m.k !== "draft" || !editable) return `<g class="o3-q is-${m.k}"><circle cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="5.5"/><text x="${(Number(gx) - 9).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`;
-      return `<g class="o3-q is-draft is-drag" data-o3-drag tabindex="0" role="slider" aria-orientation="vertical" aria-label="Your draft's salary a season, in millions" aria-valuemin="${lo.toFixed(1)}" aria-valuemax="${hi.toFixed(1)}" aria-valuenow="${m.v.toFixed(1)}" aria-valuetext="${esc(money(m.v))}"><circle class="o3-hit" cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="13"/><circle class="o3-grip" cx="${gx}" cy="${Y(m.v).toFixed(1)}" r="6.5"/><text x="${(Number(gx) - 11).toFixed(1)}" y="${(Y(m.v) + 3.5).toFixed(1)}">${esc(m.n)} ${esc(money(m.v))}</text></g>`;
-    }).join("");
-    // The uncertainty region: where the middle half of the signed deals within 4 OVR of him sits, only what is plotted.
-    let band = "";
-    if (data?.close_low > 0 && data?.close_high > 0) {
-      const bx = X(his - 4), bw = X(his + 4) - bx, by = Y(data.close_high), bh = Math.max(2, Y(data.close_low) - by);
-      const said = `Middle half of the ${data.close_count} signed deals within 4 OVR of him: ${money(data.close_low)} to ${money(data.close_high)} a season${data.close_median > 0 ? `, middle ${money(data.close_median)}` : ""}`;
-      band = `<g class="o3-band"><title>${esc(said)}</title><rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3"/>${data.close_median > 0 ? `<line x1="${bx.toFixed(1)}" x2="${(bx + bw).toFixed(1)}" y1="${Y(data.close_median).toFixed(1)}" y2="${Y(data.close_median).toFixed(1)}"/>` : ""}</g>`;
-    }
-    const geo = `data-t="${T}" data-h="${H}" data-b="${B}" data-ymax="${yMax}" data-ratio="${ratio.toFixed(4)}" data-lo="${lo.toFixed(2)}" data-hi="${hi.toFixed(2)}"`;
-    return `<svg class="o3-plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${geo} role="group" aria-label="Signed contracts of players like him: average salary a season against current OVR">${grid.join("")}${xs.join("")}<text class="o3-axis" x="${W - R}" y="${H - B - 5}">OVR</text>${band}${ceil}${guide}${pts}${qs}</svg>`;
+  // The draft's first-year salary over its average a season (1 for one season or a flat deal; a rising or declining
+  // deal moves by the talks' raise each season, as localSched and the server's schedule do). The plot is in averages
+  // (signed deals are compared by their average), the box in first-year salary.
+  function shapeRatio(t, d) {
+    const years = Number(d?.years) || 0;
+    const raise = Number.isFinite(Number(t.maxRaise)) ? Number(t.maxRaise) : 0.08;
+    const rate = {rising: raise, flat: 0, declining: -raise}[pathOf(t, d)] ?? 0;
+    return years < 2 || !rate ? 1 : 1 / meanOf(Array.from({length: years}, (_, i) => 1 + rate * i));
   }
-  function compsMarkup(t, ui, data, width, height) {
-    if (!data) return compare3();
+  const PLOT = {L: 38, R: 14, T: 12, B: 22, SPAN: 8.5, HMAX: 360};
+  const LANE_Y = {a1: -9, a2: -22, b1: 18, b2: 31};
+  // Where everything on the plot sits, in the plot's own units (the drawing and the pointer read the same numbers).
+  function plotModel(t, ui, data, width, height) {
+    const rows = data?.comparables || [];
+    const {L, R, T, B} = PLOT;
+    const W = Math.max(280, Math.round(width || 440)), H = Math.max(96, Math.min(PLOT.HMAX, Math.round(height || 214)));
+    const his = Number(data?.overall) || 0, y0 = his - PLOT.SPAN, y1 = his + PLOT.SPAN;
+    const d = ui.draft || {}, c = legalCeiling(t, ui), ratio = shapeRatio(t, d), dom = domain3(t, ui);
+    const off = t.status === "waiting" || Boolean(t.standingBid);
+    const edit = !off && !ended(t);
+    const tb = tableOf(t);
+    const marks = [];
+    const now = Number(t.player?.salary) || 0;
+    if (now > 0) marks.push({k: "now", n: isFA(t) ? "Last deal" : "Now", v: now});
+    if (tb.him) {
+      const counter = Boolean(t.counter) && tb.him === t.counter;
+      marks.push({k: counter ? "counter" : "ask", n: counter ? "His counter" : tb.him === t.marketAsk ? "Market ask" : "His ask", v: avgOf(tb.him), o: tb.him});
+    }
+    if (tb.you) marks.push({k: "last", n: t.standingBid && tb.you === t.standingBid ? "Your offer" : "Your last", v: avgOf(tb.you), o: tb.you});
+    const draftV = edit && Number(d.aav) > 0 ? Number(d.aav) / ratio : null;
+    const top = c ? c.top / ratio : null;
+    // The scale follows the bulk of the deals (up to the 90th percentile), the legal maximum and the marks: never his
+    // private numbers. A deal past it sits on the right edge as a small arrow, its figure in its hover.
+    const pays = rows.map((r) => Number(r.annual_salary)).filter((v) => v > 0).sort((a, b) => a - b);
+    const bulk = pays.length ? pays[Math.min(pays.length - 1, Math.floor(pays.length * 0.9))] : 0;
+    const reach = Math.max(10, bulk, top || 0, draftV || 0, ...marks.map((m) => m.v || 0)) * 1.08;
+    const step = niceStep(reach), xMax = Math.ceil(reach / step - 1e-9) * step;
+    const X = (v) => L + (Math.max(0, Math.min(xMax, v)) / xMax) * (W - L - R);
+    const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+    const rowY = Y(his);
+    const pts = rows.map((r, i) => { const v = Number(r.annual_salary); return {i, r, over: v > xMax, x: v > xMax ? W - R - 3 : X(v), y: Y(Number(r.overall))}; });
+    // Labels on his row in lanes above and below it, never over one another: your draft's under its mark, his name at
+    // the row's left end, the rest above (a second lane when two are close, then under).
+    const lanes = {};
+    const place = (text, x, order, align = "mid") => {
+      const w = String(text).length * 6.4 + 4;
+      const left = Math.max(L + 2, Math.min(W - R - w, align === "start" ? x : x - w / 2));
+      for (const lane of order) {
+        const used = lanes[lane] ||= [];
+        if (!used.some(([a, b]) => left < b + 6 && left + w > a - 6)) { used.push([left, left + w]); return {lane, left, w, y: rowY + LANE_Y[lane]}; }
+      }
+      const lane = order[order.length - 1];
+      (lanes[lane] ||= []).push([left, left + w]);
+      return {lane, left, w, y: rowY + LANE_Y[lane]};
+    };
+    const shown = marks.filter((m) => m.v > 0).map((m) => ({...m, x: X(m.v)}));
+    const draft = draftV ? {k: "draft", n: "Your draft", v: draftV, x: X(draftV)} : null;
+    if (draft) draft.label = place(draft.n, draft.x, ["b1"]);
+    const name = lastName(t.player?.name) || "Him";
+    const nameLab = place(name, L + 4, ["a1", "b1"], "start");
+    const order = {counter: 0, ask: 0, last: 1, now: 2};
+    [...shown].sort((a, b) => order[a.k] - order[b.k]).forEach((m) => { m.label = place(m.n, m.x, ["a1", "a2", "b1", "b2"]); });
+    // The draft's legal range in the plot's unit; a drag never leaves the plot.
+    const lo = dom.lo / ratio, hi = Math.min(top ?? dom.hi / ratio, xMax);
+    return {W, H, L, R, T, B, his, y0, y1, xMax, step, X, Y, rowY, pts, marks: shown, draft, name, nameLab, top, ratio, lo, hi, edit, rule: c?.rule || "", topFirst: c?.top ?? null};
+  }
+  function plotSvg(t, ui, data, m) {
+    const {W, H, L, R, T, B, X, Y, rowY} = m;
+    const grid = [`<text class="o3-xlab" x="${L}" y="${H - 6}">0</text>`];
+    for (let v = m.step; v <= m.xMax + 1e-9; v += m.step) {
+      const x = X(v).toFixed(1);
+      grid.push(`<line class="o3-grid" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}"/><text class="o3-xlab" x="${x}" y="${H - 6}">$${Number(v.toFixed(1))}M</text>`);
+    }
+    const ys = [];
+    for (let v = Math.ceil(m.y0); v <= Math.floor(m.y1); v += 1) if (Math.round(v - m.his) % 2 === 0 && Math.abs(v - m.his) >= 1) ys.push(`<text class="o3-ylab" x="${L - 6}" y="${(Y(v) + 3.5).toFixed(1)}">${v}</text>`);
+    ys.push(`<text class="o3-ylab is-his" x="${L - 6}" y="${(rowY + 3.5).toFixed(1)}">${esc(m.his.toFixed(1))}</text><text class="o3-axis" x="${L - 6}" y="${H - 6}">OVR</text>`);
+    const pts = m.pts.map((p) => {
+      const r = p.r, label = esc(`${r.name}, ${r.team || ""}, age ${r.age}, ${r.overall} OVR, ${money(r.annual_salary)} a season, ${r.years_left} left`);
+      const attrs = `tabindex="${p.i === 0 ? 0 : -1}" role="button" data-o3-pt="${p.i}" aria-label="${label}. Opens his card."`;
+      if (p.over) return `<path class="o3-pt is-over${r.close ? " is-close" : ""}" d="M${(p.x - 4).toFixed(1)} ${(p.y - 4.5).toFixed(1)} l7 4.5 l-7 4.5 z" ${attrs}/>`;
+      return `<circle class="o3-pt${r.close ? " is-close" : ""}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.2" ${attrs}/>`;
+    }).join("");
+    const lab = (cls, text, l) => `<text class="o3-lab ${cls}" x="${l.left.toFixed(1)}" y="${l.y.toFixed(1)}">${esc(text)}</text>`;
+    const row = `<line class="o3-row-line" x1="${L}" x2="${W - R}" y1="${rowY.toFixed(1)}" y2="${rowY.toFixed(1)}"/>${lab("is-name", m.name, m.nameLab)}`;
+    let ceil = "";
+    if (m.top != null && m.top <= m.xMax + 1e-9) {
+      const x = X(m.top), w = 13 * 6.4, left = x - 6 - w >= L ? x - 6 : x + 6;
+      ceil = `<line class="o3-ceil" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}"/><text class="o3-ceil-lab${left > x ? " is-after" : ""}" x="${left.toFixed(1)}" y="${T + 9}">Largest legal</text>`;
+    }
+    const qs = m.marks.map((k) => {
+      const shape = k.k === "now" ? `<line x1="${k.x.toFixed(1)}" x2="${k.x.toFixed(1)}" y1="${(rowY - 6).toFixed(1)}" y2="${(rowY + 6).toFixed(1)}"/>` : `<circle cx="${k.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5.5"/>`;
+      return `<g class="o3-q is-${k.k}" data-o3-mark="${k.k}">${shape}</g>${lab(`is-${k.k}`, k.n, k.label)}`;
+    }).join("");
+    let handle = "", ghost = "";
+    if (m.edit) {
+      ghost = `<circle class="o3-ghost" cx="-40" cy="${rowY.toFixed(1)}" r="6.5" aria-hidden="true"/><text class="o3-ghost-lab" x="-40" y="${(rowY - 11).toFixed(1)}" aria-hidden="true"></text>`;
+      if (m.draft) {
+        const dv = m.draft, first = Number(ui.draft.aav);
+        const text = Math.abs(dv.v - first) >= 0.05 ? `${money(first)} first year, ${money(dv.v)} a season on average` : `${money(first)} a season`;
+        handle = `<g class="o3-q is-draft is-drag" data-o3-drag tabindex="0" role="slider" aria-orientation="horizontal" aria-label="Your draft's first-year salary, in millions" aria-valuemin="${(m.lo * m.ratio).toFixed(1)}" aria-valuemax="${(m.hi * m.ratio).toFixed(1)}" aria-valuenow="${first.toFixed(1)}" aria-valuetext="${esc(text)}"><circle class="o3-hit" cx="${dv.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="13"/><circle class="o3-grip" cx="${dv.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="6.5"/></g>${lab("is-draft", dv.n, dv.label)}`;
+      }
+    }
+    const hint = m.edit && !m.draft ? `<text class="o3-hint" x="${(W - R - 4).toFixed(1)}" y="${(rowY + LANE_Y.b1).toFixed(1)}">Click to set a salary</text>` : "";
+    const said = m.edit ? "Your draft sits on his row: click the plot or drag along his row to set its salary." : "";
+    const geo = `data-ratio="${m.ratio.toFixed(4)}" data-lo="${m.lo.toFixed(2)}" data-hi="${m.hi.toFixed(2)}" data-xmax="${m.xMax}"${m.edit ? ' data-edit="1"' : ""}`;
+    return `<svg class="o3-plot${m.edit ? " is-edit" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${geo} role="group" aria-label="${esc(`Signed contracts of players like him: average salary a season across, current OVR up. ${said}`.trim())}"><rect class="o3-hitbg" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>${grid.join("")}${ys.join("")}${ceil}${row}${pts}${qs}${hint}${ghost}${handle}</svg>`;
+  }
+  function compsSvg(t, ui, data, width, height) { return plotSvg(t, ui, data, plotModel(t, ui, data, width, height)); }
+  function compsHead(data) {
     const rows = data.comparables || [];
     const basis = infoMark((data.basis || []).map((line) => [null, line]), "o3-basis-info");
     const few = data.close_count < 3 ? `<span class="o3-few">${data.close_count ? `Only ${data.close_count} within 4 OVR of him` : "None within 4 OVR of him"}</span>` : "";
-    const head = `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}</div>`;
-    return `${head}<div class="o3-plotbox">${rows.length || ui.draft?.aav ? compsSvg(t, ui, data, width, height) : ""}<div class="o3-tip" hidden></div></div><p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span>${data.close_low > 0 ? `<span title="Where the middle half of the signed deals within 4 OVR of him sits"><i class="o3-key is-band"></i>Middle half within 4 OVR</span>` : ""}<span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
+    return `<div class="o3-compare-head"><span>${rows.length ? `${rows.length} signed ${rows.length === 1 ? "deal" : "deals"}: ${esc(String(data.position_group || "").toLowerCase())}, ages ${data.age - 3}–${data.age + 3}, last three seasons` : "No signed deals like his in the last three seasons"}</span>${few}${basis}</div>`;
   }
+  const compsLegend = (data) => `<p class="o3-legend"><span><i class="o3-key is-close"></i>Within 4 OVR</span><span><i class="o3-key"></i>Others</span><span>Average salary a season, adjusted to the ${esc(shortSeason(data.start_season))} cap</span></p>`;
+  // The whole comparables area as markup (the page draws the plot after measuring the room it has: fillCompare).
+  function compsMarkup(t, ui, data, width, height) {
+    if (!data) return compare3();
+    return `${compsHead(data)}<div class="o3-plotbox">${compsSvg(t, ui, data, width, height)}</div>${compsLegend(data)}`;
+  }
+  // Hover words (one floating tip over the page, so no column edge clips them): a signed deal, or a mark on his row.
   function tipMarkup(r, data) {
     const role = r.minutes >= 28 ? "Starter minutes" : r.minutes >= 18 ? "Rotation minutes" : "Bench minutes";
     return `<b>${esc(r.name)}</b><span>${esc([r.team, `age ${r.age}`, `${r.overall} OVR`].filter(Boolean).join(" · "))}</span><span>${esc(`${role}, ${Math.round(r.minutes)} a game`)}</span><span>${esc(`${money(r.annual_salary)} a season, ${r.years_left} ${r.years_left === 1 ? "season" : "seasons"} left`)}</span><em>${esc(`Signed ${shortSeason(r.signed_season)}; the mean of its remaining salaries at the ${shortSeason(data.start_season)} cap`)}</em><span class="o3-tip-open">Click to open his card</span>`;
   }
+  function markTip(t, ui, k, ratio = 1) {
+    const d = ui.draft || {};
+    const shape = (o) => [contract(o.aav, o.years), Number(o.years) > 1 ? String(PATH_WORD[pathOf(t, o)] || "").toLowerCase() : ""].filter(Boolean).join(" ");
+    const avg = (v, first) => (Math.abs(Number(v) - Number(first)) >= 0.05 ? `<span>${esc(`${money(v)} a season on average`)}</span>` : "");
+    if (k.k === "now") return `<b>${esc(k.n)}</b><span>${esc(isFA(t) ? `${money(k.v)} in his last season` : `${money(k.v)} this season`)}</span>`;
+    if (k.k === "legal") {
+      const c = legalCeiling(t, ui);
+      return c ? `<b>Largest legal</b><span>${esc(`${money(c.top)} in the first year`)}</span>${avg(c.top / ratio, c.top)}${c.rule ? `<em>${esc(c.rule)}</em>` : ""}` : "";
+    }
+    if (k.k === "draft") return `<b>Your draft</b><span>${esc(Number(d.years) > 0 ? shape({aav: d.aav, years: d.years, path: d.path}) : `${money(d.aav)} in the first year`)}</span>${avg(k.v, d.aav)}${Number(d.years) > 0 ? "" : `<em>Choose a length below</em>`}`;
+    if (k.k === "set") return `<b>${esc(`${money(k.first)} first-year salary`)}</b>${avg(k.v, k.first)}<em>Click to set your draft here</em>`;
+    // His ask or counter, or your last offer: its own terms, its average, and (PASS1-1213, Noah Penda) the salary on
+    // your draft's terms worth the same to him (a flat $16.7M is his rising $15.5M).
+    const o = k.o;
+    let here = "";
+    if (o && hasDraft(d)) {
+      const v = markAt(t, o, d);
+      if (v != null && Math.abs(v - Number(o.aav)) >= 0.05) here = `<em>${esc(`On your draft's terms that is ${money(v)} ${pathOf(t, d) === "flat" ? "a season" : "in the first year"}.`)}</em>`;
+    }
+    return `<b>${esc(k.n)}</b><span>${esc(shape(o))}</span>${avg(k.v, o.aav)}${here}`;
+  }
+
+  // The plot's one floating tip (Pass 6.1): fixed over the page and kept inside the window, so neither the column's
+  // edge nor the page's clips it; above the spot when there is room, else under it.
+  let plotTipEl = null;
+  function showPlotTip(html, at) {
+    if (typeof document === "undefined" || !document.body || !html || !at) return;
+    if (!plotTipEl || !plotTipEl.isConnected) {
+      plotTipEl = document.createElement("div");
+      plotTipEl.className = "ct-plot-tip";
+      plotTipEl.setAttribute("role", "tooltip");
+      document.body.appendChild(plotTipEl);
+    }
+    plotTipEl.innerHTML = html;
+    plotTipEl.hidden = false;
+    const w = plotTipEl.offsetWidth, h = plotTipEl.offsetHeight, pad = 10;
+    const vw = globalThis.innerWidth || 1280, vh = globalThis.innerHeight || 720;
+    const left = Math.max(pad, Math.min(vw - w - pad, (at.left + at.right) / 2 - w / 2));
+    let top = at.top - h - 8;
+    if (top < pad) top = Math.max(pad, Math.min(vh - h - pad, at.bottom + 8));
+    plotTipEl.style.left = `${Math.round(left)}px`;
+    plotTipEl.style.top = `${Math.round(top)}px`;
+  }
+  function hidePlotTip() { if (plotTipEl) plotTipEl.hidden = true; }
+  if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("wheel", hidePlotTip, {passive: true, capture: true});
 
   // An extension he will not sign now: the rule's ceiling and the reason where the decision is made, the dates that
   // matter (never "next summer" for a player whose contract runs longer), and the moves left: wait, or explore a trade.
@@ -1280,13 +1376,16 @@
       const wait = opening ? `<button type="button" class="ui-command cx-chip o3-waitbtn" data-ct-open="wait">Wait for his call</button>` : "";
       return `<div class="cx-bar o3-bar is-entry" data-ct-bar>${wait}<span class="cx-gap"></span>${ask}<button type="button" class="ct-main cx-main o3-first" data-ct-first${can(t, "offer") && !allOver(t) ? "" : " disabled"}><span>Make the first offer</span><em>Your number, before his</em></button></div>`;
     }
-    const move = mainMove(t, ui), items = moreItems(t, ui).filter(([attrs]) => !/data-ct-open/.test(attrs));
+    // Pass 6.1: before talks, once you start a draft, asking his price and waiting for his call stay under More.
+    const move = mainMove(t, ui), items = moreItems(t, ui);
     const off = t.status === "waiting" || Boolean(t.standingBid);
     const finalBox = can(t, "final_offer") && !off ? `<label class="cx-check cx-final"><input type="checkbox" data-ct-final${ui.stance === "final" ? " checked" : ""}><span>Make it final</span></label>` : "";
     const more = items.length ? `<div class="cx-more"><button type="button" class="ui-command cx-chip cx-morebtn" data-ct-more aria-haspopup="menu" aria-expanded="false">More<svg class="cx-chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="cx-menu" role="menu" hidden>${items.map(([attrs, label]) => `<button type="button" role="menuitem" class="cx-item" ${attrs}>${esc(label)}</button>`).join("")}</div></div>` : "";
     const note = off ? `<span class="o3-legal is-wait" data-o3-legal role="status">${esc(t.standingBid ? "Your offer is on the table" : answerLine(t))}</span>` : `<span class="o3-legal" data-o3-legal role="status">${esc(legal3(t, ui))}</span>`;
     const hint = mainHint(move);
-    return `<div class="cx-bar o3-bar" data-ct-bar>${note}<span class="cx-gap"></span>${finalBox}${more}<button type="button" class="ct-main cx-main" data-ct-act="${move.act}" data-ct-main${move.off ? " disabled" : ""}${hint ? ` title="${esc(hint)}"` : ""}>${esc(move.label)}</button></div>`;
+    // While his counter stands, accepting it (beside his figure) is the primary move; sending a new offer is the quieter one.
+    const cls = move.counter ? "ui-command cx-chip o3-send" : "ct-main cx-main";
+    return `<div class="cx-bar o3-bar" data-ct-bar>${note}<span class="cx-gap"></span>${finalBox}${more}<button type="button" class="${cls}" data-ct-act="${move.act}" data-ct-main${move.off ? " disabled" : ""}${hint ? ` title="${esc(hint)}"` : ""}>${esc(move.label)}</button></div>`;
   }
   // Only what makes an offer impossible to send, never how he would take it.
   function legal3(t, ui) {
@@ -1304,17 +1403,18 @@
     }
     const waitOnly = t.status === "over" && t.waitsForFreeAgency;
     const entry = entryState(t, ui);
-    const panel = entry ? "compare" : ui.panel;
+    // Pass 6.1: one view. The offer and the comparables are one panel; the conversation is the other.
+    const panel = !entry && ui.panel === "talk" ? "talk" : "offer";
     let body;
     if (panel === "talk") body = `<div class="ct-thread o3-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing) || `<p class="o3-plain is-dim">Nothing said yet.</p>`}</div>`;
-    else if (panel === "compare") body = compare3();
-    else if (waitOnly) body = waitPanel3(t, ui);
-    else if (t.status === "over") body = over3(t, logo);
+    // Talks with no offer to make keep the comparables in view under what stands (read-only: no draft to set).
+    else if (waitOnly) body = `${waitPanel3(t, ui)}${compare3()}`;
+    else if (t.status === "over") body = `${over3(t, logo)}${compare3()}`;
     else if (t.status === "on-hold") {
       // The hold's reason is a stored key (stepped_away, patience), never shown as is (overnight check, Dec 15).
       const until = t.hold?.until ? ` until ${t.hold.until}` : " for now";
       const said = {stepped_away: "You stepped away. You can reopen talks any day.", patience: `He has stepped back from talks${until}.`}[t.hold?.reason];
-      body = `<p class="o3-plain">${esc(said || "He has stepped back from talks for now.")}</p>`;
+      body = `<p class="o3-plain">${esc(said || "He has stepped back from talks for now.")}</p>${compare3()}`;
     }
     else body = editor3(t, ui);
     const tabs = entry ? "" : tabs3(t, {...ui, panel}, waitOnly || t.status === "over" ? "Decision" : t.status === "on-hold" ? "Status" : "Offer");
@@ -1336,7 +1436,7 @@
     const links = fa ? `<div class="o3-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
     const chart = t.status === "signed" ? payrollMarkup(t) : `<div class="cx-payroll" data-ct-live-payroll></div>`;
     return `<section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">Payroll</h4>${links}</div>
-      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div></div></section>`;
+      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div><div class="o3-room" data-o3-room></div></div></section>`;
   }
   // Whose contracts end each season (his own when the draft or deal ends there), options marked.
   function endsMarkup(p) {
@@ -1419,6 +1519,7 @@
     away: {label: "Stepping away"},
     withdraw: {label: "Withdrawing"},
     reopen: {label: "Reopening"},
+    ask: {label: "Asking his price"},
   };
 
   /* ---------- mount ---------- */
@@ -1475,7 +1576,7 @@
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
     // The season his new deal starts: an extension's from his room, a free agent's the season being signed for.
     const startOf = (pn) => pn?.candidate?.start_season || pn?.signing_season || "";
-    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || [], startSeason: startOf(options.panels), panel: "compare", chosen: false, payment: options.payment || null, comps: null, ceilingRule: ""}, busy: false, quoteTimer: 0, quoteKey: "", sending: null};
+    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || [], startSeason: startOf(options.panels), panel: "offer", chosen: false, payment: options.payment || null, comps: null, ceilingRule: ""}, busy: false, quoteTimer: 0, quoteKey: "", sending: null};
     // The offer the payroll chart and the Cap and Other panels draw: the form's own terms (pass 4: the form is on screen
     // before the talks open too, so there is no separate guess at his preferred length).
     function panelDraft() {
@@ -1532,6 +1633,8 @@
       const shown = hasDraft(inst.ui.draft) ? withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option}) : base;
       box.innerHTML = payrollMarkup({payroll: shown});
       if (ends) { ends.innerHTML = endsMarkup(shown); alignEnds(box, ends); }
+      // Seam for worker MONEY (Pass 6.1): what this draft leaves for the next contract, drawn under the payroll by its own module.
+      const room = el.querySelector("[data-o3-room]"); if (room) globalThis.PayrollRoom?.mount?.(room, {playerId: options.id || t.player?.id, talks: t, draft: hasDraft(inst.ui.draft) ? {...quoteTerms(), schedule: sched} : null, startSeason: start, payroll: shown});
     }
     // Each season's names sit under that season's bar: the row copies the chart's column positions.
     function alignEnds(box, ends) {
@@ -1543,7 +1646,9 @@
       row.style.columnGap = `${Math.max(0, b[1].left - b[0].right).toFixed(1)}px`;
       row.style.gridTemplateColumns = `repeat(4, ${b[0].width.toFixed(1)}px)`;
     }
-    // The comparables plot, drawn when its data is here (read once per player and day; the draft's mark moves with it).
+    // The comparables plot, drawn when its data is here (read once per player and day) in the room the column leaves it:
+    // its line above and its key below are laid out first, then the plot fills what is left (Pass 6.1, one view). Your
+    // draft's mark follows the form.
     function fillCompare() {
       const box = el.querySelector("[data-o3-compare]");
       if (!box) return;
@@ -1555,90 +1660,187 @@
         if (inst.compsFailed === key) { box.innerHTML = `<p class="o3-plain is-dim">Comparable deals could not be loaded.</p>`; return; }
         loadComps(key); return;
       }
-      const width = box.clientWidth || box.parentElement?.clientWidth || 440;
-      // The plot takes the height the area has, less its one line above and one below.
-      const height = (box.clientHeight || 262) - 50;
-      // While your draft's mark is being dragged the plot is not redrawn under the pointer; the mark moves itself.
+      // While your draft's mark is being dragged the plot is not drawn again under the pointer; the mark moves itself.
       if (inst.dragging) return;
-      box.innerHTML = compsMarkup(inst.talks, inst.ui, inst.ui.comps, width, height);
-      wireTips(box, inst.ui.comps);
-      wireDrag(box);
+      hidePlotTip();
+      const t = inst.talks, ui = inst.ui, data = ui.comps;
+      box.innerHTML = `${compsHead(data)}<div class="o3-plotbox"></div>${compsLegend(data)}`;
+      const pb = box.querySelector(".o3-plotbox");
+      const w = pb?.clientWidth || box.clientWidth || 440, h = pb?.clientHeight || 180;
+      const model = plotModel(t, ui, data, w, h);
+      if (pb) pb.innerHTML = plotSvg(t, ui, data, model);
+      box._plot = {model, w, h};
+      watchPlot(box);
       if (inst.refocusDrag) { inst.refocusDrag = false; box.querySelector("[data-o3-drag]")?.focus({preventScroll: true}); }
     }
-    // Your draft's mark on the plot moves the salary box: pointer drag or arrow keys (0.1M; Shift or Page keys 1M; Home and
-    // End the ends of its range). It sets the box and sends the same input event typing does, so the offer, the legal limit
-    // check, the by-year line and the payroll follow exactly as for a typed figure. The range is the legal one.
-    function wireDrag(box) {
-      const svg = box.querySelector("svg.o3-plot"), g = box.querySelector("[data-o3-drag]");
-      if (!svg || !g) return;
-      const geo = () => ({T: Number(svg.dataset.t), H: Number(svg.dataset.h), B: Number(svg.dataset.b), yMax: Number(svg.dataset.ymax), ratio: Number(svg.dataset.ratio) || 1, lo: Number(svg.dataset.lo), hi: Number(svg.dataset.hi)});
-      // The salary box lives on the Offer tab, not beside the plot, so the drag sets the draft itself: the same two steps the
-      // box's input event takes (round to 0.1M, then update()), and the box shows the figure whenever the Offer tab is drawn.
-      const field = () => (inst.ui.draft && !ended(inst.talks) ? inst.ui.draft : null);
-      // The plotted figure (average salary a season) the form's first-year salary gives, and back.
-      const send = (plotted, final) => {
-        const f = field(), k = geo();
-        if (!f) return false;
-        inst.ui.touched = true;
-        f.aav = Math.round(Math.min(k.hi, Math.max(k.lo, plotted)) * k.ratio * 10) / 10;
-        update();
-        return true;
-      };
-      const place = (plotted) => {
-        const k = geo(), v = Math.min(k.hi, Math.max(k.lo, plotted)), y = k.T + (1 - v / k.yMax) * (k.H - k.T - k.B);
-        g.querySelectorAll("circle").forEach((c) => c.setAttribute("cy", y.toFixed(1)));
-        const tx = g.querySelector("text");
-        if (tx) { tx.setAttribute("y", (y + 3.5).toFixed(1)); tx.textContent = `Your draft ${money(v)}`; }
-        g.setAttribute("aria-valuenow", v.toFixed(1)); g.setAttribute("aria-valuetext", money(v));
-        return v;
-      };
-      const fromPointer = (ev) => {
-        const k = geo(), r = svg.getBoundingClientRect();
-        if (!r.height) return null;
-        const y = (ev.clientY - r.top) * (k.H / r.height);
-        return (1 - (y - k.T) / (k.H - k.T - k.B)) * k.yMax;
-      };
-      g.addEventListener("pointerdown", (ev) => {
-        if (ev.button > 0 || !field()) return;
-        ev.preventDefault();
-        inst.dragging = true;
-        inst.ui.touched = true;
-        g.classList.add("is-dragging");
-        g.setPointerCapture?.(ev.pointerId);
-        // A redraw can take the handle away mid-drag: the window still hears the release (review, Dec 15).
-        globalThis.addEventListener?.("pointerup", end, {once: true});
-        globalThis.addEventListener?.("pointercancel", end, {once: true});
+    // The plot is drawn again when its room changes (the window, a line above it coming or going).
+    function watchPlot(box) {
+      if (typeof ResizeObserver !== "function" || inst.plotBox === box) return;
+      inst.plotRO?.disconnect();
+      inst.plotBox = box;
+      inst.plotRO = new ResizeObserver(() => {
+        const pb = box.querySelector(".o3-plotbox"), was = box._plot;
+        if (!pb || !was || inst.dragging || !box.isConnected || !pb.clientWidth) return;
+        if (Math.abs(pb.clientWidth - was.w) > 2 || Math.abs(pb.clientHeight - was.h) > 2) requestAnimationFrame(() => { if (box.isConnected && !inst.dragging) fillCompare(); });
       });
-      g.addEventListener("pointermove", (ev) => {
-        if (!inst.dragging) return;
-        const plotted = fromPointer(ev);
-        if (plotted == null) return;
-        place(plotted);
-        send(plotted, false);
-      });
-      const end = (ev) => {
+      inst.plotRO.observe(box);
+    }
+    // The plot as drawn now, and a pointer in its own units.
+    const curPlot = () => { const box = el.querySelector("[data-o3-compare]"), svg = box?.querySelector("svg.o3-plot"); return svg && box._plot ? {box, svg, m: box._plot.model} : null; };
+    function pointerIn(p, ev) {
+      const r = p.svg.getBoundingClientRect?.();
+      if (!r?.width || !r?.height) return null;
+      return {...p, r, x: (ev.clientX - r.left) * (p.m.W / r.width), y: (ev.clientY - r.top) * (p.m.H / r.height)};
+    }
+    // A spot in the plot, as a box on the screen (for the floating tip).
+    const screenBox = (p, x, y, pad = 6) => { const kx = p.r.width / p.m.W, ky = p.r.height / p.m.H; return {left: p.r.left + x * kx - pad, right: p.r.left + x * kx + pad, top: p.r.top + y * ky - pad, bottom: p.r.top + y * ky + pad}; };
+    // The deals under the pointer: the nearest within 7 px, with any drawn within 3 px of it (they share the tip).
+    function dealsAt(m, x, y) {
+      const near = m.pts.map((q) => ({q, d: Math.hypot(q.x - x, q.y - y)})).filter((h) => h.d <= 7).sort((a, b) => a.d - b.d);
+      if (!near.length) return [];
+      const first = near[0].q;
+      return [first, ...m.pts.filter((q) => q !== first && Math.hypot(q.x - first.x, q.y - first.y) <= 3)];
+    }
+    // A mark on his row under the pointer, or the legal line.
+    function markUnder(m, x, y) {
+      if (m.draft && Math.abs(m.draft.x - x) <= 9 && Math.abs(m.rowY - y) <= 10) return m.draft;
+      const hit = m.marks.filter((k) => Math.abs(k.x - x) <= 7 && Math.abs(m.rowY - y) <= 9).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+      if (hit) return hit;
+      if (m.top != null && m.top <= m.xMax && Math.abs(m.X(m.top) - x) <= 4 && y >= m.T && y <= m.H - m.B) return {k: "legal", n: "Largest legal", v: m.top, x: m.X(m.top)};
+      return null;
+    }
+    const plotValue = (m, x) => ((Math.max(m.L, Math.min(m.W - m.R, x)) - m.L) / (m.W - m.L - m.R)) * m.xMax;
+    const inArea = (m, x, y) => x >= m.L - 6 && x <= m.W - m.R + 6 && y >= m.T - 6 && y <= m.H - m.B + 6;
+    function dealTip(deals) {
+      const data = inst.ui.comps, first = deals[0];
+      const more = deals.slice(1, 4).map((q) => `${q.r.name} (${money(q.r.annual_salary)}, ${q.r.overall} OVR)`);
+      return `${tipMarkup(first.r, data)}${more.length ? `<span class="o3-tip-more">${esc(`Also here: ${more.join("; ")}${deals.length > 4 ? `; ${deals.length - 4} more` : ""}`)}</span>` : ""}`;
+    }
+    // The deal the tip speaks of is lit (the nearest within reach, not only the one exactly under the pointer).
+    function lightDeal(svg, q) {
+      svg.querySelectorAll(".o3-pt.is-on").forEach((n) => { if (!q || n.dataset.o3Pt !== String(q.i)) n.classList.remove("is-on"); });
+      if (q) svg.querySelector(`[data-o3-pt="${q.i}"]`)?.classList.add("is-on");
+    }
+    function ghostAt(svg, m, v) {
+      const g = svg.querySelector(".o3-ghost"), lab = svg.querySelector(".o3-ghost-lab");
+      if (!g) return;
+      if (v == null) { g.classList.remove("is-on"); lab?.classList.remove("is-on"); return; }
+      const x = m.X(v);
+      g.setAttribute("cx", x.toFixed(1)); g.classList.add("is-on");
+      if (lab) { lab.textContent = money(Math.round(v * m.ratio * 10) / 10); lab.setAttribute("x", x.toFixed(1)); lab.classList.add("is-on"); }
+    }
+    // Hover: a deal's words, a mark's words, or (where a click would set your draft) a ghost of the mark with its salary.
+    function plotHover(ev) {
+      if (inst.dragging || !ev.target?.closest?.("svg.o3-plot")) return;
+      const q = curPlot(), p = q && pointerIn(q, ev);
+      if (!p) return;
+      const {m} = p, deals = dealsAt(m, p.x, p.y);
+      p.svg.classList.toggle("is-on-deal", deals.length > 0);
+      lightDeal(p.svg, deals[0]);
+      if (deals.length) { ghostAt(p.svg, m, null); showPlotTip(dealTip(deals), screenBox(p, deals[0].x, deals[0].y)); return; }
+      const mark = markUnder(m, p.x, p.y);
+      if (mark) { ghostAt(p.svg, m, null); showPlotTip(markTip(inst.talks, inst.ui, mark, m.ratio), screenBox(p, mark.x, mark.k === "legal" ? p.y : m.rowY)); return; }
+      hidePlotTip();
+      ghostAt(p.svg, m, m.edit && !inst.sending && inArea(m, p.x, p.y) ? Math.max(m.lo, Math.min(m.hi, plotValue(m, p.x))) : null);
+    }
+    function openDeal(i) {
+      const r = inst.ui.comps?.comparables?.[i];
+      if (!r?.player_id) return;
+      hidePlotTip();
+      saveDraft();
+      Promise.resolve().then(() => globalThis.dashboardPlayerCard?.(r.player_id)).catch((e) => say(e?.message || "His card could not open."));
+    }
+    // Your draft's salary from the plot (a value in its unit: the average a season), to the $0.1M first-year salary the
+    // box holds, inside the legal range. While dragging, the mark moves at once and the rest follows once a frame.
+    function setPlotSalary(v) {
+      const q = curPlot(), d = inst.ui.draft;
+      if (!q || !d || !q.m.edit || inst.sending || ended(inst.talks)) return;
+      const {m} = q, x = Math.max(m.lo, Math.min(m.hi, v));
+      d.aav = Math.round(x * m.ratio * 10) / 10;
+      inst.ui.touched = true;
+      if (!inst.dragging) { update(); return; }
+      placeDraft(q, d.aav / m.ratio);
+      scheduleUpdate();
+    }
+    function placeDraft(q, v) {
+      const {svg, m} = q, x = m.X(v), g = svg.querySelector("[data-o3-drag]"), first = Number(inst.ui.draft.aav);
+      g?.querySelectorAll("circle").forEach((c) => c.setAttribute("cx", x.toFixed(1)));
+      const lab = svg.querySelector(".o3-lab.is-draft");
+      if (lab && m.draft?.label) lab.setAttribute("x", Math.max(m.L + 2, Math.min(m.W - m.R - m.draft.label.w, x - m.draft.label.w / 2)).toFixed(1));
+      g?.setAttribute("aria-valuenow", first.toFixed(1));
+      g?.setAttribute("aria-valuetext", Math.abs(v - first) >= 0.05 ? `${money(first)} first year, ${money(v)} a season on average` : `${money(first)} a season`);
+    }
+    function scheduleUpdate() {
+      if (inst.updateFrame) return;
+      inst.updateFrame = -1;
+      const run = () => { inst.updateFrame = 0; update(); };
+      const id = typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : (run(), 0);
+      if (inst.updateFrame === -1) inst.updateFrame = id;
+    }
+    // Press on the plot: on a deal, its card opens on release (click); anywhere else in an editable plot, your draft
+    // goes there and follows the pointer until release. Only the salary moves: the mark stays on his row.
+    function plotPress(ev) {
+      if (ev.button > 0 || !ev.target?.closest?.("svg.o3-plot")) return;
+      const q = curPlot(), p = q && pointerIn(q, ev);
+      inst.press = null;
+      if (!p) return;
+      if (dealsAt(p.m, p.x, p.y).length) { inst.press = "deal"; return; }
+      if (!p.m.edit || inst.sending || !inArea(p.m, p.x, p.y)) return;
+      ev.preventDefault();
+      inst.press = "drag";
+      hidePlotTip();
+      setPlotSalary(plotValue(p.m, p.x));   // drawn again with your mark where you pressed
+      inst.dragging = true;
+      el.querySelector("svg.o3-plot")?.classList.add("is-dragging");
+      const follow = (e) => { const c = curPlot(), pp = c && pointerIn(c, e); if (pp) setPlotSalary(plotValue(pp.m, pp.x)); };
+      const end = () => {
+        globalThis.removeEventListener?.("pointermove", follow);
+        globalThis.removeEventListener?.("pointerup", end);
+        globalThis.removeEventListener?.("pointercancel", end);
         if (!inst.dragging) return;
         inst.dragging = false;
-        g.classList.remove("is-dragging");
-        try { g.releasePointerCapture?.(ev.pointerId); } catch { /* the handle was redrawn */ }
-        fillCompare();   // the mark settles on the figure the form really holds
+        update();   // the form, the payroll and the plot settle on the figure the form really holds
       };
-      g.addEventListener("pointerup", end);
-      g.addEventListener("pointercancel", end);
-      g.addEventListener("lostpointercapture", end);
-      g.addEventListener("keydown", (ev) => {
-        const k = geo(), f = field();
-        const step = {ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, PageUp: 1, PageDown: -1}[ev.key];
-        if (step == null && ev.key !== "Home" && ev.key !== "End") return;
+      globalThis.addEventListener?.("pointermove", follow);
+      globalThis.addEventListener?.("pointerup", end);
+      globalThis.addEventListener?.("pointercancel", end);
+    }
+    // Keys: your draft's mark moves by $0.1M (Shift or the Page keys $1M; Home and End the ends of its legal range);
+    // a deal opens with Enter, and the arrows go from deal to deal (one stop in the tab order for all of them).
+    function plotKey(ev) {
+      const handle = ev.target?.closest?.("[data-o3-drag]");
+      if (handle) {
+        const step = {ArrowRight: 0.1, ArrowUp: 0.1, ArrowLeft: -0.1, ArrowDown: -0.1, PageUp: 1, PageDown: -1}[ev.key];
+        if (step == null && ev.key !== "Home" && ev.key !== "End") return false;
         ev.preventDefault();
-        if (!f) return;
-        // Steps are in the figure the box holds (the first-year salary), so a step is always 0.1M there.
-        const held = Number(f.aav) || Number(g.getAttribute("aria-valuenow")) * k.ratio;
-        const aav = ev.key === "Home" ? k.lo * k.ratio : ev.key === "End" ? k.hi * k.ratio : held + step * (ev.shiftKey && Math.abs(step) < 1 ? 10 : 1);
-        inst.ui.touched = true;
+        const q = curPlot();
+        if (!q) return true;
+        const {m} = q, held = Number(inst.ui.draft?.aav) || 0;
+        const first = ev.key === "Home" ? m.lo * m.ratio : ev.key === "End" ? m.hi * m.ratio : held + step * (ev.shiftKey && Math.abs(step) < 1 ? 10 : 1);
         inst.refocusDrag = true;
-        send(aav / k.ratio, true);
-      });
+        setPlotSalary(first / m.ratio);
+        return true;
+      }
+      const pt = ev.target?.closest?.("[data-o3-pt]");
+      if (!pt) return false;
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openDeal(Number(pt.dataset.o3Pt)); return true; }
+      const dir = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[ev.key];
+      if (!dir && ev.key !== "Home" && ev.key !== "End") return false;
+      ev.preventDefault();
+      const all = [...(pt.ownerSVGElement || pt.parentNode).querySelectorAll("[data-o3-pt]")];
+      let i = all.indexOf(pt);
+      i = ev.key === "Home" ? 0 : ev.key === "End" ? all.length - 1 : Math.max(0, Math.min(all.length - 1, i + dir));
+      all.forEach((n, j) => n.setAttribute("tabindex", j === i ? "0" : "-1"));
+      all[i]?.focus();
+      return true;
+    }
+    function plotFocus(ev) {
+      const q = curPlot();
+      if (!q) return;
+      const pt = ev.target?.closest?.("[data-o3-pt]");
+      if (pt) { const p = q.m.pts[Number(pt.dataset.o3Pt)]; if (p) showPlotTip(dealTip([p]), pt.getBoundingClientRect()); return; }
+      const h = ev.target?.closest?.("[data-o3-drag]");
+      if (h && q.m.draft) showPlotTip(markTip(inst.talks, inst.ui, {...q.m.draft, v: Number(inst.ui.draft.aav) / q.m.ratio}, q.m.ratio), (h.querySelector(".o3-grip") || h).getBoundingClientRect());
     }
     async function loadComps(key) {
       if (inst.compsAsked === key || typeof options.comparables !== "function") {
@@ -1657,32 +1859,6 @@
       }
       if (inst.compsAsked === key) inst.compsAsked = null;
       fillCompare();
-    }
-    function wireTips(box, data) {
-      const tip = box.querySelector(".o3-tip"), plot = box.querySelector(".o3-plotbox");
-      if (!tip || !plot) return;
-      const show = (n) => {
-        const r = data.comparables[Number(n.dataset.o3Pt)];
-        if (!r) return;
-        tip.innerHTML = tipMarkup(r, data);
-        tip.hidden = false;
-        const pr = plot.getBoundingClientRect(), cr = n.getBoundingClientRect();
-        const x = cr.left - pr.left + cr.width / 2, y = cr.top - pr.top;
-        const w = tip.offsetWidth, h = tip.offsetHeight;
-        tip.style.left = `${Math.max(4, Math.min(pr.width - w - 4, x - w / 2))}px`;
-        tip.style.top = `${y - h - 8 < 0 ? y + cr.height + 8 : y - h - 8}px`;
-      };
-      const hide = () => { tip.hidden = true; };
-      plot.querySelectorAll("[data-o3-pt]").forEach((n) => {
-        n.addEventListener("pointerenter", () => show(n));
-        n.addEventListener("pointerleave", hide);
-        n.addEventListener("focus", () => show(n));
-        n.addEventListener("blur", hide);
-        // A click opens his card to look around; the talks window and the draft stay as they are (draftStore keeps the draft).
-        const open = () => { const r = data.comparables[Number(n.dataset.o3Pt)]; if (r?.player_id) { hide(); saveDraft(); Promise.resolve().then(() => globalThis.dashboardPlayerCard?.(r.player_id)).catch((e) => say(e?.message || "His card could not open.")); } };
-        n.addEventListener("click", open);
-        n.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
-      });
     }
     // A free agent's ceiling is named by the way the game would pay it: one quote at the ceiling, asked once.
     async function ensureCeiling() {
@@ -1757,8 +1933,9 @@
       inst.ui.draft = initialDraft(t);
       inst.ui.stance = t.status === "before" ? "none" : "offer";
       inst.ui.chosen = t.status !== "before";
-      inst.ui.panel = t.status === "before" ? "compare" : "offer";
+      inst.ui.panel = "offer";
       restoreDraft(t);
+      if (inst.ui.panel !== "talk") inst.ui.panel = "offer";
     };
 
     // More's click-away listener (set by openMenu). A redraw with the menu open drops it: the new menu starts closed,
@@ -1828,10 +2005,11 @@
       if (!ct) return;
       const held = [];
       closeMenu(false);
-      ct.querySelectorAll(".o3-form input, .o3-form select, .o3-form button, .o3-bar button, [data-ct-open], [data-ct-useterms], [data-ct-first]").forEach((n) => { if (!n.disabled) { n.disabled = true; held.push(n); } });
-      // The main button says what was sent (a move from More too, whose menu has closed); an opening shows on its own button.
+      ct.querySelectorAll(".o3-form input, .o3-form select, .o3-form button, .o3-bar button, .o3-sides button, .o3-lapsed button, [data-ct-open], [data-ct-first]").forEach((n) => { if (!n.disabled) { n.disabled = true; held.push(n); } });
+      // The main button says what was sent (a move from More too, whose menu has closed); accepting his counter shows on
+      // its own button beside his figure, and an opening on its own button.
       const main = ct.querySelector("[data-ct-main]");
-      const btn = f.act ? (main || ct.querySelector(`[data-ct-act="${f.act}"]`)) : f.open ? ct.querySelector(`[data-ct-open="${f.open}"]`) : null;
+      const btn = f.act === "accept" ? (ct.querySelector('.o3-sides [data-ct-act="accept"]') || main) : f.act ? (main || ct.querySelector(`[data-ct-act="${f.act}"]`)) : f.open ? ct.querySelector(`[data-ct-open="${f.open}"]`) : null;
       const words = f.act === "send" && inst.ui.stance === "final" ? SENT.final : SENT[f.act];
       const was = btn ? {html: btn.innerHTML} : null;
       if (btn) {
@@ -1852,6 +2030,7 @@
     // The move did not go (refused, failed): the page is as it was before the press, with the draft kept.
     function unsend() {
       const s = inst.sending;
+      inst.carry = null;
       if (!s) return;
       inst.sending = null;
       s.held.forEach((n) => { n.disabled = false; });
@@ -1867,6 +2046,7 @@
     // counter). Nothing was sent to him: the window shows them and says why (PASS1-1213).
     function showStale(res) {
       const prev = inst.talks;
+      inst.carry = null;
       if (res.talks.stage !== prev.stage || res.talks.date !== prev.date) { seed(res.talks); inst.ui.view = "latest"; inst.ui.quote = null; inst.quoteKey = ""; }
       paint(res.talks, prev, false);
       say(res.reason || "The talks moved since this window was drawn.", true);
@@ -1884,7 +2064,10 @@
         if (final && can(next, "final_offer")) inst.ui.stance = "final";
         inst.ui.view = "latest";
         if (fresh) { inst.ui.quote = null; inst.quoteKey = ""; }
+        // Pass 6.1: asking his price (or opening talks) keeps the draft you were writing; it is still yours to send.
+        if (inst.carry && next.status === "open" && !next.standingBid) { inst.ui.draft = inst.carry; inst.ui.touched = true; saveDraft(); }
       }
+      inst.carry = null;
       render(next, prev);
     }
     // The page that takes the answer: this one, or the one drawn in its place while the move was on its way.
@@ -1961,6 +2144,10 @@
       redrawTerms(`[data-ct-year="${ui.draft.years}"]`);
     }
     el.addEventListener("click", (ev) => {
+      // A press that began on a comparable deal opens his card on release.
+      const press = inst.press;
+      inst.press = null;
+      if (press === "deal" && ev.target?.closest?.("svg.o3-plot")) { const q = curPlot(), p = q && pointerIn(q, ev), deals = p ? dealsAt(p.m, p.x, p.y) : []; if (deals.length) openDeal(deals[0].i); return; }
       const b = ev.target.closest("button");
       if (!b || !el.contains(b)) return;
       const ui = inst.ui;
@@ -1993,18 +2180,10 @@
         Promise.resolve().then(() => globalThis.openTradeRoomModal?.("finder", {targetPlayerId: id})).catch((e) => say(e?.message || "Trades are closed now."));
         return;
       }
-      if (b.dataset.ctUseterms != null) {
-        // His counter into the form: the main button then takes it, on exactly his terms.
-        ui.touched = true;
-        ui.draft = draftFromCounter(inst.talks, ui.draft);
-        ui.panel = "offer";
-        if (ui.stance === "final") ui.stance = "offer";
-        redrawTerms("[data-ct-main]");
-        return;
-      }
       if (b.dataset.ctOpen) {
         const stance = b.dataset.ctOpen;
         if (stance === "offer" || stance === "final") ui.stance = stance;
+        inst.carry = ui.touched && (Number(ui.draft?.aav) > 0 || Number(ui.draft?.years) > 0) ? clone(ui.draft) : null;
         move({open: stance}, handlers.open, stance); return;
       }
       if (b.dataset.ctBack != null) {
@@ -2027,6 +2206,7 @@
       // His terms, paid the way the form shows (the way you pay): without it the game used its automatic route
       // (pass 1 review, round 2).
       else if (act === "accept") move({act, offer: inst.talks?.counter || null}, handlers.acceptCounter, inst.talks?.counter, seen, terms().route || null);
+      else if (act === "ask") { inst.carry = ui.touched && (Number(ui.draft?.aav) > 0 || Number(ui.draft?.years) > 0) ? clone(ui.draft) : null; move({act}, handlers.ask, seen); }
       else if (act === "away") move({act}, handlers.stepAway);
       else if (act === "reopen") move({act}, handlers.reopen);
       else if (act === "nextDay") move({act}, handlers.nextDay);
@@ -2038,18 +2218,26 @@
       update();
       try { el.querySelector(focusSelector)?.focus?.(); } catch { /* focus is best effort */ }
     }
-    // The verdict word, the main button and "Use his terms" follow the form.
+    // The legal line and the main button follow the form.
     function refreshBar() {
       const t = inst.talks, ui = inst.ui;
       if (!t || inst.sending || ended(t)) return;
-      const use = el.querySelector("[data-ct-useterms]");
-      if (use) use.hidden = isCounterDraft(t, ui.draft);
       const bar = el.querySelector("[data-ct-bar]");
       if (!bar || t.status === "waiting" || t.standingBid) return;
       const l = bar.querySelector("[data-o3-legal]");
       if (l) l.textContent = legal3(t, ui);
       const main = bar.querySelector("[data-ct-main]");
-      if (main && (main.dataset.ctAct === "send" || main.dataset.ctAct === "accept")) { const m = mainMove(t, ui); main.dataset.ctAct = m.act; main.textContent = m.label; main.disabled = m.off; main.title = mainHint(m); }
+      if (main && main.dataset.ctAct === "send") { const m = mainMove(t, ui); main.textContent = m.label; main.disabled = m.off; main.title = mainHint(m); }
+    }
+    // A salary or a length chosen before talks: the bar leaves its three ways in for the offer's own bar (send, with
+    // asking his price and waiting for his call under More). Nothing else on the page changes.
+    function leaveEntry() {
+      const t = inst.talks, ui = inst.ui, d = ui.draft || {};
+      if (!t || !entryState(t, ui) || !(Number(d.aav) > 0 || Number(d.years) > 0)) return;
+      ui.chosen = true;
+      const bar = el.querySelector("[data-ct-bar]");
+      if (bar) bar.outerHTML = bar3(t, ui);
+      el.querySelector(".o3-talks")?.classList.remove("is-entry");
     }
     function update() {
       const t = inst.talks, d = inst.ui.draft;
@@ -2060,10 +2248,9 @@
       // quote for these terms is back, the line shows the last terms, dimmed, not as if they were these.
       if (isFA(t)) el.querySelector(".o3-byyear")?.classList.toggle("is-pending", hasDraft(d) && JSON.stringify(quoteTerms()) !== inst.quoteKey);
       const has = Number(d.aav) > 0;
-      const box = el.querySelector("[data-ct-aav]"), range = el.querySelector("[data-ct-range]");
+      const box = el.querySelector("[data-ct-aav]");
       if (box && document.activeElement !== box) box.value = has ? Number(d.aav).toFixed(1) : "";
-      if (range && has) range.value = d.aav;
-      el.querySelector(".o3-track")?.classList.toggle("is-empty", !has);
+      leaveEntry();
       const local = isFA(t) ? null : localSched(t, d, startSeason(t, inst.ui));
       const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = total3(d, isFA(t) ? inst.ui.quote : local);
       if (!isFA(t)) { const s = el.querySelector("[data-ct-sched]"); if (s) s.innerHTML = hasDraft(d) ? schedMarkup(local) || EMPTY_SCHED : EMPTY_SCHED; }
@@ -2080,6 +2267,7 @@
       if (send && !send.disabled) send.click();
     });
     el.addEventListener("keydown", (ev) => {
+      if (plotKey(ev)) return;
       if (ev.key === "Escape") { if (closeMenu(true)) { ev.preventDefault(); ev.stopPropagation(); } return; }
       if (ev.key === "Enter" && ev.target.matches?.("[data-ct-mins]")) { ev.preventDefault(); return; }
       // Years is one radio group: the arrows move the choice, Tab leaves it.
@@ -2122,12 +2310,18 @@
     });
     el.addEventListener("input", (ev) => {
       const n = ev.target;
-      if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.touched = true; inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
+      if (n.matches?.("[data-ct-aav]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.touched = true; inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
       if (n.matches?.("[data-ct-mins]")) { const v = Number(n.value); if (Number.isFinite(v)) inst.ui.draft.minutes = v; }
     });
     el.addEventListener("wheel", (ev) => columnWheel(ev, el), {passive: false});
+    // The comparables plot (Pass 6.1): hover words, setting your draft's salary by pointer or keys, opening a deal's card.
+    // (A click on a deal and the plot's keys are handled by the page's own click and keydown listeners.)
+    el.addEventListener("pointermove", plotHover);
+    el.addEventListener("pointerdown", plotPress);
+    el.addEventListener("pointerout", (ev) => { const svg = ev.target?.closest?.("svg.o3-plot"); if (!svg || inst.dragging || svg.contains(ev.relatedTarget)) return; hidePlotTip(); lightDeal(svg, null); const q = curPlot(); if (q) ghostAt(q.svg, q.m, null); });
+    el.addEventListener("focusout", (ev) => { if (ev.target?.closest?.("[data-o3-pt], [data-o3-drag]")) hidePlotTip(); });
     const markScrollers = () => markColumns(el);
-    el.addEventListener("focusin", () => requestAnimationFrame(markScrollers));
+    el.addEventListener("focusin", (ev) => { requestAnimationFrame(markScrollers); plotFocus(ev); });
     seed(talks);
     paint(talks, null, false);
     // A free agent's page opened on a kept draft prices it at once, so "By year" shows his salaries, not a prompt to
@@ -2247,6 +2441,8 @@
     const seenOf = (seen) => (seen && seen.stage ? {seen: {stage: seen.stage, date: seen.date || null}} : {});
     return {
       open: (stance) => act("open", {stance}),
+      // Pass 6.1: his price asked again once talks are open (after his counter ran out); costs the same patience as asking.
+      ask: (seen) => act("ask", seenOf(seen)),
       offer: (terms, seen) => act("offer", {terms: termsPayload(terms), ...seenOf(seen)}),
       acceptCounter: (counter, seen, route) => act("accept_counter", {...(counter ? {expect: counterPayload(counter)} : {}), ...(route ? {terms: {route}} : {}), ...seenOf(seen)}),
       finalOffer: (terms, seen) => act("final_offer", {terms: termsPayload(terms), ...seenOf(seen)}),
@@ -2673,5 +2869,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({compsMarkup, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
+  globalThis.ContractTalks = Object.freeze({compsMarkup, plotModel, markTip, shapeRatio, mainMove, moreItems, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
 })();

@@ -79,30 +79,39 @@ test("with no counter, his side is his ask with its rising salaries; the gap is 
   assert.ok(!/>Agreed</.test(el.innerHTML));
 });
 
-test("on a flat draft the track's ask mark moves to the flat salary worth the same to him", () => {
+test("on a flat draft his rising ask's hover gives the flat salary worth the same to him", () => {
   const t = clone(PENDA);
   t.counter = null;
-  const {el} = mountPenda(t);   // the draft starts from the last offer: $15.0M x 3 flat
-  // His rising $15.5M ask is a flat $16.7M: the mark sits there and its hover gives both (OFFER-PROTO-1215 restores the
-  // old layout's conversion; there is no range band or verdict word any more).
-  const tick = el.innerHTML.match(/<span class="o3-tick is-ask" style="left:([^;]+);[^"]*" title="([^"]+)"/);
-  assert.ok(tick, "his ask is on the track");
-  assert.equal(tick[2], "His ask: $15.5M rising. On your draft&#39;s terms that is $16.7M a season.");
-  const last = el.innerHTML.match(/<span class="o3-tick is-last" style="left:([^;]+);[^"]*" title="([^"]+)"/);
-  assert.equal(last[2], "Your last: $15.0M", "your own flat offer needs no conversion on a flat draft");
-  const share = (left) => Number(/\* ([\d.]+)\)/.exec(left)[1]);
-  assert.ok(share(tick[1]) > share(last[1]) + 0.02, "the ask sits clearly right of your $15.0M, at $16.7M");
+  const sb = load(), ct = sb.ContractTalks;
+  // The draft starts from the last offer: $15.0M x 3 flat. Pass 6.1: the marks are on his row of the comparables plot,
+  // drawn at each contract's average a season (his rising $15.5M, $16.7M, $18.0M averages $16.7M); the hover gives his
+  // exact terms and, on the draft's terms, the flat salary worth the same to him.
+  const ui = {draft: {aav: 15.0, years: 3, path: "flat", promises: [], guaranteed: true}, chosen: true, panel: "offer", payment: {}};
+  const data = {position_group: "Forward", overall: 72, age: 24, start_season: "2029-30", comparables: [], close_count: 0, basis: []};
+  const m = ct.plotModel(t, ui, data, 440, 214);
+  const ask = m.marks.find((k) => k.k === "ask"), last = m.marks.find((k) => k.k === "last");
+  assert.ok(ask && last, "his ask and your last offer are on his row");
+  assert.equal(ct.markTip(t, ui, ask, m.ratio), "<b>His ask</b><span>$15.5M × 3 rising</span><span>$16.7M a season on average</span><em>On your draft&#39;s terms that is $16.7M a season.</em>");
+  assert.equal(ct.markTip(t, ui, last, m.ratio), "<b>Your last</b><span>$15.0M × 3 flat</span>", "your own flat offer needs no conversion on a flat draft");
+  assert.ok(ask.x > last.x + 10, "the ask sits clearly right of your $15.0M");
+  const {el} = mountPenda(t);
   assert.ok(!/data-ct-lands|data-ct-end/.test(el.innerHTML), "no verdict word and no range ends");
 });
 
 test("taking his counter and sending a new offer are two named moves", () => {
   const {el} = mountPenda(clone(PENDA));
-  // Phase 2: taking his counter is under More, by its exact shape; the main button sends a new offer.
-  assert.match(el.innerHTML, /data-ct-act="accept" title="Signs now on exactly his terms">Take his \$17\.0M × 2 flat</);
+  // Pass 6.1: taking his counter is one button beside his figure, labelled the same in every kind of talks; the bar's
+  // button sends a new offer, judged afresh.
+  assert.match(el.innerHTML, /data-ct-act="accept" title="Signs now on exactly his terms">Accept his counter</);
   assert.match(el.innerHTML, /data-ct-act="send"[^>]*title="Judged afresh, not his counter"[^>]*>Send new offer</);
   const t = clone(PENDA);
   t.counter = null; t.moves = ["offer", "final_offer", "step_away"];
   assert.match(mountPenda(t).el.innerHTML, /data-ct-act="send"[^>]*>Send offer</);
+  // A draft that is exactly his counter is not sent as a new offer: accept it instead.
+  const sb = load();
+  const move = sb.ContractTalks.mainMove(clone(PENDA), {draft: {aav: 17.0, years: 2, path: "flat", promises: [], guaranteed: true, minutes: 28}, stance: "offer", quote: null});
+  assert.equal(move.off, true);
+  assert.equal(move.same, true);
 });
 
 test("taking his counter sends the exact counter shown and the window's stage and day; an offer sends the stage too", async () => {

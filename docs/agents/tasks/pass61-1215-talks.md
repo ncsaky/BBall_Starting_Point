@@ -1,6 +1,6 @@
 # PASS61-TALKS · One contract view: salary set on the comparables chart (Pass 6.1 worker, Opus)
 
-Progress: 4/10 - one view: salary on the comparables chart
+Progress: 9/10 - after screenshots and the playthrough on the three saves
 
 ## Brief (from the coordinator's prompt, Dec 15)
 Worker TALKS in Pass 6.1. Worktree `.claude/worktrees/p61-talks` (branch `claude/p61-talks`), server port 8814,
@@ -56,6 +56,12 @@ browser tests; new tests for the chart drag (salary only), no leaks, counter acc
 10. Report
 
 ## Resume state
+- Dec 15 (GUI done, WIP commit "one view"): contract-talks.js rewritten for the one view (plotModel/plotSvg, floating
+  tip showPlotTip, plotPress/plotHover/plotKey/plotFocus inside mount, leaveEntry, Accept his counter in sides3 via
+  ACCEPT_BUTTON, ask again via canAskAgain + realHandlers.ask, MONEY slot [data-o3-room] + hook in fillPayroll); CSS
+  rules for the plot, tip, accept and slots at the end of contract-talks.css (old track, band and in-plot tip rules
+  removed); cache tags p61-talks1. Browser tests updated: p6_comparables_plot (rewritten), talk_dock, talks_exact_terms,
+  talks_signing_flow. All talks browser tests pass. Next: screenshots (server 8814, drive.mjs), then report.
 - Dec 15 (after the usage-limit stop): before screenshots taken (output/p61-talks/shots/before_*: Jakučionis Sep 1 at
   both sizes, Sharpe Jul 1 at 1440). Driver: output/p61-talks/drive.mjs (persistent headless Chrome on 9414; `node
   drive.mjs start|stop|run steps.json`). Ask-again server move done and tested (contract_talks.ask_allowed,
