@@ -1,6 +1,6 @@
 # PASS61-MONEY · What signing one player leaves for the next; contract results reach the user (Pass 6.1 worker, Opus)
 
-Progress: 6/10 - building the payroll room's screen module (payroll-room.js)
+Progress: 7/10 - listing every contract result that can happen while time passes (Part 2)
 
 ## Plan (M = 10)
 1. Read rules, AGENTS.md, style guide, Pass 6 report, CALL / offer notes. Make this file.
@@ -125,4 +125,9 @@ browser tests for touched GUI. Report at the top of this file per the rules, dec
   `room_probe.py`: Dec 19 + Jakucionis $28M x 2 draft -> Wallace 2035-36 payroll $358.25M, crossings tax $1.04M /
   first $16.43M / second $39.15M, extension most $39.15M (rule $40.89M, apron-bound), Bird most $103.5M, tax at $70M
   $202.87M. 0.12 s per call after the read cache.
-- Next: gui/payroll-room.js + css, hook in contract-talks.js and Your Team's payroll pop-up; then Part 2.
+- GUI done (commits e8708b0a, ddff6473): `gui/payroll-room.js` + css (`PayrollRoom.mount/follow`), slot + follow
+  hook in contract-talks.js (pay3 / fillPayroll), planner in Your Team's payroll pop-up (home-depth.js openPayroll
+  slot, app-modal.js mount), index tags p61m3 / p61m1. Planner = `payroll_room.plan_contract` (kind "plan": extension
+  now if it fits his extension most, else Bird re-signing next summer, else refused with the rule's words).
+  Screenshots: `output/p61-money/shots/` (talks_jak28x2_*, pop_*, s1280_*).
+- Next: Part 2 (contract results: one notice each, stops for actionable ones), then browser tests, report.
