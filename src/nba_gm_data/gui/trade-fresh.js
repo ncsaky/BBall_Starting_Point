@@ -66,8 +66,38 @@
     if (n > fresh.known) { fresh.known = n; schedule(); return; }
     if (n < fresh.fetched && n < fresh.known && LATE_MATTERS.has(name)) {
       fresh.late = fresh.late === null ? n : Math.min(fresh.late, n);
+      if (result && typeof result === "object") lateTalks(result, n, name);
       schedule(200);
     }
+  }
+
+  // A late answer from the talks, before the page draws it, set against the moves known since it was computed: a
+  // talk whose deal lost a piece is drawn as ended with the reason (the server has closed it), and the offers list it
+  // carries leaves out the talks the moves ended (the list as it is now comes with the catch-up).
+  function lateTalks(result, n, name) {
+    const changes = fresh.log.filter((change) => Number(change.seq) > n);
+    if (!changes.length) return;
+    const pieces = (talk, offer = null) => [...dealAssets(offer?.proposal ? offer : null), ...dealAssets(talk?.table_deal),
+      ...dealAssets(talk?.original), ...dealAssets(talk?.offered), ...dealAssets(talk?.last_package)];
+    const ended = (offer) => !offer?.talk?.closed && goneFrom(pieces(offer?.talk || {}, offer), changes).length > 0;
+    const list = Array.isArray(result.offers) ? result : Array.isArray(result.offers?.offers) ? result.offers : null;
+    if (list) {
+      const kept = list.offers.filter((offer) => !ended(offer));
+      if (kept.length !== list.offers.length) {
+        const count = Number(list.offer_count ?? list.offers.length) - (list.offers.length - kept.length);
+        if (list === result) { result.offers = kept; result.offer_count = Math.max(0, count); }
+        else result.offers = {...list, offers: kept, offer_count: Math.max(0, count)};
+      }
+    }
+    const talk = result.talk;
+    if (!["make_trade_offer", "trade_talk"].includes(name) || !talk || talk.closed) return;
+    if (["applied", "changed", "illegal", "unavailable", "not_found", "over"].includes(result.status)) return;
+    const gone = goneFrom(pieces(talk), changes);
+    if (!gone.length) return;
+    const reason = `This talk has ended. ${sentence(gone[0].change.words)}.`;
+    result.talk = {...talk, closed: true, stage: "over", thread: [...(talk.thread || []), {who: "memo", text: reason}]};
+    result.status = name === "make_trade_offer" ? "over" : "unavailable";
+    result.reason = reason;
   }
 
   // app.js action(): one request more (+1) or one back (-1). Only the trade screens' own requests are waited for

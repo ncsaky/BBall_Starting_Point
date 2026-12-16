@@ -326,6 +326,42 @@ test('an answer that arrives behind the newest counter has the moves since it pu
   assert.equal(refreshed[0].reason, 'This talk has ended. Efe Fall II was traded to TOR.');
 });
 
+test('a talk answer computed before a move that took a piece of its deal is drawn as ended, and its offers list leaves out the talks the move ended', async () => {
+  const ctx = page({changes: [PICK]});
+  deal(ctx);
+  ctx.TradeFresh.saw(5, 'home', {});
+  ctx.TradeFresh.saw(6, 'trade_talk', {});
+  await ctx.flush();
+  const atl = {id: 'p9', proposal: {id: 'p9', from_team_id: 'team_atl', to_team_id: 'team_was', from_assets: [{kind: 'player', id: 'deni'}], to_assets: [{kind: 'pick', id: 'k37'}]}, talk: {thread: []}};
+  const mia = {id: 'p2', proposal: {id: 'p2', from_team_id: 'team_mia', to_team_id: 'team_was', from_assets: [{kind: 'player', id: 'x'}], to_assets: [{kind: 'player', id: 'y'}]}, talk: {thread: []}};
+  const made = {status: 'open', proposal_id: 'p9', talk: {thread: [{who: 'them', text: "That doesn't work for us."}],
+    last_package: {from_team_id: 'team_was', to_team_id: 'team_atl', from_assets: [{kind: 'pick', id: 'k37'}], to_assets: [{kind: 'player', id: 'deni'}]}},
+    offers: {offer_count: 2, offers: [atl, mia]}};
+  ctx.TradeFresh.saw(5, 'make_trade_offer', made);
+  assert.equal(made.status, 'over');
+  assert.equal(made.talk.closed, true);
+  assert.deepEqual(plain(made.talk.thread.map((line) => line.text)), ["That doesn't work for us.", 'This talk has ended. 2037 R1 IND went to DEN in a trade.']);
+  assert.deepEqual(plain(made.offers.offers.map((offer) => offer.id)), ['p2'], 'the talk the move ended is left out of the list');
+  assert.equal(made.offers.offer_count, 1);
+
+  const moved = {status: 'open', talk: {thread: [], table_deal: atl.proposal}, offers: {offers: [mia]}};
+  ctx.TradeFresh.saw(5, 'trade_talk', moved);
+  assert.equal(moved.status, 'unavailable');
+  assert.equal(moved.reason, 'This talk has ended. 2037 R1 IND went to DEN in a trade.');
+
+  const list = {offers: [atl, mia], offer_count: 2};
+  ctx.TradeFresh.saw(5, 'user_trade_offers', list);
+  assert.deepEqual(plain(list.offers.map((offer) => offer.id)), ['p2']);
+
+  const untouched = {status: 'open', talk: {thread: [], table_deal: mia.proposal}, offers: {offers: [mia]}};
+  ctx.TradeFresh.saw(5, 'trade_talk', untouched);
+  assert.equal(untouched.status, 'open', 'nothing in it moved: drawn as it is');
+  assert.equal(untouched.talk.closed, undefined);
+  const now = {status: 'open', talk: {thread: [], table_deal: atl.proposal}};
+  ctx.TradeFresh.saw(6, 'trade_talk', now);
+  assert.equal(now.status, 'open', 'computed after the move: current');
+});
+
 test('the screens wait for a sim to end before asking', async () => {
   const ctx = page();
   ctx.state.simulationRunning = true;
