@@ -372,7 +372,10 @@ def apply_way(canonical: Mapping[str, Any], save: dict[str, Any], player: Mappin
         return {"says": gm_says(key, f), "reply": reply, "outcome": "asked", "closes": False}
     outcome, score = reaction(key, f)
     effect = EFFECTS[outcome]
-    scale = WAY_EFFECT_SCALE.get(key, 1.0)
+    # PASS7: talking is not a faucet. Each earlier talk about his complaint in the last REPEAT_DAYS (whatever the answer)
+    # halves what this one can do: he has heard it, and what moves him now is what you do, not another conversation.
+    heard = sum(1 for h in f["history"] if h.get("reaction") != "asked" and h.get("concern") != "grievance")
+    scale = WAY_EFFECT_SCALE.get(key, 1.0) * (0.5 ** heard if outcome != "sours" else 1.0)   # a bad answer never softens
     concern = f["voiced"] if f["voiced"] in CONCERN_FIELDS or f["voiced"] == "coach" else "role"
     field = CONCERN_FIELDS.get("role" if concern == "coach" else concern, "role_satisfaction")
     ct._bump_morale(save, pid, **{field: effect["concern"] * scale, "overall": effect["overall"] * scale})
@@ -380,9 +383,9 @@ def apply_way(canonical: Mapping[str, Any], save: dict[str, Any], player: Mappin
     if key == "revisit":
         until = _add_days(today, REVISIT_DAYS)
         row["revisit"] = {"date": until, "made": today}
-        calm_to = until
+        calm_to = None if outcome == "sours" else until      # "Later. It's always later.": the date stands, the patience does not
     else:
-        calm_to = _add_days(today, effect["calm"]) if effect["calm"] else None
+        calm_to = _add_days(today, int(effect["calm"] * 0.5 ** heard)) if int(effect["calm"] * 0.5 ** heard) >= 7 else None
     if calm_to:
         row["calm_until"] = calm_to
     if outcome == "sours":
@@ -390,7 +393,7 @@ def apply_way(canonical: Mapping[str, Any], save: dict[str, Any], player: Mappin
     if outcome == "lands" and key == "different_role":
         store(save).setdefault("role_accepted", {})[pid] = {"minutes": -ROLE_ACCEPTED_MINUTES,
                                                            "until": ct.season_end_date(today), "made": today}
-    if effect["trust"] and key in ("be_honest", "explain_value", "firm_no", "earn_it", "different_role", "acknowledge"):
+    if effect["trust"] and heard == 0 and key in ("be_honest", "explain_value", "firm_no", "earn_it", "different_role", "acknowledge"):
         locker_room.add_memory(save, pid, f"talk_{key}", today, trust=effect["trust"] * (1.2 if key == "be_honest" else 1.0),
                                half_life=120.0, text="how straight you were with him", team_id=f["team_id"],
                                tone="glad" if outcome == "lands" else "hurt")

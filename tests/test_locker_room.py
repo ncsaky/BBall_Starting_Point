@@ -117,6 +117,49 @@ class ConversationTests(unittest.TestCase):
         self.assertTrue(any(k in keys for k in ("be_honest", "explain_value", "different_role", "give_look", "firm_no")))
 
 
+class TalkLimitTests(unittest.TestCase):
+    """Talking buys patience, not a way to dodge the problem: a repeat talk does less, and a pause does not rewind the clock."""
+
+    def setup(self, **over):
+        row = {"stage": "restless", "months": 1, "talks": [], "team_id": "t1", "since": "2034-12-01"}
+        save = {"player_morale": {"p": {"overall": 50.0, "role_satisfaction": 40.0, "team_confidence": 50.0,
+                                         "contract_satisfaction": 50.0}}, "player_people": {"ladder": {"p": row}}}
+        f = facts(first="Pat", last="Lee", name="Pat Lee", team_id="t1", expected=26.0, mpg=18.0, played=20, minutes="18",
+                  coach="Coach", ahead="", record="", wins=10, losses=10, **over)
+        return save, row, f
+
+    def talk(self, save, row, f, key, day="2034-12-07"):
+        return ways.apply_way({"players": []}, save, {"id": "p", "name": "Pat Lee"}, row, key, day, f)
+
+    def gain(self, save):
+        return save["player_morale"]["p"]["role_satisfaction"] - 40.0
+
+    def test_a_second_talk_does_less_than_the_first(self):
+        save, row, f = self.setup(age=33.0, ego="professional", voice="patient", top="winning")
+        first = self.talk(save, row, f, "be_honest")
+        gained_first = self.gain(save)
+        self.assertEqual(first["outcome"], "lands")
+        save2, row2, f2 = self.setup(age=33.0, ego="professional", voice="patient", top="winning",
+                                     history=[{"approach": "explain_value", "reaction": "lands", "date": "2034-11-20", "concern": "role"}])
+        self.talk(save2, row2, f2, "be_honest")
+        self.assertLess(self.gain(save2), gained_first * 0.6)
+
+    def test_a_third_talk_in_a_row_gives_him_no_extra_patience(self):
+        history = [{"approach": a, "reaction": "mixed", "date": "2034-11-2%d" % i, "concern": "role"}
+                   for i, a in enumerate(("explain_value", "earn_it", "different_role"))]
+        save, row, f = self.setup(age=33.0, ego="professional", voice="patient", top="winning", history=history)
+        self.talk(save, row, f, "be_honest")
+        self.assertNotIn("calm_until", row)
+
+    def test_postponing_again_and_again_only_gets_a_waiting_date(self):
+        history = [{"approach": "revisit", "reaction": "lands", "date": "2034-11-10", "concern": "role"}]
+        save, row, f = self.setup(age=21.0, ego="difficult", voice="outspoken", top="role", history=history)
+        done = self.talk(save, row, f, "revisit")
+        self.assertEqual(done["outcome"], "sours")
+        self.assertNotIn("calm_until", row)
+        self.assertIn("revisit", row)
+
+
 class RelevanceTests(unittest.TestCase):
     def test_a_fringe_player_leaving_barely_registers(self):
         self.assertEqual(lr.relevance(30.0), 1.0)

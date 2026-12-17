@@ -476,7 +476,8 @@ def _answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, 
         row["waiting"] = promise["id"]
         row["answered_stage"] = row["stage"]      # he waits to see it kept; nothing more to answer meanwhile
         thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
-        reply = voice.promise_reply(spec["promise"] if spec["promise"] in voice.PROMISE_REPLIES else "minutes", doubt,
+        reply_kind = {"look": "give_look"}.get(spec["promise"], spec["promise"])      # a "look" has its own lines (it named no minutes)
+        reply = voice.promise_reply(reply_kind if reply_kind in voice.PROMISE_REPLIES else "minutes", doubt,
                                     {**f, "minutes": promise.get("minutes"), "date": _long_date(str(promise.get("until")))}, today[:7])
         thread.append({"who": "him", "text": reply, "date": today, "stage": room["stage"]})
         ways._remember(row, today, key, "promise", f["voiced"])

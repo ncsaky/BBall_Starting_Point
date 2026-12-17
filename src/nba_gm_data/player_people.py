@@ -548,7 +548,7 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
             row["months"] = 0                 # he was promised something and waits to see it kept (player_talks)
             continue
         if row.get("calm_until") and day <= str(row["calm_until"]):
-            row["months"] = 0                 # PASS7: you talked it through (or asked him to wait): he gives it time
+            continue                          # PASS7: you talked it through (or asked him to wait): the clock pauses, it is not rewound
             continue
         if gap <= 0:
             row["months"] = 0

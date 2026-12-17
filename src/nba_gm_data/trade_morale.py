@@ -111,10 +111,33 @@ def hypothetical_league(canonical: dict[str, Any], moves: dict[str, str]) -> dic
     return league
 
 
+def healthy_view(save: dict[str, Any]) -> dict[str, Any]:
+    """The save as if everyone were available: only players out for good (contract only) stay out, and no named
+    "without him" plan applies. The save itself is not changed."""
+    from .minutes_rule import lasting_health
+    return {**save, "health_states": list(lasting_health(save).values()),
+            "rotation_plans": {}}
+
+
+def intended_rotation(league: dict[str, Any], healthy: dict[str, Any], team_id: str) -> dict[str, float]:
+    """The minutes the coach means to play with everyone available (`healthy` is a healthy_view): the GM's saved
+    minutes, or the coach's own on a team without them. Adds up to 240; when it does not (no roster, or minutes that
+    cannot be read) the team's minutes are left empty and no role is judged."""
+    from .save import team_rotation_projection
+    roster = [p for p in league.get("players", []) if p.get("team_id") == team_id]
+    if not roster:
+        return {}
+    minutes = team_rotation_projection(league, healthy, team_id, integer=False)
+    total = sum(float(v or 0.0) for v in minutes.values())
+    if abs(total - 240.0) > 2.0:
+        return {}
+    return {pid: float(v or 0.0) for pid, v in minutes.items()}
+
+
 def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves: dict[str, str]) -> dict[str, Any]:
     """The morale and chemistry a trade would store: before and after for each team in it and each player whose
     numbers move, with the reasons in plain words. canonical: the save's league before the trade."""
-    from .save import player_attribute_summary, team_rotation_projection
+    from .save import arrivals_view, player_attribute_summary
     players = {player.get("id"): player for player in canonical.get("players", [])}
     origin = {player_id: players[player_id].get("team_id") for player_id in moves}
     team_ids: list[str] = []
@@ -125,8 +148,15 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
     if not moves:
         return {"moved_player_ids": [], "teams": [], "players": []}
     after_league = hypothetical_league(canonical, moves)
-    before_minutes = {team_id: team_rotation_projection(canonical, save, team_id, integer=False) for team_id in team_ids}
-    after_minutes = {team_id: team_rotation_projection(after_league, save, team_id, integer=False) for team_id in team_ids}
+    # PASS7: a role is judged on the rotation the coach intends with everyone healthy, before and after (healthy_view):
+    # today's injury cover and a named "without him" plan move a healthy player's minutes for a few weeks (a bench
+    # player could read 30 minutes now and 0 after a trade, only because the cover went to the newcomer instead).
+    healthy = healthy_view(save)
+    before_minutes = {team_id: intended_rotation(canonical, healthy, team_id) for team_id in team_ids}
+    seeded = healthy
+    for team_id in team_ids:
+        seeded = arrivals_view(after_league, seeded, team_id)   # a newcomer's minutes as his first game day seeds them
+    after_minutes = {team_id: intended_rotation(after_league, seeded, team_id) for team_id in team_ids}
     rosters_before = {team_id: [p for p in canonical.get("players", []) if p.get("team_id") == team_id] for team_id in team_ids}
     rosters_after = {team_id: [p for p in after_league["players"] if p.get("team_id") == team_id] for team_id in team_ids}
 
@@ -196,7 +226,8 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
                 role_delta = ROLE_SHARE * (role_level(minutes_after) - role_level(minutes_before))
             else:
                 role_delta = ROLE_SHARE * (role_target(minutes_after, expected) - role_target(minutes_before, expected))
-            if abs(minutes_after - minutes_before) >= ROLE_MIN_CHANGE:
+            readable = bool(before_minutes.get(old_team)) and bool(after_minutes.get(new_team))   # an unreadable projection judges no role
+            if readable and abs(minutes_after - minutes_before) >= ROLE_MIN_CHANGE:
                 after["role_satisfaction"] += role_delta
                 after["overall"] += OVERALL_PER_ROLE * role_delta
                 reasons.append(f"projected minutes {minutes_before:.0f} to {minutes_after:.0f}")

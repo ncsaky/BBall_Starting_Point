@@ -10,9 +10,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-BASE = ROOT / "output/pass7/saves/p7_was_base.json"
+import os
+BASE = ROOT / "output/pass7/saves" / os.environ.get("BASE", "p7_was_base.json")   # BASE=p7_h_new.json: the Feb 5 copy, everyone back from injury
 SAVES = ROOT / "output/pass7/saves"
-PID = "rookie_player_2030-team-was-efe-fall-ii"
+import os
+PID = os.environ.get("PID", "rookie_player_2030-team-was-efe-fall-ii")   # Efe Fall II by default; PID=player_okc-cason-wallace for Wallace
 
 
 def run(tag: str, raise_minutes: bool) -> dict:
@@ -21,7 +23,7 @@ def run(tag: str, raise_minutes: bool) -> dict:
     from nba_gm_data.save import load_save, write_save
     from nba_gm_data.save_copy import copy_save
     import nba_gm_data.player_talks as pt
-    path = SAVES / f"p7_x_{tag}.json"
+    path = SAVES / f"p7_x_{tag}_{PID.split('-')[-1]}.json"
     copy_save(BASE, path)
     save = load_save(path)
     save["player_people"].setdefault("ladder", {})[PID] = {"team_id": "team_was", "stage": "restless", "concern": "role", "voiced": "role",
@@ -38,7 +40,7 @@ def run(tag: str, raise_minutes: bool) -> dict:
         # the stored expectations stay; his real minutes come from the user's minutes targets
         r2 = dispatch_app_action("set_minutes_targets", {"save_name": path.name, "targets": {PID: 28}}, root=ROOT, save_dir=SAVES)
         out["minutes_action"] = str(r2)[:160]
-    dispatch_app_action("advance_save", {"save_name": path.name, "days": 45, "seed": 4242}, root=ROOT, save_dir=SAVES)
+    dispatch_app_action("advance_save", {"save_name": path.name, "days": int(os.environ.get("DAYS", 45)), "seed": 4242, "trade_deadline_confirmed": "2035-02-05"}, root=ROOT, save_dir=SAVES)
     save = load_save(path)
     book = (save.get("contract_talks") or {}).get("promises") or []
     out["promises"] = [{k: p.get(k) for k in ("kind", "status", "until", "result")} for p in book if str(p.get("player_id")) == PID]

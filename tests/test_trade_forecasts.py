@@ -195,6 +195,75 @@ class TradeForecastTests(unittest.TestCase):
                 self.assertEqual(save["player_morale"][row["player_id"]][key], value)
         self.assertNotEqual(save["team_morale"]["team_min"]["chemistry"], self.save["team_morale"]["team_min"]["chemistry"])
 
+    def trade_with_cover(self):
+        """MIN with the GM's own minutes, one rotation player hurt and a named plan for his absence that gives a healthy
+        bench player no minutes (the cover that sent a healthy player's forecast to 0). Returns (save, active, the
+        bench player, the minutes the GM set, the effect of trading a deep-bench player for one of Dallas's)."""
+        from nba_gm_data import rotation_plans
+        from nba_gm_data.save import canonical_with_save, team_rotation_projection
+        from nba_gm_data.trade_morale import project_trade_morale
+        save = deepcopy(self.save)
+        active = canonical_with_save(self.canonical, save)
+        healthy = team_rotation_projection(active, save, "team_min", integer=True)
+        ranked = sorted(self.roster("team_min"), key=lambda p: (-healthy.get(p["id"], 0.0), p["id"]))
+        hurt, bench, leaving = ranked[1], ranked[6], ranked[10]
+        self.assertGreater(healthy[bench["id"]], 8)
+        save["rotation_overrides"] = {"team_min": dict(healthy)}
+        save["rotation_locked_player_ids"] = {"team_min": [pid for pid, m in healthy.items() if m > 0]}
+        save.setdefault("health_states", []).append(
+            {"player_id": hurt["id"], "availability_status": "out", "days_left": 12, "current_injury_id": "test-injury"})
+        cover = {pid: m for pid, m in healthy.items() if pid not in (hurt["id"], bench["id"])}
+        spare = 240 - sum(cover.values())
+        order = sorted((pid for pid, m in cover.items() if m > 0), key=lambda pid: (-cover[pid], pid))
+        while spare > 0:
+            for pid in order:
+                if spare > 0 and cover[pid] < 46:
+                    cover[pid] += 1
+                    spare -= 1
+        cover[bench["id"]], cover[hurt["id"]] = 0, 0
+        rotation_plans.create_plan(active, save, "team_min", [hurt["id"]], cover, "Without him")
+        other = self.roster("team_dal")[-1]
+        effect = project_trade_morale(active, save, {"moves": [
+            {"to_team": "DAL", "player_ids": [leaving["id"]]}, {"to_team": "MIN", "player_ids": [other["id"]]}]})
+        return save, active, bench, healthy, effect
+
+    def test_a_healthy_stayer_is_judged_on_the_intended_rotation_not_injury_cover(self):
+        """Today's injury cover and a named plan decide who covers an absence for a few weeks; a role change is read from
+        the rotation the coach means to play with everyone available (a healthy player's forecast once went 30 to 0)."""
+        save, active, bench, healthy, effect = self.trade_with_cover()
+        row = next((r for r in effect["players"] if r["player_id"] == bench["id"]), None)
+        if row is not None:
+            self.assertEqual(row["minutes_before"], healthy[bench["id"]])
+            self.assertGreater(row["minutes_after"], 0.5 * healthy[bench["id"]])
+        # A star who arrives (he is on nobody's saved minutes yet) is judged on the minutes the coach gives him, not on 0.
+        from nba_gm_data.save import player_attribute_summary
+        from nba_gm_data.trade_morale import project_trade_morale
+        best = max(self.roster("team_dal"), key=lambda p: (float(player_attribute_summary(active, p["id"]).get("overall") or 0), p["id"]))
+        leaving = sorted(self.roster("team_min"), key=lambda p: (healthy.get(p["id"], 0.0), p["id"]))[0]
+        arrival = project_trade_morale(active, save, {"moves": [
+            {"to_team": "DAL", "player_ids": [leaving["id"]]}, {"to_team": "MIN", "player_ids": [best["id"]]}]})
+        row = next(r for r in arrival["players"] if r["player_id"] == best["id"])
+        self.assertGreater(row["minutes_before"], 15)
+        self.assertGreater(row["minutes_after"], 15)
+
+    def test_a_newcomer_who_takes_a_starters_minutes_costs_that_starter_his_role(self):
+        """A real demotion still counts: trading for a better player at a starter's position takes minutes from the biggest
+        numbers, and the player who loses them is judged on it."""
+        from nba_gm_data.save import team_rotation_projection
+        from nba_gm_data.trade_morale import project_trade_morale
+        save, active, bench, healthy, _ = self.trade_with_cover()
+        star = max((p for p in self.roster("team_dal")), key=lambda p: (healthy.get(p["id"], 0), p["id"]))
+        leaving = sorted(self.roster("team_min"), key=lambda p: (healthy.get(p["id"], 0.0), p["id"]))[0]
+        from nba_gm_data.save import player_attribute_summary
+        best = max(self.roster("team_dal"), key=lambda p: (float(player_attribute_summary(active, p["id"]).get("overall") or 0), p["id"]))
+        effect = project_trade_morale(active, save, {"moves": [
+            {"to_team": "DAL", "player_ids": [leaving["id"]]}, {"to_team": "MIN", "player_ids": [best["id"]]}]})
+        lost = [r for r in effect["players"] if r["team_id_after"] == "team_min" and r["player_id"] != best["id"]
+                and r["minutes_after"] <= r["minutes_before"] - 2]
+        self.assertTrue(lost, "a star arriving should take minutes from someone")
+        for r in lost:
+            self.assertLess(r["after"]["role_satisfaction"], r["before"]["role_satisfaction"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -391,7 +391,8 @@ class GrievanceAndPromiseTests(PlayerTalkTests):
     def test_a_look_is_kept_when_his_minutes_rise_and_broken_lightly_when_they_do_not(self):
         self.set_concern("role")
         self.save["player_season_stats"]["a"].update(games=20, minutes=440.0)       # 22 a night against the 30 his level earns
-        self.answer("give_look")
+        room = self.answer("give_look")
+        self.assertFalse([m for m in room["thread"] if "None" in m["text"]])        # a look names no minutes: no "None a night"
         promise = self.pt.live_promises(self.save, "a")[0]
         self.assertEqual(promise["kind"], "look")
         stats = self.save["player_season_stats"]["a"]

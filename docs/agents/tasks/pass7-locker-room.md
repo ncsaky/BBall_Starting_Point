@@ -1,6 +1,6 @@
 # PASS7-LOCKER-ROOM · The locker room (Pass 7, Dec 17)
 
-Progress: 8/9 - built and checked on copies; quick suite and browser tests running, then the report
+Progress: 9/9 - follow-up done, waiting for review (see pass7-followup-findings.md)
 
 Owner: Claude Code (Sonnet, worktree `.claude/worktrees/pass7-locker-room`, branch `claude/pass7-locker-room`).
 Preview server: port 8821 (config name `pass7`), saves in `output/pass7/saves/` (copies only; the live saves are never opened).
@@ -62,3 +62,7 @@ Preview: port 8821, config name pass7 (added to the MAIN checkout's .claude/laun
 Left: read the quick-suite result, restart the preview, write the report. Not committed, not merged, not pushed.
 Unrelated finding: trade_morale's minutes projection can show a starter losing about 8 minutes when an unrelated reserve leaves
 (Kessler 30 -> 22 in the Wallace-Rhodes scenario), which costs him up to 13 mood points on the trade day. Pre-existing; not touched.
+
+
+## Follow-up Dec 17 (after review feedback)
+Kessler forecast fixed at its cause (trade_morale healthy_view/intended_rotation), talk limits tightened, losing-team and missed-look checks run. Details and decisions: pass7-followup-findings.md. Checkpoint commit 59bb315c holds the pre-follow-up work; the follow-up is uncommitted.
