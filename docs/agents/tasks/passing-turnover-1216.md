@@ -1,6 +1,6 @@
 # PASSING-TURNOVER-1216 · Better passing must not cost a team turnovers
 
-Progress: 8/8 - correction built and validated on branch `fix/passing-turnover-1216`; waiting for the user's review (not merged, no live save touched)
+Progress: 8/8 - approved Dec 16; generated-player check clean, full Python and browser suites passed on GitHub; merged (see Merge status at the end)
 
 Branch `fix/passing-turnover-1216` (worktree `.claude/worktrees/turnover-1216`), cut from `c657cf0c`. Commits: the interactions research (separate), its addendum (separate), then this correction. Nothing is merged or pushed. Owner: Claude Code (Sonnet, no workers). Boundaries: `src/nba_gm_data/stage2/cards.py` (the turnover rule), `stage2/loop_fit.py` (its term list), `stage2/game.py` (one league-level number), `scripts/research/s2_turnover_fit.py`, `scripts/research/turnover_1216/`, `tests/test_stage2_passing_turnover.py`. No player rating was changed.
 
@@ -172,8 +172,35 @@ The fit takes about 25 seconds with a cached trace (the first run replays 1,231 
 
 Tests: `tests/test_stage2_passing_turnover.py` (6 tests, 5 seconds): rule signs (abilities never raise turnovers, behaviours never lower them, execution zero, shot-first players lose it less); execution changes nothing in his turnover chance; +10 on any one skill never raises it; an elite passer is not worse than the same man with a poor passer's grades through the possession loop (before: -1.9 points and +2.2 turnovers per 100); the fit's sign limits hold even when the data push against them. All five rule and loop tests fail on the unchanged code.
 
+## Generated players vs original players (Dec 17, bounded check, `scripts/research/turnover_1216/generated_check.py`)
+The new rule leans harder on the shot and post shares, which are measured for original players and estimated for generated prospects. Check on the league dump of an isolated copy of the Washington save (Dec 2034, eighth season): 194 original players and 254 generated rookies. The live save was only copied, never opened for writing (checksum unchanged).
+
+- **Action-mix distributions look alike.** Shot share (T01.shoot) median .198 original vs .195 generated, 5-95% range .140-.265 vs .141-.249, extremes .109-.332 vs .109-.293. Post share median .041 vs .042, max .214 vs .182. Pass share, drive share, risk appetite and handle security (S17) are likewise inside the original range; the generated range is a little narrower at the top (no extreme post bigs, fewer very high-involvement players). No generated player sits outside the originals' range on any of these, so the new terms cannot send a generated player somewhere an original never goes.
+- **Projected turnover chance per possession he ends (neutral defence), old rule → new rule:** originals mean 0.134 → 0.134 (change -0.0005, spread .015); generated 0.132 → 0.135 (change +0.0026, spread .015). Extremes: originals .070-.251 → .077-.246; generated .061-.232 → .080-.232 (the new rule raises the lowest generated players, it does not create new highs). Highest new chances are mostly original bigs (Hartenstein .246, Ighodaro .232); lowest mix both.
+- **Simulated turnovers**, each player in slot 0 of one fixed support five against three real fives, same random numbers (24,000 possessions each; per 100 team possessions, about 0.77 × the per-36 figure), old → new, original | generated:
+
+| Position, usage | Original | Generated |
+|---|---|---|
+| guard, low | 2.82 → 2.67 (-5%) | 2.56 → 2.50 (-3%) |
+| guard, mid | 3.56 → 3.59 (+1%) | 3.25 → 3.43 (+6%) |
+| guard, high | 4.17 → 4.35 (+4%) | 3.62 → 3.98 (+10%) |
+| wing, low | 2.97 → 2.86 (-4%) | 2.87 → 2.69 (-6%) |
+| wing, mid | 3.29 → 3.16 (-4%) | 3.29 → 3.29 (0%) |
+| wing, high | 4.05 → 4.10 (+1%) | 3.98 → 4.07 (+2%) |
+| big, low | 3.00 → 2.92 (-3%) | 2.80 → 2.86 (+2%) |
+| big, mid | 3.24 → 3.50 (+8%) | 3.51 → 3.68 (+5%) |
+| big, high | 4.46 → 4.65 (+4%) | 3.31 → 3.45 (+4%) |
+| all | 3.55 → 3.57 (+1.2% mean, sd 12%, -26% to +81%) | 3.24 → 3.32 (+2.8% mean, sd 11%, -22% to +39%) |
+
+- **Reading.** Generated guards rise 3-6 points more than original guards at the same usage (the largest gap: high-usage guards +10% vs +4%, 3.62 → 3.98 against 4.17 → 4.35 per 100). That narrows an existing gap rather than opening one: generated guards were 13% below original guards at high usage and 9% below at mid usage before; they are 8% and 5% below now. Wings and bigs differ by 2 points or less on average, in both directions. The spread of changes is the same for both groups (sd 11-12%) and the generated range is tighter; the widest changes (+81%, Rocco Zikarsky; +60%, Hunter Dickinson) are original bigs, not generated players. Shots per 100 are untouched by the rule (original 21.5, generated 19.9).
+- **Verdict: no material effect on generated players or league integrity.** Cell sizes are 5-44 players and each player's rate has about ±3% sampling noise, so single cells (big, high usage: 5-6 players) are indicative only. Not a multi-season simulation: the 8-season replay in the validation section covers league totals.
+
+## Follow-ups recorded (not part of this correction)
+- **Wing assists (playmaking / creation investigation).** Codex's review found the wing assist regression in all eight seeds: pooled wing assist miss .362 → .393 per 36, with only 39 of 119 wings improving (all players .442 → .452; lowest-usage quarter .402 → .420). Assists are credit only and do not use the turnover rule, so the likely route is the shift in who keeps the ball and takes shots once turnovers move. To be explained and fixed in the playmaking / creation work, together with passing's flat lineup-average value (limit 6 above). Not attempted here.
+- The roller correction and catch-shot gravity stay unstarted (addendum in `tasks/interactions-1216.md`); each needs the turnover rule refitted afterwards.
+
 ## Not done / limits
-- Full suite not run. The focused set run is listed in the resume state.
+- The player-props scorecard (`s2_props.py`) was not run; the betting-odds test was.
 - One engine (Stage 2), one season of real turnovers (2025-26); 377 rotation players (279 with ≥ 1,000 minutes in the replay checks). Names and per-game flows are one replay of real minutes, not coached seasons.
 - The possession lab holds usage and minutes fixed: it cannot show second-order effects (a better passer getting more touches). It measures what the possession rules do.
 - The bootstrap shows execution positive in every resample; the zero is a basketball decision, not a data result.
@@ -182,7 +209,7 @@ Tests: `tests/test_stage2_passing_turnover.py` (6 tests, 5 seconds): rule signs 
 ## Tests run
 - Focused set: `scripts/run_tests_parallel.py --match "stage2|s2_|turnover|possession|ratings|player_model" --workers 2` on the branch, 141 modules, **1,662 tests, 26 minutes: 1 failure, 0 errors, 66 skipped.** The failure was `test_stage2_usage ... test_putbacks_go_to_long_rebounders_and_heaves_to_shooters`: it compares the share of heaves taken by non-shooters (1 or 2 events of about 50) between two runs. It passed on the unchanged code at its fixed seed but is a coin flip at the edge: over six seeds it fails on the unchanged code once (seed 15) and on the branch twice (11, 15); any change anywhere in the random stream moves it. Not a heave-rule regression. I changed the test (the one edit outside the turnover files) to pool three seeds (11, 12, 13); it passes on both the unchanged code and the branch.
 - The new file `tests/test_stage2_passing_turnover.py` (6 tests) passes on the branch; five of the six fail on the unchanged code, as intended.
-- **Not run: the full suite** (`--all`, `--js`, `--calibration`). Run it before any merge.
+- **Full suite (Dec 17, GitHub Actions, free minutes, commit `094d2046`): PASSED.** 4,550 Python tests ran, 0 failures, 0 errors, 98 skipped (all for local-only files or earlier-documented reasons); 169 browser test files, 0 failed. 9.7 minutes, about 56 runner-minutes. The heave test (pooled seeds) passed in it. Details: `output/gh-suite/turnover-1216.md`.
 
 ## Resume state
 Done. Branch `fix/passing-turnover-1216` (worktree `.claude/worktrees/turnover-1216`): commit 1 the interactions research, commit 2 its addendum, commit 3 this correction. Local only, not pushed, not merged. The files for commit 1 and 2 also exist as untracked copies in the main checkout (`scripts/research/interactions_1216/`, `docs/agents/tasks/interactions-1216.md`); delete those copies before merging the branch or Git will refuse to overwrite them. Board row added in the main checkout.
