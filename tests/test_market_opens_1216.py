@@ -1,9 +1,10 @@
-"""PASS62: nobody else's free agent signs on the draft days, before the market opens on June 30."""
+"""PASS62: nobody else's free agent signs from the play-in until the market opens on June 30: not in the play-in, the
+playoffs, the re-signing window or on the two draft days."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nba_gm_data import save as sv
+from nba_gm_data import contract_talks_fa, save as sv
 from nba_gm_data.app_actions import dispatch_app_action, load_app_canonical
 from nba_gm_data.offseason_calendar import draft_dates
 
@@ -35,15 +36,39 @@ class MarketOpensTests(unittest.TestCase):
                                      root=self.root, save_dir=self.folder.name, canonical=self.canonical)
         return result, sv.load_save(self.path)
 
+    def refused(self, day, phase):
+        before = len(sv.load_save(self.path).get('pending_contract_negotiations') or [])
+        result, saved = self.offer(day)
+        self.assertEqual(saved['state']['phase'], phase)
+        self.assertEqual(result.get('status'), 'blocked', result)
+        self.assertIn("hasn't opened yet", result.get('reason', ''))
+        self.assertEqual(len(saved.get('pending_contract_negotiations') or []), before, 'nothing was written')
+        return saved
+
     def test_outside_free_agent_is_refused_on_both_draft_days(self):
         for day in draft_dates(2027):
             with self.subTest(day=day):
-                before = len(sv.load_save(self.path).get('pending_contract_negotiations') or [])
-                result, saved = self.offer(day.isoformat())
-                self.assertEqual(saved['state']['phase'], 'draft')
-                self.assertEqual(result.get('status'), 'blocked', result)
-                self.assertIn("hasn't opened yet", result.get('reason', ''))
-                self.assertEqual(len(saved.get('pending_contract_negotiations') or []), before, 'nothing was written')
+                self.refused(day.isoformat(), 'draft')
+
+    def test_outside_free_agent_is_refused_in_the_play_in(self):
+        self.refused('2027-04-15', 'play_in')
+
+    def test_outside_free_agent_is_refused_in_the_playoffs(self):
+        for day in ('2027-04-18', '2027-05-10', '2027-06-16'):
+            with self.subTest(day=day):
+                self.refused(day, 'playoffs')
+
+    def test_his_page_does_not_send_you_to_sign_him(self):
+        saved = self.refused('2027-05-10', 'playoffs')
+        player_id = next(pid for pid in saved['free_agent_player_ids'] if not contract_talks_fa._restricted_holder(saved, pid))
+        kind, reason = contract_talks_fa.talks_kind(saved, player_id)
+        self.assertIsNone(kind)
+        self.assertIn("hasn't opened yet", reason)
+
+    def test_signing_is_open_up_to_the_end_of_the_regular_season(self):
+        result, saved = self.offer('2027-04-12')
+        self.assertEqual(saved['state']['phase'], 'regular_season')
+        self.assertNotIn("hasn't opened yet", str(result.get('reason') or ''))
 
     def test_your_own_expiring_player_can_still_be_re_signed_on_a_draft_day(self):
         result, _ = self.offer(draft_dates(2027)[0].isoformat(), own=True)

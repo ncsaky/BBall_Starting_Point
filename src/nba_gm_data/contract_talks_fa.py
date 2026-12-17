@@ -49,6 +49,23 @@ def market_open(save: dict[str, Any]) -> bool:
             and str(state.get("season") or "") == str((save.get("meta") or {}).get("season") or ""))
 
 
+# From the play-in until the market opens on June 30, a team can sign only its own expiring players. The two draft days
+# are a phase of their own inside the re-signing window.
+SIGNING_CLOSED_PHASES = frozenset({"play_in", "playoffs", "draft_lottery", "re_signing", "draft"})
+
+
+def signing_closed(save: dict[str, Any], player_id: str, team_id: str) -> str | None:
+    """Why the calendar stops ``team_id`` from signing this free agent today, or None."""
+    phase = str((save.get("state") or {}).get("phase") or "")
+    if phase not in SIGNING_CLOSED_PHASES or any(
+            r.get("team_id") == team_id and r.get("player_id") == player_id and r.get("status") == "exclusive_review_window"
+            for r in save.get("re_signing_rights", []) or []):
+        return None
+    if phase == "re_signing":
+        return "Only your own expiring players may negotiate during the exclusive re-signing window."
+    return "Free agency hasn't opened yet. Other free agents can be signed from June 30."
+
+
 def june_right(save: dict[str, Any], player_id: str, team_id: str) -> dict[str, Any] | None:
     if str((save.get("state") or {}).get("phase") or "") != "re_signing":
         return None
@@ -76,6 +93,9 @@ def talks_kind(save: dict[str, Any], player_id: str) -> tuple[str | None, str | 
                       else "He is a restricted free agent: you can only sign him to an offer sheet.")
     if str((save.get("state") or {}).get("phase") or "") == "re_signing":
         return None, "Only teams with his rights can talk to him until the market opens on June 30."
+    closed = signing_closed(save, player_id, team_id)
+    if closed:
+        return None, closed
     if not market_open(save):
         return None, "Free agency's market days are over. Use his signing page."
     return "free_agent", None

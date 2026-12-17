@@ -7166,18 +7166,10 @@ def submit_free_agent_offer_core(canonical: dict[str, Any], save_path: Path, pay
     player = next((item for item in active.get("players", []) if item.get("id") == player_id), None)
     if not player:
         raise AppActionError(f"No free agent found with id {player_id!r}.")
-    # Before the market opens on June 30 only a team's own expiring players can be signed: the re-signing window, and
-    # the two draft days inside it, which are a phase of their own (PASS62: an exception signed a player on June 26).
-    phase = str((save.get("state") or {}).get("phase") or "")
-    if phase in {"re_signing", "draft"} and not any(
-        right.get("team_id") == team["id"]
-        and right.get("player_id") == player_id
-        and right.get("status") == "exclusive_review_window"
-        for right in save.get("re_signing_rights", [])
-    ):
-        return {"status": "blocked", "reason": (
-            "Only your own expiring players may negotiate during the exclusive re-signing window." if phase == "re_signing"
-            else "Free agency hasn't opened yet. Other free agents can be signed from June 30.")}
+    from .contract_talks_fa import signing_closed
+    closed = signing_closed(save, player_id, team["id"])
+    if closed:
+        return {"status": "blocked", "reason": closed}
     years = max(1, min(5, int(payload.get("years") or 1)))
     aav = float(payload.get("aav_millions") or payload.get("aav") or 0.0)
     sheet = offer_sheet_request(active, save, team, player, payload, years, aav)
