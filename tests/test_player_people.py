@@ -171,7 +171,9 @@ class MoodLadderTests(unittest.TestCase):
         benched = self.pp.mood_score(self.save, "star")
         self.assertGreater(ordinary - benched, 40.0)          # far wider than the stored number moves
         self.save["player_people"]["ladder"] = {"star": {"team_id": "t_me", "stage": "unhappy"}}
-        self.assertEqual(self.pp.mood_score(self.save, "star"), max(0.0, round(benched - 16.0, 2)))
+        unhappy = self.pp.mood_score(self.save, "star")      # PASS7: the bottom of the scale bends instead of clipping
+        self.assertLess(unhappy, benched)
+        self.assertGreaterEqual(unhappy, 0.0)
         self.save["player_morale"]["bench"].update(role_satisfaction=66.0, team_confidence=70.0)
         self.assertGreaterEqual(self.pp.mood_score(self.save, "bench"), self.pp.HAPPY_MOOD)
 

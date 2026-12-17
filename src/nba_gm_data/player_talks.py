@@ -32,9 +32,10 @@ from datetime import date as _date, timedelta
 from typing import Any, Mapping
 
 from . import contract_talks as ct
-from .player_people import CONCERN_FIELDS, STAGES, STORE_KEY, _current_team, _long_date, expected_minutes, store
+from .player_people import CONCERN_FIELDS, STAGES, STORE_KEY, _current_team, _long_date, expected_minutes, players_speak_up, store
 
-NEW_KINDS = ("starter", "talks_by", "help", "coach_review", "trade_by")
+NEW_KINDS = ("starter", "talks_by", "help", "coach_review", "trade_by", "look", "shop")
+LIGHT_KINDS = ("look", "shop")   # PASS7: smaller promises, smaller costs when they are not kept
 TALKS_WITHIN_DAYS = 60
 STARTER_SHARE = 2.0 / 3.0
 STARTER_MIN_GAMES = 4
@@ -64,6 +65,12 @@ ANSWERS = {
                      "says": "We'll add help by the trade deadline."},
     "rebuilding": {"label": "Tell him it's a rebuild", "kind": "stance", "says": "We're building for later. I won't pretend otherwise."},
 }
+ANSWERS.update({
+    "give_look": {"label": "Offer him a look", "kind": "promise", "promise": "look", "says": ""},
+    "shop": {"label": "Say you'll see what's out there", "kind": "promise", "promise": "shop", "says": ""},
+})
+WAYS = ("be_honest", "explain_value", "different_role", "earn_it", "firm_no", "revisit", "whats_wrong", "back_coach",
+        "rebuilding", "not_now")
 CONCERN_ANSWERS = {
     "role": ("promise_minutes", "promise_start", "earn_it"),
     "coach": ("back_coach", "coach_review", "promise_minutes"),
@@ -77,6 +84,8 @@ PROMISE_LINES = {
     "help": "You promised help by the trade deadline",
     "coach_review": "You promised to look at how the coach uses him",
     "trade_by": "You agreed to trade him by {date}",
+    "look": "You promised him a real look by {date}",
+    "shop": "You said you would see what is out there for him",
 }
 # ---- slice 4: a trade request (Wants out) and what follows a refusal.
 REQUEST_ANSWERS = {
@@ -149,29 +158,21 @@ def _deadline(today: str) -> str:
 
 def _opening_line(canonical: Mapping[str, Any], save: Mapping[str, Any], player: Mapping[str, Any],
                   row: Mapping[str, Any], today: str) -> str:
+    from . import player_talk_ways as ways, player_voice as voice
     voiced = row.get("voiced") or row.get("concern") or "role"
     if row.get("stage") == "wants_out":
         if voiced == "teammate" and row.get("teammate"):
             from .player_people import _teammate_name
             return (f"I can't play with {_teammate_name(save, row)}. "
                     f"Trade me by {_long_date(str(row.get('deadline') or today))}.")
-        return f"I want to be traded by {_long_date(str(row.get('deadline') or today))}."
-    minutes, played = _minutes_now(canonical, save, player["id"])
-    expected = expected_minutes(save, player["id"])
-    if voiced == "role":
-        if expected and expected - minutes >= 2.0:   # he only quotes the numbers when they are on his side
-            now = f"I'm playing {minutes:.0f} minutes a game." if played else f"The coach has me down for {minutes:.0f} minutes."
-            return f"{now} A player as good as me should be closer to {expected:.0f}."
-        return "I want a bigger role."
-    if voiced == "coach":
-        return "The coach doesn't trust me. I need someone to look at how I'm being used."
-    if voiced == "contract":
-        return "I want to know where I stand on a new deal."
-    record = (save.get("team_records") or {}).get(str(row.get("team_id"))) or {}
-    wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
-    if wins + losses >= 10:
-        return f"We're {wins}-{losses}. I didn't come here to lose."
-    return "I want to know the plan. Are we trying to win?"
+        f = ways.facts(canonical, save, player, row, today)
+        return voice.opening({**f, "date": _long_date(str(row.get("deadline") or today))}, voiced, "wants_out", today[:7])
+    f = ways.facts(canonical, save, player, row, today)
+    if voiced == "role" and not f["played"]:       # before he has played: he quotes the coach's plan
+        expected = f["expected"]
+        if expected and expected - f["mpg"] >= 2.0:
+            return f"The coach has me down for {f['mpg']:.0f} minutes. A player as good as me should be closer to {expected:.0f}."
+    return voice.opening(f, voiced if voiced in ("role", "coach", "contract", "direction") else "role", row.get("stage") or "unhappy", today[:7])
 
 
 def _fair(canonical: Mapping[str, Any], save: Mapping[str, Any], player_id: str, voiced: str) -> dict[str, Any] | None:
@@ -216,6 +217,19 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
            "mood": mood, "stage": stage, "concern": voiced, "thread": list(row.get("thread") or []),
            "promises": [_promise_text(p) for p in live_promises(save, player_id)], "options": []}
     if stage == "content":
+        # PASS7-LOCKER-ROOM: content, but carrying a hurt (a friend traded, a teammate moved soon after a deal): he can
+        # be talked to. Nothing forces it; it shows on his page.
+        from . import player_talk_ways as ways
+        entry = ways.grievance_for(save, row, player_id, today) if players_speak_up(save) else None
+        if entry is not None:
+            out.update(status="ok", kind="grievance", concern="grievance", stage="grievance", grievance_id=entry["id"])
+            tag = "grievance:" + entry["id"]
+            out["thread"] = [m for m in out["thread"] if m.get("stage") == tag]      # only this hurt, not old complaints
+            if not out["thread"]:
+                out["thread"].append({"who": "him", "text": ways.grievance_opening(canonical, save, player, row, entry, today),
+                                      "date": today, "stage": tag})
+            out["options"] = ways.grievance_room_options(entry)
+            return out
         out["status"] = "content"
         return out
     if not out["thread"] or out["thread"][-1].get("stage") != stage:
@@ -258,9 +272,12 @@ def _request_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id:
     if not out["answered"]:
         if not row.get("public"):
             for option in _concern_options(canonical, save, player_id, voiced, today):
-                if option["kind"] == "promise":
+                if option["kind"] == "promise" and option["key"] != "shop":
                     options.append({**option, "key": f"down_{option['key']}", "label": TALK_DOWN_PREFIX + option["label"]})
         options.append({"key": "refuse", "label": REQUEST_ANSWERS["refuse"]["label"], "kind": "stance"})
+        if row.get("asked_stage") != "wants_out":     # PASS7: ask what is really behind it (not an answer)
+            options.append({"key": "whats_wrong", "label": "Ask what's really behind it", "kind": "ask", "secondary": True,
+                            "hint": "Ask what else is going on"})
     if row.get("toxic"):
         if sitting and sitting["kind"] == "holdout" and not row.get("docking"):
             options.append({"key": "dock", "label": REQUEST_ANSWERS["dock"]["label"], "kind": "stance"})
@@ -271,16 +288,32 @@ def _request_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id:
 
 def _concern_options(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, voiced: str,
                      today: str) -> list[dict[str, Any]]:
+    """The answers that fit this player (player_talk_ways.pick_options), with the older answers' limits kept: help only
+    while the deadline is ahead, a promise he will not believe again this season greyed out, the minutes slider."""
+    from . import player_talk_ways as ways
+    row = _row(save, player_id) or {}
+    player = next((p for p in canonical.get("players", []) or [] if str(p.get("id")) == str(player_id)), {"id": player_id})
+    f = {**ways.facts(canonical, save, player, row, today), "asked_stage": row.get("asked_stage")}
+    concern = voiced if voiced in ("role", "coach", "contract", "direction", "teammate") else "role"
+    if concern == "teammate":
+        base = [{"key": key, "label": ANSWERS[key]["label"], "kind": ANSWERS[key]["kind"]} for key in CONCERN_ANSWERS["teammate"]]
+    else:
+        base = ways.pick_options(concern, f, ANSWERS, today)
     options = []
-    for key in CONCERN_ANSWERS.get(voiced, ()):
-        spec = ANSWERS[key]
-        option = {"key": key, "label": spec["label"], "kind": spec["kind"]}
+    for option in base:
+        key = option["key"]
+        spec = ANSWERS.get(key) or {}
         if key == "promise_help" and not (today < _deadline(today) and int(today[5:7]) not in (7, 8, 9)):
             continue   # only while the trade deadline is ahead in the season
         if key == "promise_talks":
             option["label"] = f"Promise talks by {_long_date(_add_days(today, TALKS_WITHIN_DAYS))}"
         if spec.get("promise") and _distrusts(save, player_id, spec["promise"], today):
             option["disabled"] = "He won't believe that again this season."
+        if key == "shop":
+            team_id = str(row.get("team_id") or "")
+            block = (save.get("team_trade_blocks") or {}).get(team_id) or []
+            if str(player_id) not in block and len(block) >= 6:
+                option["disabled"] = "Your trade block is full."
         if key == "promise_minutes":
             mpg, played = _minutes_now(canonical, save, player_id)
             expected = expected_minutes(save, player_id) or 0.0
@@ -387,22 +420,54 @@ def _answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, 
         raise ValueError("He is not on your team.")
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
     player = next(p for p in canonical.get("players", []) or [] if str(p.get("id")) == str(player_id))
+    from . import player_talk_ways as ways, player_voice as voice
     thread = row.setdefault("thread", [])
-    if not thread or thread[-1].get("stage") != row.get("stage"):
+    if not thread or thread[-1].get("stage") not in (row.get("stage"), room.get("stage")) and room.get("kind") != "grievance":
         thread.append({"who": "him", "text": room["thread"][-1]["text"], "date": row.get("since"), "stage": row.get("stage")})
+    if room.get("kind") == "grievance":                  # PASS7: a hurt he carries, no complaint
+        entry = next(e for e in locker_room_memories(save, player_id) if e["id"] == room["grievance_id"])
+        if not any(m.get("stage") == "grievance:" + entry["id"] for m in thread):
+            thread.append(room["thread"][0])
+        done = ways.apply_grievance(canonical, save, player, row, entry, key, today)
+        thread.append({"who": "you", "text": done["says"], "date": today, "stage": "grievance:" + entry["id"], "answer": key})
+        thread.append({"who": "him", "text": done["reply"], "date": today, "stage": "grievance:" + entry["id"]})
+        del thread[:-16]
+        result = talk_room(canonical, save, player_id)
+        result["answer"] = key
+        result["answered_grievance"] = True
+        result["thread"] = [m for m in result["thread"] if m.get("stage") == "grievance:" + entry["id"]]
+        result["status"] = "content"
+        result["options"] = []
+        return result
+    if room["stage"] == "wants_out" and key == "whats_wrong":
+        done = ways.apply_way(canonical, save, player, row, key, today, ways.facts(canonical, save, player, row, today))
+        thread.append({"who": "you", "text": done["says"], "date": today, "stage": "wants_out", "answer": key})
+        thread.append({"who": "him", "text": done["reply"], "date": today, "stage": "wants_out"})
+        result = talk_room(canonical, save, player_id)
+        result["answer"] = key
+        return result
     if room["stage"] == "wants_out":
         says = _answer_request(canonical, save, player, row, team_id, key, today, minutes, option)
         if says:
             thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
+            reply = _request_reply(save, player, row, key, today)
+            if reply:
+                thread.append({"who": "him", "text": reply, "date": today, "stage": room["stage"]})
         _read_inbox(save, player_id)
         result = talk_room(canonical, save, player_id)
         result["answer"] = key
         return result
-    spec = ANSWERS[key]
+    spec = ANSWERS.get(key) or {"kind": option["kind"]}
+    f = ways.facts(canonical, save, player, row, today)
     if spec["kind"] == "promise":
         promise = _make_promise(save, player, team_id, spec["promise"], today, minutes, option)
-        says = spec["says"].format(minutes=promise.get("minutes"), date=_long_date(str(promise.get("until"))))
-        _lift(save, player_id, row, PROMISE_LIFT)
+        if spec["promise"] in ("look", "shop"):
+            says = ways.gm_says("give_look" if spec["promise"] == "look" else "shop", f)
+        else:
+            says = spec["says"].format(minutes=promise.get("minutes"), date=_long_date(str(promise.get("until"))))
+        doubt = bool(f["broken_recently"]) or float(f["trust"]) <= -3.0
+        lift = PROMISE_LIFT * (0.6 if doubt else 1.0)
+        _lift(save, player_id, row, lift)
         index = STAGES.index(row.get("stage") or "content")
         if index > 0:
             row.update(stage=STAGES[index - 1], months=0, since=today)
@@ -410,19 +475,49 @@ def _answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, 
                 row.update(public=False)
         row["waiting"] = promise["id"]
         row["answered_stage"] = row["stage"]      # he waits to see it kept; nothing more to answer meanwhile
-    else:
-        says = spec["says"]
-        concern, cost = STANCE_COST.get(key, (None, 0.0))
-        fair = room.get("fair")
-        if concern and not (fair is not None and not fair["fair"]):
-            ct._bump_morale(save, player_id, **{CONCERN_FIELDS[concern]: cost})
-    if spec["kind"] != "promise":
+        thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
+        reply = voice.promise_reply(spec["promise"] if spec["promise"] in voice.PROMISE_REPLIES else "minutes", doubt,
+                                    {**f, "minutes": promise.get("minutes"), "date": _long_date(str(promise.get("until")))}, today[:7])
+        thread.append({"who": "him", "text": reply, "date": today, "stage": room["stage"]})
+        ways._remember(row, today, key, "promise", f["voiced"])
+    elif key == "open_talks":
+        thread.append({"who": "you", "text": spec["says"], "date": today, "stage": room["stage"], "answer": key})
         row["answered_stage"] = room["stage"]
-    thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
+    else:
+        done = ways.apply_way(canonical, save, player, row, key, today, f)
+        thread.append({"who": "you", "text": done["says"], "date": today, "stage": room["stage"], "answer": key})
+        thread.append({"who": "him", "text": done["reply"], "date": today, "stage": room["stage"]})
+        if done["closes"]:
+            row["answered_stage"] = room["stage"]
+    del thread[:-16]
     _read_inbox(save, player_id)
     result = talk_room(canonical, save, player_id)
     result["answer"] = key
     return result
+
+
+def locker_room_memories(save: Mapping[str, Any], player_id: str) -> list[dict[str, Any]]:
+    from .locker_room import memories_of
+    return memories_of(save, player_id)
+
+
+def _request_reply(save: Mapping[str, Any], player: Mapping[str, Any], row: Mapping[str, Any], key: str, today: str) -> str:
+    """What he says back to a trade-request answer (agree, talk him down, refuse)."""
+    from . import player_talk_ways as ways, player_voice as voice
+    f = {"pid": str(player["id"]), "ego": personality_ego(player["id"]), "age": float(player.get("age") or 27.0),
+         "voice": "ordinary", "coach": "", "date": _long_date(str(row.get("deadline") or today))}
+    if key == "agree":
+        return voice.promise_reply("agree", False, f, today[:7])
+    if key.startswith("down_"):
+        return voice.promise_reply("down", False, f, today[:7])
+    if key == "refuse":
+        return voice.refuse_reply(f["ego"], f, today[:7])
+    return ""
+
+
+def personality_ego(pid: Any) -> str:
+    from .player_people import personality
+    return personality(str(pid))["ego"]
 
 
 def _read_inbox(save: dict[str, Any], player_id: str) -> None:
@@ -670,6 +765,18 @@ def _make_promise(save: dict[str, Any], player: Mapping[str, Any], team_id: str,
         promise = {**base, "until": _deadline(today), "roster": roster}
     elif kind == "trade_by":
         promise = {**base, "until": str(option.get("until") or _deadline(today))}
+    elif kind == "look":                         # PASS7: a real chance, no number; kept if his minutes rise
+        from .player_talk_ways import LOOK_DAYS
+        promise = {**base, "until": _add_days(today, LOOK_DAYS), "base_mpg": round(mpg, 2), "light": True,
+                   "snap": {"games": games, "minutes": float(stats.get("minutes") or 0.0)}}
+    elif kind == "shop":                         # PASS7: "I'll see what's out there": he goes on your trade block, and stays
+        from .player_talk_ways import SHOP_DAYS
+        block = save.setdefault("team_trade_blocks", {}).setdefault(team_id, [])
+        if pid not in block:
+            if len(block) >= 6:
+                raise ValueError("Your trade block is full.")
+            block.append(pid)
+        promise = {**base, "until": _add_days(today, SHOP_DAYS), "light": True}
     else:   # coach_review
         promise = {**base, "until": ct.season_end_date(today), "coach": _head_coach(save, team_id)}
     promise["id"] = f"{kind}|talk|{team_id}|{pid}|{today}"
@@ -681,6 +788,8 @@ def _make_promise(save: dict[str, Any], player: Mapping[str, Any], team_id: str,
 def promise_day(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> list[dict[str, Any]]:
     """One calendar day: check the new kinds of promise and settle contract talks' minutes promises made in a
     conversation (their kept or broken costs on the ladder). Returns the promises settled today."""
+    from .player_talk_ways import revisit_due
+    revisit_due(canonical, save, str(day)[:10])      # PASS7: "give it until a date" has come round
     stored = save.get(ct.BOOK_KEY) or {}
     promises = stored.get("promises") or []
     if not promises:
@@ -704,7 +813,7 @@ def promise_day(canonical: Mapping[str, Any], save: dict[str, Any], day: str) ->
             continue
         team_now = _current_team(canonical, save, str(promise["player_id"]))
         if team_now != promise.get("team_id"):
-            if kind == "trade_by":               # he was moved, as agreed
+            if kind in ("trade_by", "shop"):     # he was moved, as agreed (or as you said you would try)
                 promise.update(status="kept", kept=day, people_settled=day)
                 ledger = store(save).setdefault("promise_ledger", [])
                 ledger.append({"date": day, "player_id": str(promise["player_id"]), "team_id": promise["team_id"],
@@ -723,6 +832,12 @@ def promise_day(canonical: Mapping[str, Any], save: dict[str, Any], day: str) ->
 def _verdict(canonical: Mapping[str, Any], save: dict[str, Any], promise: dict[str, Any], day: str) -> bool | None:
     """True kept, False broken, None not yet."""
     kind, pid, until = promise.get("kind"), str(promise["player_id"]), str(promise.get("until") or "")
+    if kind == "look":
+        from .player_talk_ways import look_verdict
+        return look_verdict(save, promise, day)
+    if kind == "shop":
+        from .player_talk_ways import shop_verdict
+        return shop_verdict(save, promise, day, _current_team(canonical, save, pid))
     if kind == "trade_by":                       # still here on the agreed date (a move ends it as kept, above)
         return False if day > until else None
     if kind == "talks_by":
@@ -784,14 +899,34 @@ def _settle(canonical: Mapping[str, Any], save: dict[str, Any], promise: dict[st
     name = promise.get("player_name") or "A player"
     if row is not None and row.get("waiting") == promise.get("id"):
         row.pop("waiting", None)
+    light = promise.get("kind") in LIGHT_KINDS
+    from .locker_room import add_memory
     if kept:
         if row is not None:
-            _lift(save, pid, row, KEPT_LIFT)
+            _lift(save, pid, row, KEPT_LIFT * (0.6 if light else 1.0))
             index = STAGES.index(row.get("stage") or "content")
             if index > 0:
                 row.update(stage=STAGES[index - 1], months=0, since=day)
-        add_news(save, "player_mood", KEPT_NEWS.format(name=name), date_value=day)
+        # PASS7: he remembers that you did what you said (trust in management), a little for a small promise
+        add_memory(save, pid, "promise_kept", day, mood=1.5 if not light else 0.6, trust=1.2 if not light else 0.5,
+                   half_life=90.0, text="that you kept your word", about_id=str(promise.get("id")), team_id=team_id, tone="glad")
+        if not light:
+            add_news(save, "player_mood", KEPT_NEWS.format(name=name), date_value=day)
+    elif light:
+        # A smaller promise, smaller costs: he is let down, not betrayed (no agency step, no teammate hit, no news).
+        if row is not None:
+            _lift(save, pid, row, BROKEN_DROP * 0.5)
+            row.update(answered_stage=None)
+        add_memory(save, pid, "promise_broken_small", day, mood=-1.5, belief=-0.5, trust=-1.2, half_life=75.0,
+                   text="the small thing you said you would do", about_id=str(promise.get("id")), team_id=team_id, tone="hurt")
+        people.setdefault("distrust", {}).setdefault(pid, {})[str(promise.get("kind"))] = ct.season_end_date(day)
     else:
+        add_memory(save, pid, "promise_broken", day, mood=-3.0, belief=-1.0, trust=-3.0, half_life=120.0,
+                   text="the promise you broke", about_id=str(promise.get("id")), team_id=team_id, tone="hurt")
+        for mate in ct._team_roster_ids(save, None, team_id):
+            if mate != pid:
+                add_memory(save, mate, "promise_broken_other", day, trust=-0.8, half_life=120.0,
+                           text=f"how {name} was treated", about_id=str(promise.get("id")), team_id=team_id, tone="hurt")
         if row is not None:
             _lift(save, pid, row, BROKEN_DROP)
             index = STAGES.index(row.get("stage") or "content")

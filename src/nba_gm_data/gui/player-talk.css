@@ -45,3 +45,8 @@
    (UI notes Dec 11: "Some color here" on a "−2.0"). */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot .pt-effect-who li em.is-up { color: var(--gm-good) !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot .pt-effect-who li em.is-down { color: var(--gm-bad) !important; }
+
+/* PASS7 locker room: answers wrap instead of overflowing, and the quiet answers (what else is wrong, wait a while) sit below. */
+.pt-room { min-width: 0; }
+.pt-answers .pt-answer { height: auto; min-height: 24px; white-space: normal; justify-content: flex-start; text-align: left; padding-block: 5px; }
+.pt-answers.is-quiet { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); padding-top: var(--gm-space-2); border-top: 1px solid var(--gm-line); }

@@ -161,8 +161,15 @@ def store(save: dict[str, Any]) -> dict[str, Any]:
 
 
 def expected_minutes(save: Mapping[str, Any], player_id: str) -> float | None:
-    value = ((save.get(STORE_KEY) or {}).get("expected_minutes") or {}).get(str(player_id))
-    return None if value is None else float(value)
+    book = save.get(STORE_KEY) or {}
+    value = (book.get("expected_minutes") or {}).get(str(player_id))
+    if value is None:
+        return None
+    # PASS7-LOCKER-ROOM: a player who agreed to a different role this season expects fewer minutes until it ends.
+    accepted = (book.get("role_accepted") or {}).get(str(player_id))
+    if accepted and str((save.get("state") or {}).get("current_date") or "")[:10] <= str(accepted.get("until") or ""):
+        return max(0.0, float(value) + float(accepted.get("minutes") or 0.0))
+    return float(value)
 
 
 def refresh_expectations(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> bool:
@@ -383,15 +390,20 @@ def mood_score(save: Mapping[str, Any], player_id: str) -> float:
     The stored "overall" alone barely left 50-64. This starts from it (results, trades, feuds and signings move it) and
     adds, magnified, how far his role, his confidence in the team and his contract are from ordinary, less a step for
     each rung of complaint he is on. Nothing is stored and the complaint ladder still reads the three parts as before."""
+    from .locker_room import soft_scale, totals
     morale = (save.get("player_morale") or {}).get(str(player_id)) or {}
     stage = (((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}).get("stage") or "content"
-    value = MOOD_MIDDLE + float(morale.get("overall", 56.0)) - 56.0 - MOOD_STAGE_COST.get(stage, 0.0)
+    memory = totals(save, player_id)   # PASS7-LOCKER-ROOM: what he remembers (trades, promises) fades but is not erased by wins
+    value = MOOD_MIDDLE + float(morale.get("overall", 56.0)) - 56.0 - MOOD_STAGE_COST.get(stage, 0.0) + memory["mood"]
     for field, (ordinary, weight) in MOOD_PARTS.items():
-        part = weight * (float(morale.get(field, ordinary)) - ordinary)
+        have = float(morale.get(field, ordinary))
+        if field == "team_confidence":
+            have += memory["belief"] + 0.3 * memory["trust"]
+        part = weight * (have - ordinary)
         if field == "role_satisfaction" and part < 0:      # lesser players know their place (user, 2026-11-30)
             part *= MOOD_ROLE_SHORTFALL[standing(expected_minutes(save, player_id))]
         value += part
-    return round(min(100.0, max(0.0, value)), 2)
+    return round(min(100.0, max(0.0, soft_scale(value))), 2)   # a soft curve at the ends, not a clip at 100
 
 
 def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | None:
@@ -409,6 +421,15 @@ def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | No
         if feud:
             return feud
     summary = {"word": mood_word(save, player_id), "stage": stage}
+    if stage == "content":
+        # PASS7-LOCKER-ROOM: still carrying a hurt (a friend traded, a teammate moved soon after a new deal)
+        from .locker_room import note_line
+        from .player_talk_ways import grievance_for
+        today = str((save.get("state") or {}).get("current_date") or "")[:10]
+        entry = grievance_for(save, row, str(player_id), today)
+        if entry is not None:
+            summary["note"] = note_line(entry)
+            summary["can_talk"] = True
     if stage != "content":
         voiced = row.get("voiced") or row.get("concern") or ""
         summary["reason"] = REASON_WORDS.get(voiced, "").format(teammate=_teammate_name(save, row))
@@ -460,6 +481,7 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
     humans = set(human_controlled_team_ids(save))
     speak = players_speak_up(save)
     buy_in = _coach_buy_in(canonical, save)
+    from .locker_room import totals as locker_totals
     moves: list[dict[str, Any]] = []
     candidates: list[tuple[float, dict[str, Any]]] = []
     seen = set()
@@ -479,6 +501,8 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
             continue
         morale = morale_all.get(player_id) or {}
         values = {concern: float(morale.get(field, 55.0)) for concern, field in CONCERN_FIELDS.items()}
+        remembered = locker_totals(save, player_id, day)   # PASS7-LOCKER-ROOM: hurts he carries, and trust in management
+        values["direction"] += remembered["belief"] + 0.3 * remembered["trust"]
         previous = row.get("last") or values
         row["last"] = values
         expected = expected_all.get(player_id)
@@ -522,6 +546,9 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         if row.get("waiting") and any(p.get("id") == row["waiting"] and p.get("status") == "live"
                                       for p in ((save.get("contract_talks") or {}).get("promises") or [])):
             row["months"] = 0                 # he was promised something and waits to see it kept (player_talks)
+            continue
+        if row.get("calm_until") and day <= str(row["calm_until"]):
+            row["months"] = 0                 # PASS7: you talked it through (or asked him to wait): he gives it time
             continue
         if gap <= 0:
             row["months"] = 0

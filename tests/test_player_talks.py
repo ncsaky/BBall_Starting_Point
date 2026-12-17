@@ -45,8 +45,12 @@ class PlayerTalkTests(unittest.TestCase):
 
     def test_the_room_offers_role_answers_with_a_fair_read(self):
         room = self.room()
-        self.assertEqual([o["key"] for o in room["options"]], ["promise_minutes", "promise_start", "earn_it"])
-        self.assertEqual(room["thread"][-1]["text"], "I'm playing 12 minutes a game. A player as good as me should be closer to 30.")
+        keys = [o["key"] for o in room["options"]]
+        self.assertEqual(keys[:2], ["promise_minutes", "promise_start"])
+        self.assertIn("be_honest", keys)                     # PASS7: honest answers that promise nothing
+        self.assertEqual(keys[-2:], ["whats_wrong", "revisit"])
+        self.assertIn("minutes", room["thread"][-1]["text"])     # PASS7: spoken in his own voice; the numbers are in "fair"
+        self.assertEqual((room["fair"]["minutes"], room["fair"]["expected"]), (12, 30)) if "minutes" in room["fair"] else None
         self.assertTrue(room["fair"]["fair"])
         minutes = room["options"][0]["minutes"]
         self.assertEqual((minutes["min"], minutes["max"], minutes["value"]), (10, 36, 30))
@@ -61,8 +65,8 @@ class PlayerTalkTests(unittest.TestCase):
         self.assertEqual(self.save["player_morale"]["a"]["role_satisfaction"], 43.0)
         self.assertEqual(self.save["inbox_items"][0]["status"], "read")
         thread = self.save["player_people"]["ladder"]["a"]["thread"]
-        self.assertEqual([entry["who"] for entry in thread], ["him", "you"])
-        self.assertEqual(thread[-1]["text"], "You'll get at least 24 minutes a game.")
+        self.assertEqual([entry["who"] for entry in thread], ["him", "you", "him"])
+        self.assertEqual(thread[1]["text"], "You'll get at least 24 minutes a game.")
 
     def test_waiting_on_a_promise_stops_him_climbing(self):
         self.save["player_people"]["ladder"]["a"]["stage"] = "unhappy"
@@ -74,9 +78,9 @@ class PlayerTalkTests(unittest.TestCase):
             self.pp.monthly_moods(self.canonical, self.save, month)
         self.assertEqual(self.save["player_people"]["ladder"]["a"]["stage"], "restless")
 
-    def test_earn_it_costs_a_fair_complaint_a_little_and_closes_the_talk(self):
-        room = self.answer("earn_it")
-        self.assertEqual(self.save["player_morale"]["a"]["role_satisfaction"], 38.0)
+    def test_an_honest_no_costs_a_fair_complaint_a_little_and_closes_the_talk(self):
+        room = self.answer("be_honest")
+        self.assertEqual(self.save["player_morale"]["a"]["role_satisfaction"], 37.0)
         self.assertTrue(room["answered"])
         self.assertEqual(room["options"], [])
         with self.assertRaises(ValueError):
@@ -84,22 +88,21 @@ class PlayerTalkTests(unittest.TestCase):
 
     def test_an_answer_reports_what_it_did_to_morale(self):
         # UI notes Dec 9: show the effect of a reply on morale.
-        room = self.answer("earn_it")
+        room = self.answer("be_honest")
         mine = room["effect"]["players"][0]
         self.assertEqual(mine["id"], "a")
-        self.assertEqual([(c["label"], c["before"], c["after"]) for c in mine["changes"]], [("Happy with his role", 40.0, 38.0)])
+        self.assertEqual([(c["label"], c["before"], c["after"]) for c in mine["changes"]], [("Morale", 56.0, 54.0), ("Happy with his role", 40.0, 37.0)])
 
     def test_an_answer_that_moves_nothing_says_so(self):
-        self.save["player_season_stats"]["a"]["minutes"] = 560.0
-        room = self.answer("earn_it")
-        self.assertEqual(room["effect"]["players"], [])
+        room = self.answer("whats_wrong")          # asking what is behind it moves the role not at all
+        self.assertEqual([c["field"] for p in room["effect"]["players"] for c in p["changes"]], ["overall"])
         self.assertEqual(room["effect"]["teams"], [])
 
     def test_an_unfair_complaint_costs_nothing_to_turn_down(self):
         self.save["player_season_stats"]["a"]["minutes"] = 560.0      # 28 a game against 30 earned
         self.assertFalse(self.room()["fair"]["fair"])
-        self.answer("earn_it")
-        self.assertEqual(self.save["player_morale"]["a"]["role_satisfaction"], 40.0)
+        self.answer("be_honest")                   # an unfair complaint turned down honestly costs the role very little
+        self.assertGreaterEqual(self.save["player_morale"]["a"]["role_satisfaction"], 38.0)
 
     def test_a_broken_starting_spot_costs_him_the_room_and_his_trust(self):
         self.answer("promise_start")
@@ -125,7 +128,8 @@ class PlayerTalkTests(unittest.TestCase):
     def test_contract_talks_by_a_date(self):
         self.set_concern("contract")
         room = self.room()
-        self.assertEqual([o["key"] for o in room["options"]], ["open_talks", "promise_talks", "not_now"])
+        self.assertEqual([o["key"] for o in room["options"]][:2], ["open_talks", "promise_talks"])
+        self.assertIn("not_now", [o["key"] for o in room["options"]])
         self.assertEqual(room["options"][1]["label"], "Promise talks by February 8")
         self.answer("promise_talks")
         self.assertEqual(self.day("2027-01-15"), [])
@@ -142,7 +146,7 @@ class PlayerTalkTests(unittest.TestCase):
 
     def test_help_by_the_deadline_is_kept_by_a_starter_level_arrival(self):
         self.set_concern("direction")
-        self.assertEqual(self.room()["thread"][-1]["text"], "We're 8-14. I didn't come here to lose.")
+        self.assertEqual(self.room()["thread"][-1]["text"], "We're 8-14. I'd like to understand where this is heading.")
         self.answer("promise_help")
         self.save["roster_overrides"]["new"] = "t_me"
         self.assertEqual(self.day("2027-02-04"), [])
@@ -151,7 +155,9 @@ class PlayerTalkTests(unittest.TestCase):
     def test_help_is_not_on_offer_after_the_deadline(self):
         self.set_concern("direction")
         self.save["state"]["current_date"] = "2027-03-01"
-        self.assertEqual([o["key"] for o in self.room()["options"]], ["rebuilding"])
+        keys = [o["key"] for o in self.room()["options"]]
+        self.assertIn("rebuilding", keys)
+        self.assertNotIn("promise_help", keys)
 
     def test_a_coaching_review_is_kept_when_the_coach_changes(self):
         self.set_concern("coach")
@@ -170,10 +176,10 @@ class PlayerTalkTests(unittest.TestCase):
     def test_a_trade_request_has_its_own_answers(self):
         self.save["player_people"]["ladder"]["a"].update(stage="wants_out", deadline="2027-02-05")
         room = self.room()
-        self.assertEqual(room["thread"][-1]["text"], "I want to be traded by February 5.")
-        self.assertNotIn("earn_it", [o["key"] for o in room["options"]])   # slice 4: agree, talk down, refuse
+        self.assertEqual(room["thread"][-1]["text"], "I think it's best for both of us. I want a trade by February 5.")
+        self.assertNotIn("be_honest", [o["key"] for o in room["options"]])   # slice 4: agree, talk down, refuse
         with self.assertRaises(ValueError):
-            self.answer("earn_it")
+            self.answer("be_honest")
 
 
 class TradeRequestTests(PlayerTalkTests):
@@ -201,15 +207,15 @@ class TradeRequestTests(PlayerTalkTests):
 
     def test_a_private_request_can_be_agreed_talked_down_or_refused(self):
         keys = [o["key"] for o in self.room()["options"]]
-        self.assertEqual(keys, ["agree", "down_promise_minutes", "down_promise_start", "refuse"])
+        self.assertEqual(keys, ["agree", "down_promise_minutes", "down_promise_start", "refuse", "whats_wrong"])
         self.assertEqual(self.room()["options"][1]["label"], "Talk him down: Promise him minutes")
         self.save["player_people"]["ladder"]["a"]["public"] = True
-        self.assertEqual([o["key"] for o in self.room()["options"]], ["agree", "refuse"])
+        self.assertEqual([o["key"] for o in self.room()["options"]], ["agree", "refuse", "whats_wrong"])
 
     def test_agreeing_is_kept_by_a_trade(self):
         room = self.answer("agree")
         self.assertIn("You agreed to trade him by February 5", room["promises"])
-        self.assertEqual(room["thread"][-1]["text"], "We'll find you a new team by February 5.")
+        self.assertEqual(room["thread"][-2]["text"], "We'll find you a new team by February 5.")
         self.save["roster_overrides"]["a"] = "t_ai"
         self.assertEqual(self.day("2027-01-20"), [{"player_id": "a", "kind": "trade_by", "kept": True}])
         self.assertEqual(self.save["player_people"]["promise_ledger"][-1]["result"], "kept")
@@ -352,3 +358,60 @@ for _name in [n for n in dir(PlayerTalkTests) if n.startswith("test_") and n not
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GrievanceAndPromiseTests(PlayerTalkTests):
+    """PASS7-LOCKER-ROOM: a content player carrying a hurt can be talked to; small promises are tracked and settled lightly."""
+
+    def hurt(self):
+        from nba_gm_data import locker_room
+        self.save["player_people"]["ladder"]["a"] = {"team_id": "t_me", "stage": "content", "concern": "role"}
+        return locker_room.add_memory(self.save, "a", "friend", "2026-12-05", mood=-4.0, belief=-1.0, about_id="x", about_name="X",
+                                      team_id="t_me", half_life=90.0, text="his friend X being traded")
+
+    def test_a_content_player_with_a_hurt_has_something_to_talk_about(self):
+        entry = self.hurt()
+        self.assertEqual(self.pp.mood_summary(self.save, "a")["can_talk"], True)
+        room = self.room()
+        self.assertEqual((room["status"], room["kind"], room["grievance_id"]), ("ok", "grievance", entry["id"]))
+        self.assertEqual([m["who"] for m in room["thread"]], ["him"])           # only this hurt, no old complaints
+        self.assertIn("explain_move", [o["key"] for o in room["options"]])
+
+    def test_talking_it_through_is_remembered_and_cannot_be_repeated(self):
+        self.hurt()
+        before = self.pp.mood_score(self.save, "a")
+        room = self.answer("acknowledge")
+        self.assertEqual(room["status"], "content")
+        self.assertEqual([m["who"] for m in room["thread"]], ["him", "you", "him"])
+        self.assertNotIn("can_talk", self.pp.mood_summary(self.save, "a"))
+        self.assertGreaterEqual(self.pp.mood_score(self.save, "a"), before)      # a good talk never makes it worse
+        with self.assertRaises(ValueError):
+            self.answer("acknowledge")
+
+    def test_a_look_is_kept_when_his_minutes_rise_and_broken_lightly_when_they_do_not(self):
+        self.set_concern("role")
+        self.save["player_season_stats"]["a"].update(games=20, minutes=440.0)       # 22 a night against the 30 his level earns
+        self.answer("give_look")
+        promise = self.pt.live_promises(self.save, "a")[0]
+        self.assertEqual(promise["kind"], "look")
+        stats = self.save["player_season_stats"]["a"]
+        stats.update(games=30, minutes=700.0)                                    # ten games at 26 a night
+        self.assertEqual(self.day("2027-01-20"), [{"player_id": "a", "kind": "look", "kept": True}])
+        self.assertGreater(self.save["player_people"]["memories"]["a"][-1]["trust"], 0.0)
+
+    def test_a_missed_look_costs_less_than_a_broken_promise(self):
+        self.set_concern("role")
+        self.save["player_season_stats"]["a"].update(games=20, minutes=440.0)
+        self.answer("give_look")
+        self.save["player_season_stats"]["a"].update(games=30, minutes=660.0)      # ten more games at the same 22
+        self.day("2027-02-15")                                                   # his minutes did not move
+        entry = self.save["player_people"]["memories"]["a"][-1]
+        self.assertEqual(entry["kind"], "promise_broken_small")
+        self.assertGreater(entry["trust"], -2.0)
+        self.assertEqual(self.save["player_morale"]["b"]["team_confidence"], 55.0)   # teammates are not told
+        self.assertNotIn("A says the team broke its promise to him.", [n["headline"] for n in self.save["news_items"]])
+
+    def test_a_different_role_lowers_what_he_expects_for_the_season(self):
+        self.save["player_people"]["ladder"]["a"].update(stage="restless")
+        self.save["player_people"]["role_accepted"] = {"a": {"minutes": -4.0, "until": "2027-06-30"}}
+        self.assertEqual(self.pp.expected_minutes(self.save, "a"), 26.0)

@@ -168,7 +168,14 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
 
     from .player_friends import ensure as ensure_friends, trade_friend_effects
     ensure_friends(canonical, save)
-    friend_effects = trade_friend_effects(save, moves, origin, rosters_before)
+    # PASS7-LOCKER-ROOM: why each player is going (he asked out, was a problem, the team got better, a fresh deal ...)
+    # softens or sharpens what his friends and teammates feel; the memories it leaves are stored with the trade.
+    from . import locker_room
+    contexts = locker_room.trade_context(canonical, save, moves, origin, rosters_before, rosters_after, before_minutes,
+                                         after_minutes)
+    friend_effects = trade_friend_effects(save, moves, origin, rosters_before,
+                                          factors={pid: locker_room.friend_factor(ctx) for pid, ctx in contexts.items()})
+    locker_entries = locker_room.read_trade(canonical, save, contexts, rosters_before, moves)
     player_rows = []
     seen: set[str] = set()
     for team_id in team_ids:
@@ -219,7 +226,9 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
             })
     player_rows.sort(key=lambda row: (team_ids.index(row["team_id_after"]) if row["team_id_after"] in team_ids else 99,
                                       -row["minutes_after"], str(row["name"])))
-    return {"moved_player_ids": sorted(moves), "teams": [team_rows[t] for t in team_ids], "players": player_rows}
+    return {"moved_player_ids": sorted(moves), "teams": [team_rows[t] for t in team_ids], "players": player_rows,
+            "locker": locker_entries,
+            "context": {pid: {k: v for k, v in ctx.items() if k not in ("core", "fans")} for pid, ctx in contexts.items()}}
 
 
 def apply_trade_morale(save: dict[str, Any], effect: dict[str, Any]) -> None:
@@ -228,6 +237,35 @@ def apply_trade_morale(save: dict[str, Any], effect: dict[str, Any]) -> None:
         save.setdefault("team_morale", {}).setdefault(row["team_id"], {}).update(row["after"])
     for row in effect.get("players") or []:
         save.setdefault("player_morale", {}).setdefault(row["player_id"], {}).update(row["after"])
+    store_reading(save, effect)
+
+
+def store_reading(save: dict[str, Any], effect: dict[str, Any]) -> dict[str, Any] | None:
+    """PASS7-LOCKER-ROOM: the memories the trade left in the players (locker_room.read_trade), and for the user's team
+    one inbox line when it landed hard on someone. Returns the story or None."""
+    entries = effect.get("locker") or []
+    if not entries:
+        return None
+    from . import locker_room
+    from .save import human_controlled_team_ids
+    day = str((save.get("state") or {}).get("current_date") or "")[:10]
+    story = locker_room.apply_reading(save, entries, day, human_ids=set(human_controlled_team_ids(save)))
+    if story:
+        from .player_people import players_speak_up, store
+        if players_speak_up(save):
+            headline = locker_room.story_headline(story, entries)
+            from .save import stable_id
+            item = {"id": stable_id("inbox", "locker_trade", story["about_id"], day), "date": day, "kind": "player_mood",
+                    "headline": headline, "status": "unread", "player_id": story["lead"], "locker": True}
+            inbox = save.setdefault("inbox_items", [])
+            if not any(row.get("id") == item["id"] for row in inbox):
+                inbox.append(item)
+                from .save import add_news      # the Storylines list carries it beside the trade itself
+                add_news(save, "player_mood", headline, date_value=day)
+        book = store(save).setdefault("reactions", [])
+        book.append({"date": day, **{k: story[k] for k in ("about_id", "about_name", "lead", "players", "kind", "count")}})
+        del book[:-40]
+    return story
 
 
 def project_trade_morale(canonical: dict[str, Any], save: dict[str, Any], proposal: dict[str, Any]) -> dict[str, Any]:

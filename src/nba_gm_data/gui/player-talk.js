@@ -18,14 +18,20 @@
     const fair = (room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "")
       + (room.note ? `<p class="pt-fair pt-note">${esc(room.note)}</p>` : "");   // refusing to play, suspended
     const promises = (room.promises || []).length ? `<ul class="pt-promises">${room.promises.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>` : "";
-    const answers = (room.options || []).map((option) => {
+    const answerButton = (option) => {
       // The slider is only the number promised: it does not set his minutes. He judges the promise by what he really
       // plays, and his minutes are set on Home > Players (user, 2026-12-07: say what it does).
       const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes to promise <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>${option.minutes.played === false ? "The coach has him down for" : "He plays"} ${esc(Math.round(option.minutes.playing))} now. He'll judge you on what he plays; set his minutes on Home › Players.</small></div>` : "";
       const off = option.disabled ? ` disabled title="${esc(option.disabled)}"` : "";
       const label = option.minutes ? `Promise him <span data-pt-minutes-label>${esc(option.minutes.value)}</span> minutes` : esc(option.label);
-      return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${label}</button>`;
-    }).join("");
+      // PASS7: what an answer means sits in the tooltip, not on the button (less text); quiet answers sit in a row below
+      const tip = option.hint && !off ? ` title="${esc(option.hint)}"` : "";
+      return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}${option.secondary ? " is-quiet" : ""}" data-pt-answer="${esc(option.key)}"${off}${tip}>${label}</button>`;
+    };
+    const mainOptions = (room.options || []).filter((option) => !option.secondary);
+    const quietOptions = (room.options || []).filter((option) => option.secondary);
+    const answers = mainOptions.map(answerButton).join("");
+    const quiet = quietOptions.map(answerButton).join("");
     // Slice 5: a tension or feud with a teammate. Trading either one ends it (the trade room, that player picked).
     const trades = (room.trade_targets || []).map((t) => `<button type="button" class="ui-command pt-trade" data-pt-trade="${esc(t.id)}">${esc(t.label)}</button>`).join("");
     let foot = "";
@@ -37,7 +43,7 @@
     return `<div class="pt-room" data-pt-player="${esc(room.player_id)}">
       <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div>${mate}</header>
       <div class="pt-thread">${thread}</div>${fair}${promises}
-      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${trades ? `<div class="pt-trades">${trades}</div>` : ""}${foot}${effect}
+      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${quiet ? `<div class="pt-answers is-quiet">${quiet}</div>` : ""}${trades ? `<div class="pt-trades">${trades}</div>` : ""}${foot}${effect}
     </div>`;
   }
 

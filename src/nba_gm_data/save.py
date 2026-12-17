@@ -264,7 +264,7 @@ def _create_league_save(
         "team_records": initial_team_records(canonical),
         "team_morale": initial_team_morale(canonical),
         "player_morale": initial_player_morale(canonical, expected=people_expected),
-        "player_people": {"expected_minutes": people_expected, "expected_month": start_date[:7]},
+        "player_people": {"expected_minutes": people_expected, "expected_month": start_date[:7], "locker_version": 1},
         "rotation_recommendations": {},
         "rotation_overrides": {},
         "starting_lineups": {},
@@ -1376,6 +1376,8 @@ def ensure_league_save_defaults(save: dict[str, Any], canonical: dict[str, Any] 
         save["team_morale"] = initial_team_morale(canonical or {"teams": []})
     if "player_morale" not in save:
         save["player_morale"] = initial_player_morale(canonical or {"players": []})
+    from .locker_room import settle_once   # PASS7-LOCKER-ROOM: a save from before the fade is brought to the new scale once
+    settle_once(save)
     save.setdefault("rotation_recommendations", {})
     save.setdefault("rotation_overrides", {})
     save.setdefault("starting_lineups", {})
@@ -3028,6 +3030,10 @@ def advance_save_day(
     people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
     from .team_place import monthly_place
     monthly_place(people_league, save, target)   # each team's name as a place to play, once a month
+    from .locker_room import upkeep as locker_upkeep
+    if str(target)[:7] != (save.get("player_people") or {}).get("locker_month"):
+        save.setdefault("player_people", {})["locker_month"] = str(target)[:7]
+        locker_upkeep(people_league, save, target)   # faded memories and memories about a team he has left, once a month
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -7241,6 +7247,14 @@ def update_player_stats(save: dict[str, Any], line: dict[str, Any], game: dict[s
     count_award_game(totals, line, top_minutes_ids)
 
 
+def locker_team_view(active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any]:
+    from .locker_room import team_view
+    try:
+        return team_view(active, save, team_id)
+    except Exception:   # a save or test league without the people's tables: the stored numbers
+        return dict(save.get("team_morale", {}).get(team_id) or {})
+
+
 def morale_report(
     canonical: dict[str, Any] | Any,
     save_path: str | Path,
@@ -7260,7 +7274,8 @@ def morale_report(
         return {
             **roles,
             "team": team,
-            "team_morale": save.get("team_morale", {}).get(team["id"]),
+            # PASS7-LOCKER-ROOM: the team's numbers read its people (locker_room.team_view); the stored results fade.
+            "team_morale": locker_team_view(active, save, team["id"]),
             "fan_confidence": save.get("fan_confidence", {}).get(team["id"]),
             "owner_confidence": save.get("owner_confidence", {}).get(team["id"]),
             "job_security": job_security_summary(save, team["id"]),
@@ -11382,6 +11397,12 @@ def update_game_morale(save: dict[str, Any], home_id: str, away_id: str, home_po
     margin = abs(home_points - away_points)
     win_delta = 1.0 + min(2.5, margin / 18.0)
     loss_delta = -0.8 - min(2.2, margin / 22.0)
+    # PASS7-LOCKER-ROOM: the tallies fade a little toward neutral each game (they sat at 100 for any winning team).
+    from .locker_room import fade_team
+    for team_id in (winner, loser):
+        row = save.get("team_morale", {}).get(team_id)
+        if row:
+            fade_team(row)
     apply_team_morale_delta(save, winner, win_delta)
     apply_team_morale_delta(save, loser, loss_delta)
     save.setdefault("fan_confidence", {})[winner] = round(clamp(float(save.get("fan_confidence", {}).get(winner, 55.0)) + win_delta * 0.45, 0, 100), 2)
@@ -11413,6 +11434,8 @@ def update_player_game_morale(save: dict[str, Any], line: dict[str, Any], won: b
     if role_change == 0.0 and (save.get("player_people") or {}).get("expected_minutes") is None:
         role_delta = 0.08 if minutes >= 18 else -0.04 if minutes <= 8 else 0.0   # a save made before PLAYERS-AS-PEOPLE
         morale["role_satisfaction"] = round(clamp(float(morale.get("role_satisfaction", 55.0)) + role_delta, 0, 100), 2)
+    from .locker_room import fade_player   # PASS7-LOCKER-ROOM: his mood fades toward neutral between results
+    fade_player(morale)
     morale["overall"] = round(clamp(float(morale.get("overall", 56.0)) + delta + scoring_delta + OVERALL_PER_ROLE * role_change, 0, 100), 2)
     morale["team_confidence"] = round(clamp(float(morale.get("team_confidence", 55.0)) + delta * 0.72, 0, 100), 2)
 

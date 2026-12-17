@@ -303,6 +303,14 @@ def _asked_out(save: dict[str, Any], player_id: str) -> bool:
     return asked_to_leave(save, player_id)
 
 
+def _trust_patience(save: dict[str, Any], player_id: str) -> float:
+    """PASS7-LOCKER-ROOM: what he has seen of how this front office treats people (traded teammates soon after new
+    deals, broken promises, honoured requests) shifts his starting patience, 0.15 a point of trust (the same rate as
+    the team's name as a place to play), at most 2.5 either way."""
+    from .locker_room import management_trust
+    return max(-2.5, min(2.5, 0.15 * management_trust(save, player_id)))
+
+
 def _place_patience(save: dict[str, Any], team_id: str) -> float:
     from .team_place import patience_points
     return patience_points(save, team_id)
@@ -526,7 +534,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "coach_minutes": coach, "played_mpg": played_mpg, "season_minutes": float(stats.get("minutes") or 0.0),
         "season_games": games, "top_five": top_five, "morale": morale, "agency": agency,
         "relationship": relationship_level(save, team_id, agency["id"]),
-        "place_patience": _place_patience(save, team_id),
+        "place_patience": _place_patience(save, team_id) + _trust_patience(save, player_id),
         "relationship_broken": relationship_broken(save, team_id, agency["id"], today),
         "fuse": float(((save.get(BOOK_KEY) or {}).get("fuse") or {}).get(player_id) or 0.0),
         "seed": int((save.get("meta") or {}).get("seed") or 1), "injury_id": (health or {}).get("current_injury_id") if injured else None,

@@ -312,7 +312,8 @@ def wish_sentence(canonical: Mapping[str, Any], wish: list[Mapping[str, Any]]) -
 
 
 def trade_friend_effects(save: Mapping[str, Any], moves: Mapping[str, str], origin: Mapping[str, str | None],
-                         rosters_before: Mapping[str, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+                         rosters_before: Mapping[str, list[dict[str, Any]]],
+                         factors: Mapping[str, float] | None = None) -> dict[str, dict[str, Any]]:
     """{player_id: {confidence, overall, reasons}} for players whose friends leave or join their team in a trade, and for
     a traded player who asked out (traded where he asked to go, or somewhere else)."""
     from .player_people import STORE_KEY as PEOPLE
@@ -333,7 +334,9 @@ def trade_friend_effects(save: Mapping[str, Any], moves: Mapping[str, str], orig
             for row in friends_of(save, pid):
                 friend = row["id"]
                 if friend in moves and origin.get(friend) == team_id:
-                    add(pid, FRIEND_GONE_CONFIDENCE * row["bond"], FRIEND_GONE_OVERALL * row["bond"],
+                    # PASS7-LOCKER-ROOM: a friend who asked out, or was a problem, hurts less (locker_room.friend_factor)
+                    share = float((factors or {}).get(friend, 1.0))
+                    add(pid, FRIEND_GONE_CONFIDENCE * row["bond"] * share, FRIEND_GONE_OVERALL * row["bond"] * share,
                         f"his friend {names.get(friend, 'a friend')} is traded away")
     for pid, destination in moves.items():
         for row in friends_of(save, pid):
