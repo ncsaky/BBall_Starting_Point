@@ -49,6 +49,14 @@ def market_open(save: dict[str, Any]) -> bool:
             and str(state.get("season") or "") == str((save.get("meta") or {}).get("season") or ""))
 
 
+def _current_right(save: dict[str, Any], player_id: str, team_id: str) -> dict[str, Any] | None:
+    """The team's re-signing right to him this summer. One left over from another season counts for nothing."""
+    season = (save.get("meta") or {}).get("season")
+    return next((r for r in save.get("re_signing_rights", []) or []
+                 if r.get("team_id") == team_id and r.get("player_id") == player_id
+                 and r.get("status") == "exclusive_review_window" and r.get("season") == season), None)
+
+
 # From the play-in until the market opens on June 30, a team can sign only its own expiring players. The two draft days
 # are a phase of their own inside the re-signing window.
 SIGNING_CLOSED_PHASES = frozenset({"play_in", "playoffs", "draft_lottery", "re_signing", "draft"})
@@ -57,9 +65,7 @@ SIGNING_CLOSED_PHASES = frozenset({"play_in", "playoffs", "draft_lottery", "re_s
 def signing_closed(save: dict[str, Any], player_id: str, team_id: str) -> str | None:
     """Why the calendar stops ``team_id`` from signing this free agent today, or None."""
     phase = str((save.get("state") or {}).get("phase") or "")
-    if phase not in SIGNING_CLOSED_PHASES or any(
-            r.get("team_id") == team_id and r.get("player_id") == player_id and r.get("status") == "exclusive_review_window"
-            for r in save.get("re_signing_rights", []) or []):
+    if phase not in SIGNING_CLOSED_PHASES or _current_right(save, player_id, team_id):
         return None
     if phase == "re_signing":
         return "Only your own expiring players may negotiate during the exclusive re-signing window."
@@ -67,12 +73,10 @@ def signing_closed(save: dict[str, Any], player_id: str, team_id: str) -> str | 
 
 
 def june_right(save: dict[str, Any], player_id: str, team_id: str) -> dict[str, Any] | None:
-    if str((save.get("state") or {}).get("phase") or "") != "re_signing":
+    # The June window, with the two draft days inside it: they are a phase of their own, and his talks go on through them.
+    if str((save.get("state") or {}).get("phase") or "") not in {"re_signing", "draft"}:
         return None
-    season = (save.get("meta") or {}).get("season")
-    return next((r for r in save.get("re_signing_rights", []) or []
-                 if r.get("team_id") == team_id and r.get("player_id") == player_id
-                 and r.get("status") == "exclusive_review_window" and r.get("season") == season), None)
+    return _current_right(save, player_id, team_id)
 
 
 def talks_kind(save: dict[str, Any], player_id: str) -> tuple[str | None, str | None]:

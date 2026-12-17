@@ -22,14 +22,14 @@ class MarketOpensTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.folder.cleanup()
 
-    def offer(self, day, own=False):
+    def offer(self, day, own=False, season=None):
         saved = sv.load_save(self.path)
         sv.set_save_date_phase(saved, day)
         active = sv.canonical_with_save(self.canonical, saved)
         player = next(p for p in active['players'] if p['id'] in saved['free_agent_player_ids']
                       and float(p.get('minutes_projection') or 0) <= 4)
         saved['re_signing_rights'] = [{'team_id': saved['meta']['user_team_id'], 'player_id': player['id'],
-                                       'status': 'exclusive_review_window', 'season': saved['meta'].get('season')}] if own else []
+                                       'status': 'exclusive_review_window', 'season': season or saved['meta'].get('season')}] if own else []
         sv.write_save(self.path, saved)
         result = dispatch_app_action('submit_free_agent_offer', {'save_path': str(self.path), 'player_id': player['id'],
                                      'years': 1, 'aav_millions': 2.25, 'seed': 17},
@@ -74,6 +74,29 @@ class MarketOpensTests(unittest.TestCase):
         result, _ = self.offer(draft_dates(2027)[0].isoformat(), own=True)
         self.assertNotIn("hasn't opened yet", str(result.get('reason') or ''))
         self.assertNotIn('re-signing window', str(result.get('reason') or ''))
+
+    def test_a_right_from_another_summer_opens_nothing(self):
+        for day in ('2027-04-15', '2027-05-10', '2027-06-19', draft_dates(2027)[0].isoformat()):
+            with self.subTest(day=day):
+                result, saved = self.offer(day, own=True, season='2019-20')
+                self.assertEqual(result.get('status'), 'blocked', result)
+                # Loading a save drops such a right; the calendar check doesn't lean on that.
+                sv.set_save_date_phase(saved, day)
+                team_id = saved['meta']['user_team_id']
+                player_id = saved['free_agent_player_ids'][0]
+                saved['re_signing_rights'] = [{'team_id': team_id, 'player_id': player_id,
+                                               'status': 'exclusive_review_window', 'season': '2019-20'}]
+                self.assertIsNotNone(contract_talks_fa.signing_closed(saved, player_id, team_id))
+
+    def test_your_own_player_has_the_same_talks_on_the_draft_days(self):
+        for day in ('2027-06-19', *(d.isoformat() for d in draft_dates(2027)), '2027-06-25'):
+            with self.subTest(day=day):
+                _, saved = self.offer(day, own=True)
+                right = saved['re_signing_rights'][0]
+                player_id, team_id = right['player_id'], right['team_id']
+                self.assertEqual(contract_talks_fa.talks_kind(saved, player_id), ('re_signing', None))
+                right['season'] = '2019-20'
+                self.assertIsNone(contract_talks_fa.june_right(saved, player_id, team_id))
 
     def test_the_re_signing_window_keeps_its_rule(self):
         result, _ = self.offer('2027-06-19')
