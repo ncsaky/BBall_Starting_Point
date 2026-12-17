@@ -129,9 +129,27 @@ USAGE = {"constant": 0.19605, "log T08": 1.0104, "log T01.shoot": 0.30632, "log 
 # {"constant": 1.0164, "log T07": 0.20979, "log T01.pass": 0.19942, "log T01.drive": -0.11268, "log T06": 0.25375,
 #  "log T08": 0.50102, "S16": 0.00405, "S17": -0.01507, "F.execution": 0.02579, "S20": -0.01366, "S18": 0.00044,
 #  "P08": 0.00218, "P09": -0.03844}.
-TURNOVER = {"constant": -0.64581, "log T07": 0.26955, "log T01.pass": 0.30257, "log T01.drive": -0.22781,
-            "log T06": 0.27393, "log T08": -0.13987, "S16": 0.00311, "S17": -0.0099, "F.execution": 0.01939,
-            "S20": -0.00516, "S18": -0.00091, "P08": 0.00145, "P09": -0.02747}
+# PASSING-TURNOVER-1216 (scripts/research/s2_turnover_fit.py, candidate mix_signed): passing execution no longer RAISES
+# a player's turnovers. The refit above gave F.execution +.0194 per grade point, which charged a better passer about
+# +.48 log-odds per 25 grade points while he did nothing different, so swapping an elite passer's passing grades for a
+# poor passer's IMPROVED his team by 0.8-1.9 points per 100 (six elite passers, possession lab). The positive sign was
+# a proxy: execution is .82-.92 correlated with pass frequency, risk appetite and attack recognition, and the rule had
+# no term for what he does with a possession (shoot, pass, post, drive). Adding the shot and post shares (log T01.shoot
+# -.71, log T01.post -.11: a shot-first player loses the ball less per chance) halves execution's positive weight, and
+# a sign limit (an ability may not raise turnovers, a behaviour may not lower them) takes it, S16, S20 and S18 to zero.
+# Execution has no direct effect on his own turnover chance; ability stays in handle security (S17), balance (P09) and
+# strength (P08); behaviour stays in risk appetite (T07), dribble persistence (T06), pass frequency and drive habit.
+# Fit half vs held-out half (201 players): correlation .899 -> .929, mean miss .284 -> .224 per 36, bias +.096 -> +.004;
+# high-usage quarter miss .374 -> .278; five-fold cross-validation .928 / .219. Replayed with it (8 seeds), turnovers per
+# 36 of the 158 held-out rotation players: correlation .906 -> .933, miss .274 -> .234. The league level moved with it
+# (game.LOOP to_shift .17 -> .21). A second replay-and-refit gives nearly the same rule (fixed point). The previous rule
+# (REFIT 2026-11-21):
+# {"constant": -0.64581, "log T07": 0.26955, "log T01.pass": 0.30257, "log T01.drive": -0.22781, "log T06": 0.27393,
+#  "log T08": -0.13987, "S16": 0.00311, "S17": -0.0099, "F.execution": 0.01939, "S20": -0.00516, "S18": -0.00091,
+#  "P08": 0.00145, "P09": -0.02747}.
+TURNOVER = {"constant": -2.14639, "log T07": 0.34140, "log T01.pass": 0.07667, "log T01.drive": -0.16799,
+            "log T06": 0.11302, "log T08": 0.07909, "log T01.shoot": -0.70691, "log T01.post": -0.10972, "S16": 0.0,
+            "S17": -0.00937, "F.execution": 0.0, "S20": 0.0, "S18": 0.0, "P08": -0.00118, "P09": -0.01121}
 # Assist weight (who assists a teammate's made shot; stage2.game draws the assister among the scorer's four teammates by
 # this weight to LOOP ast_power). The first loop used today's per-36 assist rule (box_rates.ASSISTS_INPUTS) as is; that
 # rule predicts assists per 36 beside average teammates, not a share among the four on the floor, so in the loop the

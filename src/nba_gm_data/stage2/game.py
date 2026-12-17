@@ -85,7 +85,11 @@ LOOP = {
     # MATCHUPS .13 -> .11 with the matchups on; S2-SCHEMES .11 -> .17: later pieces (the turnover ratings follow-up,
     # the coach, screens) had left turnovers at 13.4 per 100 in both replayed and generated games against a real 14.1,
     # which was most of the 2.5-3 points a game replayed games scored above real (s2_level_gap.py).
-    "to_shift": .17,
+    # PASSING-TURNOVER-1216 .17 -> .21: the refitted turnover rule (cards.TURNOVER) is unbiased against real PLAYER
+    # turnovers, which left league turnovers at 13.6 per 100 (steals 7.9, points a game +0.55); .21 puts them back at
+    # 14.05 against a real 14.13 (8 replayed seasons). The rest of the real total is team turnovers no player is
+    # credited with, so rotation players still run about +.07 per 36 over their real turnovers.
+    "to_shift": .21,
     # Non-shooting fouls per possession (league level, then the defenders' own multipliers); technicals etc.
     "ns_per_poss": .064, "other_ft_per_poss": .005, "loose_ball_per_chance": .025,
     # League free-throw make chance shift (0 in the regular season; the playoffs' pressure, stage2.playoffs).

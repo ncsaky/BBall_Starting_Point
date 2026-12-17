@@ -67,14 +67,14 @@ class Stage2UsageGamesTest(unittest.TestCase):
         ids = sim.validation_game_ids(cls.context, None, False)
         cls.ids = ids[:: max(1, len(ids) // 40)][:40]
 
-    def _trace(self, loop: dict) -> tuple[dict, dict]:
+    def _trace(self, loop: dict, seed: int = 11) -> tuple[dict, dict]:
         saved = {k: G.LOOP[k] for k in loop}
         G.LOOP.update(loop)
         G.SHOT_TRACE = {}
         orb = {}
         try:
             for gid in self.ids:
-                res = sim.sim_game_with_context(self.context, gid, mode="replay-real-minutes", seed=11, engine="stage2")
+                res = sim.sim_game_with_context(self.context, gid, mode="replay-real-minutes", seed=seed, engine="stage2")
                 for ln in res.player_lines:
                     orb[ln["player_id"]] = orb.get(ln["player_id"], 0) + ln["offensive_rebounds"]
             return G.SHOT_TRACE, orb
@@ -89,25 +89,28 @@ class Stage2UsageGamesTest(unittest.TestCase):
         flats = league_flat_inputs(ROOT)
         put, heave = C.KIND_INDEX["putback"], C.KIND_INDEX["heave"]
 
-        def stats(trace, orb):
+        def stats(traces):
             pb = {"long": [0, 0], "short": [0, 0]}
             hv = [0, 0]   # heaves by low-three players (T02.three < .12), by everyone
-            for pid, rows in trace.items():
-                f = flats.get(pid)
-                if f is None:
-                    continue
-                group = "long" if f["P03"] >= 275 else "short" if f["P03"] <= 255 else None
-                if group:
-                    pb[group][0] += rows[put][0]
-                    pb[group][1] += orb.get(pid, 0)
-                hv[1] += rows[heave][0]
-                hv[0] += rows[heave][0] if f["T02.three"] < .12 else 0
+            for trace, orb in traces:
+                for pid, rows in trace.items():
+                    f = flats.get(pid)
+                    if f is None:
+                        continue
+                    group = "long" if f["P03"] >= 275 else "short" if f["P03"] <= 255 else None
+                    if group:
+                        pb[group][0] += rows[put][0]
+                        pb[group][1] += orb.get(pid, 0)
+                    hv[1] += rows[heave][0]
+                    hv[0] += rows[heave][0] if f["T02.three"] < .12 else 0
             return {g: a / max(1, b) for g, (a, b) in pb.items()}, hv[0] / max(1, hv[1])
 
         self.assertEqual(G.LOOP["k_putback_reach"], 0.0)   # built but off by default (see the task file)
         self.assertEqual(G.LOOP["three_pick"], 1.0)
-        now_pb, now_hv = stats(*self._trace({"k_putback_reach": 0.5}))
-        old_pb, old_hv = stats(*self._trace({"k_putback_reach": 0.0, "three_pick": 0.0}))
+        # Only about 50 heaves a seed, 0-4 of them by non-shooters: pool three seeds so that a change anywhere in the
+        # random stream (any turnover or shot rule) does not flip a comparison of one or two events.
+        now_pb, now_hv = stats([self._trace({"k_putback_reach": 0.5}, seed) for seed in (11, 12, 13)])
+        old_pb, old_hv = stats([self._trace({"k_putback_reach": 0.0, "three_pick": 0.0}, seed) for seed in (11, 12, 13)])
         # Switched on, long-armed players put back a larger share of their offensive rebounds, short ones a smaller one.
         self.assertGreater(now_pb["long"] - now_pb["short"], old_pb["long"] - old_pb["short"])
         self.assertGreater(now_pb["long"], now_pb["short"])
