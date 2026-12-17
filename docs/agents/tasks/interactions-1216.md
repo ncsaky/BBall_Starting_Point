@@ -152,3 +152,22 @@ Checks for a reviewer: the lab uses the engine's own `Game.possession`; the cont
 
 ## Resume state
 Done. Live save checksum before and after identical; `git status` shows only this file, the board row and `scripts/research/interactions_1216/` as new. Nothing committed.
+
+## Addendum, 2026-12-16 (after Codex's independent review): two cautions for later steps
+
+Codex verified the passing coefficient and the player input substitutions and agrees the passing-turnover problem is real. Two further findings are recorded here so they are not lost. **Neither is implemented.** The passing-turnover correction has its own task file, `tasks/passing-turnover-1216.md`, and its own commit.
+
+### The roller correction has been tried before (read `tasks/s2-usage.md`, "Built, measured, off by default")
+Stage 2 already carries the switch `MENU["roll_screen"]` (`cards.py`), 0 = off. It scales a player's roll finishes by how often he screens (screening share, `SCREEN_ASSISTS_INPUTS`). The earlier work measured it:
+- It helped the layer it targets: finishes off a pass (cuts + rolls) against NBA.com play-type data, correlation .66 → .77. The notes' diagnosis matches this study's "only 18% of rolls are by bigs": "the roll habit (T11) is a split of what a player does in a ball screen, not how often he screens. Guards got roll finishes they never get."
+- It hurt the scorecard that judges players: per-player points miss 1.47 → 1.53 per 36 (season points miss 11.4% → 11.6%, threes 10.4% → 10.9%). The extra finishes go to bigs whose usage the inputs already put above real (Jaren Jackson Jr. 25.8 / 22.7 per 36, Anthony Davis 25.9 / 23.6, Myles Turner 17.6 / 15.2, Zion Williamson 24.6 / 22.2). Refitting usage alongside the three action switches (transition, putbacks, rolls) did not rescue it: held-out points 8.5% → 8.9%, threes 12.9% → 14.5%. The betting test was unchanged.
+- The earlier notes' recommended order: ratings questions first (does involvement carry a scoring share separate from creation? With real usage the points miss falls 9.0% → 7.1%), then switch transition, putbacks and rolls on **together**, refit usage jointly, judge on both scorecards **and** player props.
+
+What this means for the future roller correction:
+1. It is not a stand-alone gate. Gating rolls by screening moves points from guards and wings to bigs, which is what makes per-player points worse today. It has to be paired with the bigs' usage question (a ratings question; no rating is to be changed to hide it).
+2. Judge it on per-player points and threes per 36 and on props, not on roll shares alone. Roll shares already improve; the risk is elsewhere.
+3. It changes how many chances the bigs get, so the turnover rule (which is fitted on the chances each player receives in replayed games) must be refitted after it, with the same fit script. Any usage-side change has the same dependency: do the turnover refit last.
+4. Passing: roll finishes are assisted finishes. After the passing-turnover correction the only route by which better passing helps teammates is the lineup creation term, so a roller change should be rechecked with the six-passer experiment in `scripts/research/turnover_1216/behaviour.py`.
+
+### Catch-shot gravity may double count the creation bonus
+The demonstration (`demo.py`) **added** `K × (gravity − reference)` to catch shots on top of the flat `off_shift = k_create × create + k_space × space` that every shot already receives. The creation part of that flat bonus is therefore counted twice on catch shots: once as a five-wide average (which includes the shooter himself), once as the creators' weighted attention. The league and betting checks stayed flat because the reference is centred, so the average level did not move, but the size of the lift (a catch three +5.2 points beside Dončić against +2.0 without it) is overstated by the overlap. A real implementation should **redistribute** rather than add: take the creation share out of the flat term for catch kinds (keep it for the other kinds, or fit a smaller flat share) and put it back through the creator-weighted term, then fit K and the split together on real catch-and-shoot data. Spacing (`k_space`) is untouched by this question. The gravity experiment stays separate and un-merged; it also depends on `F.execution` through the creation index, so it should be rechecked after the passing-turnover correction.
