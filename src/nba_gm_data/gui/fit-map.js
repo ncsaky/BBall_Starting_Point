@@ -283,28 +283,34 @@
   const shown = (g) => !M.picked.length || g.ids.filter((x) => M.picked.includes(x)).length === Math.min(M.picked.length, 2);
   const pairTitle = (g) => g.ids.map((id) => short(M, id)).join(" & ");
 
-  // One line per pair, in its first relationship's colour; its icons stacked at the middle, one per relationship.
-  function wire(g) {
+  // Where a pair's line runs and where its `count` icons sit: side by side along the line, touching, centred on its
+  // middle (a long pair of fives keeps them clear of the faces: never closer than 46 to either end).
+  function wireShape(g, count) {
     const [x, y] = g.from, [X, Y] = g.to, dx = X - x, dy = Y - y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
     const arc = g.outer ? -12 : 0;
     const point = (t, o) => [x + t * dx + nx * (4 * t * (1 - t) * arc + o), y + t * dy + ny * (4 * t * (1 - t) * arc + o)];
-    const line = `M${point(0, 0)} Q${point(.5, arc)} ${point(1, 0)}`;
+    const [mx, my] = point(.5, 0), span = (count - 1) * 27;
+    const half = Math.min(span / 2, Math.max(0, L / 2 - 46));
+    const spots = Array.from({length: count}, (_, i) => {
+      const off = count === 1 ? 0 : -half + (2 * half) * (i / (count - 1));
+      return `translate(${(mx + ux * off).toFixed(1)} ${(my + uy * off).toFixed(1)})`;
+    });
+    return {line: `M${point(0, 0)} Q${point(.5, arc)} ${point(1, 0)}`, spots};
+  }
+
+  // One line per pair, in its first relationship's colour; its icons stacked at the middle, one per relationship.
+  function wire(g) {
     const kinds = [...new Map([...g.list].sort((p, q) => p.cat - q.cat || q.strength - p.strength).map((row) => [row.kind, row])).values()];
     const lead = kinds[0], all = (rows, st) => rows.length && rows.every((row) => row.st === st);
     const ghost = all(g.list, "lost") ? " is-lost" : all(g.list, "only") ? " is-only" : "";
+    const {line, spots} = wireShape(g, kinds.length);
     const stroke = `<path class="fx-stroke${ghost}" d="${line}" stroke="${C[lead.cat]}" stroke-width="3.1"${ghost === " is-lost" ? ` stroke-dasharray="2 7"` : DASH[lead.cat] ? ` stroke-dasharray="${DASH[lead.cat]}"` : ""}/>`;
-    // Icons side by side along the line, touching, centred on its middle (a long pair of fives keeps them clear of the
-    // faces: never closer than 46 to either end).
-    const [mx, my] = point(.5, 0), step = 27, span = (kinds.length - 1) * step;
-    const room = Math.max(0, L / 2 - 46), half = Math.min(span / 2, room);
     const badges = kinds.map((row, i) => {
-      const off = kinds.length === 1 ? 0 : -half + (2 * half) * (i / (kinds.length - 1));
-      const u = mx + ux * off, v = my + uy * off;
       const rows = g.list.filter((r) => r.kind === row.kind);
       const st = rows.every((r) => r.st === "lost") ? "lost" : rows.some((r) => r.st === "gained") ? "gained" : rows.every((r) => r.st === "only") ? "only" : "";
       const flag = st === "gained" ? `<g class="fx-flag"><circle cx="11" cy="-11" r="6.5"/><path d="M8 -11h6M11 -14v6"/></g>` : st === "lost" ? `<g class="fx-flag is-lost"><circle cx="11" cy="-11" r="6.5"/><path d="M8 -11h6"/></g>` : "";
       const moved = !st && rows.some(changed) ? `<g class="fx-flag is-changed"><circle cx="11" cy="-11" r="6.5"/><path d="M8.2 -13h5.6M11 -15.8v5.6M8.2 -7.6h5.6"/></g>` : "";
-      return `<g class="fx-badge-wrap${st ? ` is-${st}` : ""}" transform="translate(${u.toFixed(1)} ${v.toFixed(1)})" color="${C[row.cat]}"><circle class="fx-badge" r="14" stroke="${C[row.cat]}" stroke-width="1.2"/><g transform="translate(-8.5 -8.5) scale(.71)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${PATH[row.kind]}"/></g>${flag}${moved}</g>`;
+      return `<g class="fx-badge-wrap${st ? ` is-${st}` : ""}" transform="${spots[i]}" color="${C[row.cat]}"><circle class="fx-badge" r="14" stroke="${C[row.cat]}" stroke-width="1.2"/><g transform="translate(-8.5 -8.5) scale(.71)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${PATH[row.kind]}"/></g>${flag}${moved}</g>`;
     }).join("");
     const label = `${pairTitle(g)}: ${kinds.map((row) => `${M.kinds[row.kind]?.title || ""}${g.list.some((r) => r.kind === row.kind && !r.st && changed(r)) ? " (another strength in the other five)" : ""}`).join(", ")}`;
     return `<g class="fx-wire" role="button" tabindex="0" data-fx-wire="${esc(g.id)}" aria-label="${esc(label)}"><path d="${line}" stroke="var(--fx-under)" stroke-width="8"/>${stroke}<path d="${line}" stroke="transparent" stroke-width="28"/>${badges}</g>`;
@@ -687,6 +693,29 @@
     }
     return best;
   }
+  // While a player is dragged, his lines and their icons follow him. The pairs are read once, when the drag starts; a
+  // frame only moves what is already drawn, and the map is drawn properly again when he is let go.
+  function followStart(d) {
+    const at = placeOf(d.id)?.at;
+    d.wires = !at ? [] : graph().filter((g) => g.ids.includes(d.id)).map((g) => {
+      const el = M.root.querySelector(`[data-fx-wire="${cssId(g.id)}"]`);
+      return el && {g: {...g, outer: false}, end: g.from[0] === at[0] && g.from[1] === at[1] ? "from" : "to",
+        paths: [...el.querySelectorAll(":scope > path")], icons: [...el.querySelectorAll(":scope > .fx-badge-wrap")]};
+    }).filter(Boolean);
+  }
+  function follow(d, at) {
+    d.to = at;
+    if (d.frame || !d.wires?.length) return;
+    d.frame = requestAnimationFrame(() => {
+      d.frame = 0;
+      for (const w of d.wires) {
+        w.g[w.end] = d.to;
+        const {line, spots} = wireShape(w.g, w.icons.length);
+        w.paths.forEach((path) => path.setAttribute("d", line));
+        w.icons.forEach((icon, i) => icon.setAttribute("transform", spots[i]));
+      }
+    });
+  }
   function dragStart(event) {
     if (!M || event.button !== 0 || drag) return;
     const n = event.target.closest?.("[data-fx-node]"), c = event.target.closest?.("[data-fx-in]");
@@ -706,11 +735,16 @@
         document.body.append(drag.ghost);
       } else {
         drag.el.classList.add("is-moving");
+        followStart(drag);
       }
     }
     event.preventDefault();
     const at = svgAt(event.clientX, event.clientY), inside = insideSky(event.clientX, event.clientY);
-    if (drag.kind === "node" && at) drag.el.setAttribute("transform", `translate(${clampAt(at).join(" ")})`);
+    if (drag.kind === "node" && at) {
+      const to = clampAt(at);
+      drag.el.setAttribute("transform", `translate(${to.join(" ")})`);
+      follow(drag, to);
+    }
     if (drag.ghost) { drag.ghost.style.left = `${event.clientX + 12}px`; drag.ghost.style.top = `${event.clientY + 10}px`; }
     const target = inside && at ? nodeAt(at, drag.id) : null;
     M.root.querySelectorAll(".fx-node.is-target").forEach((el) => el.classList.remove("is-target"));
@@ -722,6 +756,7 @@
     if (!drag) return;
     const d = drag;
     drag = null;
+    if (d.frame) cancelAnimationFrame(d.frame);
     d.ghost?.remove();
     M.root?.classList.remove("is-dragging", "is-off");
     M.root?.querySelector(".fx-sky")?.classList.remove("is-drop");

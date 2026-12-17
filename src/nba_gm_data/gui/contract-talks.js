@@ -1361,12 +1361,20 @@
     const start = ui.startSeason ? String(ui.startSeason) : "";
     const row = (label, value, note = "") => `<div class="o3-wrow"><span>${esc(label)}</span><b>${value}</b>${note ? `<em>${esc(note)}</em>` : ""}</div>`;
     const rows = [
-      c ? row("An extension can pay", `${esc(money(c.top))} a season at most`, c.rule) : "",
+      c ? row("Extension, signed today", `Up to ${esc(money(c.top))} a season`, c.rule) : "",
+      birdRow(t, row),
       row("He expects", "More as a free agent", "He has not named a figure"),
       closes ? row("Extension window", `Closes ${esc(closes.date)}`, "") : "",
       freeAgent ? row("Free agent", esc(freeAgent.date), start ? `A new deal would start in ${shortSeason(start)}` : "") : "",
     ].join("");
     return `<div class="o3-wait">${rows}</div>`;
+  }
+  // PASS62: the other ceiling, beside the extension's: what his Bird rights allow once he is your free agent.
+  function birdRow(t, row) {
+    const b = t.birdNext;
+    if (!b || !(Number(b.most) > 0)) return "";
+    const rights = b.level === "full" ? "Full Bird rights" : b.level === "early" ? "Early Bird rights" : "Non-Bird rights";
+    return row("Re-signed as your free agent", `Up to ${esc(money(b.most))} a season`, `${rights}, from ${shortSeason(b.season)}, unless a hard cap stops it`);
   }
   function over3(t, logo) {
     if (t.ending === "signed_elsewhere" && t.signedWith) {
@@ -1469,11 +1477,11 @@
         const cls = String(r.id) === String(p.changedId) ? ' class="is-him"' : "";
         return `<span${cls} title="${esc(title)}">${esc(lastName(r.name))}${mark}</span>`;
       });
-      // One line a season: as many names as fit in about 15 letters, then "+N"; the full list on hover.
-      let room = 15, k = 0;
-      for (const r of ending) { const n = lastName(r.name).length + (k ? 2 : 0); if (k && n > room) break; k += 1; room -= n; }
+      // One name a line, in full; past five players the rest are counted in words and named on hover.
+      const k = names.length > 5 ? 4 : names.length;
       const all = ending.map((r) => lastName(r.name)).join(", ");
-      const shown = names.slice(0, k).join(""), more = names.length > k ? `<em>+${names.length - k}</em>` : "";
+      const rest = ending.slice(k).map((r) => lastName(r.name));
+      const shown = names.slice(0, k).join(""), more = rest.length ? `<em title="${esc(`Also ending: ${rest.join(", ")}`)}">and ${rest.length} more</em>` : "";
       return `<div class="o3-end"${all ? ` title="${esc(`Last season under contract: ${all}`)}"` : ""}>${shown || `<i>—</i>`}${more}</div>`;
     }).join("");
     return `<div class="o3-ends-row" aria-label="Contracts in their last season"><span class="o3-ends-lab">Deals ending</span>${cells}</div>`;

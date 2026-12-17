@@ -104,7 +104,7 @@ test('Redirect on an incoming player: the search when it can run, the reason whe
   vm.createContext(context);
   vm.runInContext(read('trade-help.js'), context);
   const help = context.TradeHelp;
-  assert.match(help.redirectControl({kind: 'player', id: 'p2', name: 'Julian Reese'}), /<button type="button" class="tr-text-button th-redirect" data-th-redirect="p2"[^>]*>Redirect<\/button>/);
+  assert.match(help.redirectControl({kind: 'player', id: 'p2', name: 'Julian Reese'}), /<button type="button" class="tr-text-button th-redirect" data-th-redirect="p2"[^>]*>Send elsewhere<\/button>/);
   assert.equal(help.redirectControl({kind: 'pick', id: 'k1'}), '', 'players only');
   assert.equal(help.redirectBlocked({kind: 'player', id: 'p2', name: 'Julian Reese'}), '');
   assert.equal(help.redirectBlocked({kind: 'player', id: 'p2', name: 'Julian Reese', trade_hold: {until: '2034-12-30'}}),

@@ -264,7 +264,28 @@
   function redirectControl(asset) {
     const id = String(asset?.id || asset?.value || "");
     if (!id || asset?.kind !== "player") return "";
-    return `<button type="button" class="tr-text-button th-redirect" data-th-redirect="${attr(id)}" title="Send him straight to a third team in this deal">Redirect</button>`;
+    return `<button type="button" class="tr-text-button th-redirect" data-th-redirect="${attr(id)}" title="Send him straight to a third team in this deal">Send elsewhere</button>`;
+  }
+
+  // PASS62: on a found trade, the same button. It opens that trade in the Builder and runs the same search there.
+  function finderControl(asset, index) {
+    const id = String(asset?.id || asset?.value || "");
+    if (!id || asset?.kind !== "player") return "";
+    return `<button type="button" class="tr-text-button th-redirect" data-th-finder-send="${attr(index)}" data-th-player="${attr(id)}" title="Open this trade and send him straight to a third team">Send elsewhere</button>`;
+  }
+
+  function wireFinder(body) {
+    body?.querySelectorAll?.("[data-th-finder-send]").forEach((button) => button.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      const id = button.dataset.thPlayer;
+      try {
+        await g("inspectFinderTrade")(Number(button.dataset.thFinderSend));
+        if (state.modal?.kind !== "tradeRoom" || state.tradeTab !== "builder") return;
+        state.tradeView = "deal";
+        g("renderTradeRoom")();
+        [...(els.modalRoot?.querySelectorAll?.("[data-th-redirect]") || [])].find((node) => node.dataset.thRedirect === id)?.click();
+      } catch (error) { toast(error.message || String(error), true); }
+    }));
   }
 
   // The two-team deal on the Builder's table, as an offer's proposal.
@@ -316,10 +337,11 @@
   // ------------------------------------------------------------------ hooks
 
   function afterBuilder(body, {view, multi, candidate} = {}) {
-    if (view !== "deal" || !body) return;
+    if (!body || (view !== "deal" && view !== "pick")) return;
+    if (!multi) wireRedirect(body);
+    if (view !== "deal") return;
     const aside = body.querySelector(".tr-verdict");
     if (!aside) return;
-    if (!multi) wireRedirect(body);
     const undo = state.tradeHelpUndo;
     if (undo) {
       const back = document.createElement("button");
@@ -386,5 +408,5 @@
     });
   }
 
-  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers, redirectControl, redirectBlocked, builderTwoTeam, snapshot};
+  globalThis.TradeHelp = {afterBuilder, wireOffers, redirectMarkup, yearsMarkup, incomingPlayers, finderControl, wireFinder, redirectControl, redirectBlocked, builderTwoTeam, snapshot};
 })();

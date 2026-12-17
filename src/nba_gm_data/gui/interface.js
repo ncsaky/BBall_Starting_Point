@@ -226,10 +226,23 @@ const GameInterface = (() => {
     }
   }
 
+  // The offers list and the Trade Room hand over to each other (offers, a talk, Finder, offers again). Going back and
+  // forth keeps one way back through them: the older copy of the window being opened leaves the history. Only the run
+  // of trade windows on top is looked at, so a player card or any other window in between keeps its place.
+  const TRADE_WINDOWS = new Set(['tradeOffers', 'tradeRoom']);
+  function dropOlderTradeWindow(kind) {
+    for (let i = history.length - 1; i >= 0 && TRADE_WINDOWS.has(history[i].modal.kind); i--) {
+      if (history[i].modal.kind === kind) { history.splice(i, 1); return; }
+    }
+  }
+
   function modalWillRender(modal) {
     if (modal && !lastModal) modalOrigin = document.activeElement;
     if (!restoring && modal && lastModal) {
-      if (modal.kind !== lastModal.kind) history.push({modal:lastModal, view:captureDialogView()});
+      if (modal.kind !== lastModal.kind) {
+        if (TRADE_WINDOWS.has(modal.kind) && TRADE_WINDOWS.has(lastModal.kind)) dropOlderTradeWindow(modal.kind);
+        history.push({modal:lastModal, view:captureDialogView()});
+      }
       else restoreView = captureDialogView();
     }
     restoring = false;

@@ -493,6 +493,14 @@ async function navigatePlayoffSeriesBoxScore(step) {
   });
 }
 
+// A window come back to with Back is stored with the HTML it had when another window covered it. The trade windows are
+// drawn again from what is true now (an offer answered or withdrawn since must not come back).
+function freshenRestoredModal() {
+  const kind = state.modal?.kind;
+  if (kind === "tradeOffers") globalThis.TradeTalks?.freshenInbox?.(state.modal);
+  else if (kind === "tradeRoom" && typeof tradeRoomModalBody === "function") state.modal = {...state.modal, body: tradeRoomModalBody()};
+}
+
 function closeModal() {
   if(typeof acknowledgeClosedWantReminder==='function')acknowledgeClosedWantReminder();
   if (state.modal?.kind === "staffNegotiation" && state.modal.submitting) return;
@@ -509,7 +517,13 @@ function closeModal() {
   const refreshStaff = state.modal?.kind === "staffNegotiation" && state.modal.staffNeedsRefresh;
   if (state.modal?.kind === "freeAgentComparison") state.freeAgentCompareMode = true;
   state.modal = GameInterface.previousModal();
+  freshenRestoredModal();
   renderModal();
+  if (state.modal?.kind === "tradeRoom") {
+    // As when the Trade Room is opened: its conversation is read again, and so is a deal a move touched meanwhile.
+    if (state.tradeNego && !state.simulationRunning) globalThis.TradeOffer?.refresh?.()?.catch?.(() => {});
+    globalThis.TradeFresh?.reopened?.()?.catch?.(() => {});
+  }
   if (postseasonBoundary) window.CardBoard?.open("phase-playoffs-bracket");
   if(!state.modal && typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   if (!state.modal) window.SimRecap?.maybeOpen();

@@ -1,0 +1,64 @@
+"""PASS62: nobody else's free agent signs on the draft days, before the market opens on June 30."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from nba_gm_data import save as sv
+from nba_gm_data.app_actions import dispatch_app_action, load_app_canonical
+from nba_gm_data.offseason_calendar import draft_dates
+
+
+class MarketOpensTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(__file__).resolve().parents[1]
+        cls.canonical = load_app_canonical(cls.root)
+        cls.folder = TemporaryDirectory()
+        cls.path = Path(cls.folder.name) / 'disposable.json'
+        sv.create_league_save(cls.root, cls.canonical, 'TOR', cls.path, seed=17)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def offer(self, day, own=False):
+        saved = sv.load_save(self.path)
+        sv.set_save_date_phase(saved, day)
+        active = sv.canonical_with_save(self.canonical, saved)
+        player = next(p for p in active['players'] if p['id'] in saved['free_agent_player_ids']
+                      and float(p.get('minutes_projection') or 0) <= 4)
+        saved['re_signing_rights'] = [{'team_id': saved['meta']['user_team_id'], 'player_id': player['id'],
+                                       'status': 'exclusive_review_window', 'season': saved['meta'].get('season')}] if own else []
+        sv.write_save(self.path, saved)
+        result = dispatch_app_action('submit_free_agent_offer', {'save_path': str(self.path), 'player_id': player['id'],
+                                     'years': 1, 'aav_millions': 2.25, 'seed': 17},
+                                     root=self.root, save_dir=self.folder.name, canonical=self.canonical)
+        return result, sv.load_save(self.path)
+
+    def test_outside_free_agent_is_refused_on_both_draft_days(self):
+        for day in draft_dates(2027):
+            with self.subTest(day=day):
+                before = len(sv.load_save(self.path).get('pending_contract_negotiations') or [])
+                result, saved = self.offer(day.isoformat())
+                self.assertEqual(saved['state']['phase'], 'draft')
+                self.assertEqual(result.get('status'), 'blocked', result)
+                self.assertIn("hasn't opened yet", result.get('reason', ''))
+                self.assertEqual(len(saved.get('pending_contract_negotiations') or []), before, 'nothing was written')
+
+    def test_your_own_expiring_player_can_still_be_re_signed_on_a_draft_day(self):
+        result, _ = self.offer(draft_dates(2027)[0].isoformat(), own=True)
+        self.assertNotIn("hasn't opened yet", str(result.get('reason') or ''))
+        self.assertNotIn('re-signing window', str(result.get('reason') or ''))
+
+    def test_the_re_signing_window_keeps_its_rule(self):
+        result, _ = self.offer('2027-06-19')
+        self.assertEqual(result.get('status'), 'blocked', result)
+        self.assertIn('re-signing window', result['reason'])
+
+    def test_the_market_is_open_from_june_30(self):
+        result, _ = self.offer('2027-06-30')
+        self.assertNotEqual(result.get('status'), 'blocked', result)
+
+
+if __name__ == '__main__':
+    unittest.main()

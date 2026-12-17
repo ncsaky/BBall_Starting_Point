@@ -69,3 +69,8 @@ html body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room
 /* Redirect on an incoming player's row (trade-help.js): small text beside his name. */
 #modalRoot#modalRoot .modal-trade-room .tr-tile-top .th-redirect { margin-left: 8px; font-size: var(--gm-size-small, 11px) !important; white-space: nowrap; }
 #modalRoot#modalRoot .modal-trade-room .tr-terms-card.th-redirect-card { width: min(900px, 94%) !important; max-height: 86%; overflow: auto; scrollbar-width: thin; }
+
+/* PASS62: "Send elsewhere" under a ticked player's name in the Builder's list, and under his name on a found trade. */
+#modalRoot#modalRoot .modal-trade-room .tr-col-name > .th-redirect { display: block; width: fit-content; margin: 1px 0 0; min-height: 0 !important; height: auto !important; padding: 0 !important; line-height: 1.25 !important; font-size: var(--gm-size-small, 11px) !important; font-weight: var(--gm-weight-regular) !important; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+#modalRoot#modalRoot .modal-trade-room .tr-finder-results .tr-tile-top { flex-wrap: wrap; row-gap: 1px; }
+#modalRoot#modalRoot .modal-trade-room .tr-finder-results .tr-tile-top .th-redirect { flex-basis: 100%; text-align: left; justify-content: flex-start; margin-left: 0; min-height: 0 !important; height: auto !important; padding: 0 !important; }

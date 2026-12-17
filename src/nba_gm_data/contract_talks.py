@@ -362,6 +362,23 @@ def current_record(save: dict[str, Any], team_id: str, player_id: str, today: st
 
 
 # ---------------------------------------------------------------------------------------------- facts from the league
+def _bird_next(active: dict[str, Any], save: dict[str, Any], player_id: str, team_id: str) -> dict[str, Any] | None:
+    """What his team's Bird rights would let it pay him as its free agent, after the contract he is on ends. Shown
+    beside the extension's limit for a player who waits for free agency; nothing in the talks is decided by it."""
+    from . import cap_ledger
+    from .contract_ai import bird_rights
+    from .payroll_room import last_paid_season
+    seasons = next((rows for pid, rows in cap_ledger.team_contracts(active, save, team_id) if str(pid) == str(player_id)), None)
+    last = last_paid_season(seasons) if seasons else None
+    player = next((p for p in active.get("players", []) if str(p.get("id")) == str(player_id)), None)
+    rights = bird_rights(save, player, team_id, last, {"player_id": player_id, "seasons": seasons}) if last and player else None
+    if not rights or not float(rights.get("limit") or 0.0) > 0:
+        return None
+    start = int(str(last)[:4]) + 1
+    return {"level": rights.get("level"), "most": round(float(rights["limit"]) / 1e6, 1),
+            "season": f"{start}-{(start + 1) % 100:02d}"}
+
+
 def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any], team: dict[str, Any],
                  today: str, *, retire_years: int) -> dict[str, Any]:
     """Everything the rules read about one extension candidate, from the league as it is today (read-only).
@@ -492,6 +509,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "headshot": player.get("headshot_url") or "", "age": age, "ask": ask,
         "market": float(candidate.get("extension_market_millions") or 0.0) or ask,
         "waits_for_free_agency": bool(candidate.get("waits_for_free_agency")),
+        "bird_next": _bird_next(active, save, player_id, team_id) if candidate.get("waits_for_free_agency") else None,
         "asked_out": _asked_out(save, player_id),
         "salary_now": salary_now, "years_left": years_left, "priorities": priorities,
         "preferred_years": preferred, "safe_years": int(candidate.get("safe_years") or 0), "cba_years": cba_years,
@@ -2418,6 +2436,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "maxAavByPath": facts.get("max_aav_by_path") or {},
         "limitNote": limit_note(record, facts),
         "waitsForFreeAgency": bool(record.get("waits_for_free_agency")),
+        "birdNext": facts.get("bird_next") if record.get("waits_for_free_agency") else None,
         "ending": record.get("ending"),
         # Free agents (CONTRACT-TALKS slice 4).
         "kind": record.get("kind") or "extension",

@@ -408,6 +408,14 @@
     return out;
   }
 
+  // The offers window brought back by Back: the same window, with today's offers in it.
+  function freshenInbox(modal) {
+    const source = state.data.dashboardOffers || state.data.offers;
+    if (!source || !g("tradeOffersModalBody")) return;
+    modal.offers = withClosed(source.offers || []);
+    modal.body = g("tradeOffersModalBody")(modal.offers);
+  }
+
   function showInbox(remaining) {
     const offers = remaining.offers || [];
     const count = Number(remaining.offer_count ?? offers.length);
@@ -538,5 +546,5 @@
   // The card's own pieces, for the conversation in the Trade Room (trade-offer.js panel).
   const parts = {logo, chip, feelMarkup, lineMarkup, movesList, declineList};
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts, closeInPlace};
+  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, freshenInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts, closeInPlace};
 })();

@@ -1567,6 +1567,7 @@ function renderTradeFinder(root) {
     state.tradeFinderView = "pick";
     renderTradeRoom();
   });
+  globalThis.TradeHelp?.wireFinder?.(body);
   body.querySelectorAll("[data-inspect-finder]").forEach((button) => {
     button.addEventListener("click", () => inspectFinderTrade(Number(button.dataset.inspectFinder)).catch(error => showToast(error.message || String(error), true)));
   });
