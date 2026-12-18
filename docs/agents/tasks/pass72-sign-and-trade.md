@@ -1,8 +1,8 @@
 # Pass 7.2: sign-and-trade market integrity
 
-Progress: 6/6 - waiting for review
+Progress: 6/6 - review fixes done, merged
 
-Branch `codex/pass7-2-sign-and-trade` (worktree `.claude/worktrees/pass72-sat`). Not merged, not pushed. Not touched:
+Branch `codex/pass7-2-sign-and-trade` (worktree `.claude/worktrees/pass72-sat`). Not touched:
 contract prices, ratings, possession engine, live saves, servers.
 
 ## The problem
@@ -18,7 +18,7 @@ bid.
 - AI sending team: not still bidding, not a restricted free agent, something comes back (cash only when the receiver
   has no second-round pick) and its value (players, picks, luxury tax, unwanted salary) is not below zero.
 - Also: a signed offer sheet now blocks a sign-and-trade (legality).
-- Screen: as receiver you set salary and years; as sender each row shows what that team would actually pay.
+- Screen: as receiver you set salary and years; as sender each row shows the most that team would pay (see below).
 
 ## Market check: one replayed 2027 summer (same start, same seed, hands-off user)
 | | Computer sign-and-trades |
@@ -46,3 +46,15 @@ day exists.
 Sign-and-trade scenarios 19/19; focused Python run 671 tests, no failures (15 skipped); browser tests no failures;
 clicked through both sides of the screen on a throwaway copy, and ran one deal to completion through the server code.
 The full suite on GitHub has not been run.
+
+## Review round (after Codex's check)
+- A refusal no longer says a rival bid's salary or length.
+- "Check the rules" gives rules and money exactly, and only the assistant GM's guess on who would agree
+  (`private_read`, the Trade Builder's words and hidden offset). The answer comes on proposing (`settle`).
+- Trading your own free agent: each row is the team's own offer (the most it would pay, the players and pick it would
+  send) with the same guess; he signs at the lowest step that wins him.
+- Any change to salary, years, players or pick drops the last check on both screens; the confirmation names the assets.
+- Decided by the user: a sending team never accepts a deal that leaves it worse off. Loyalty, manager personality or
+  player relationships may justify exceptions later; no plain tolerance.
+- Open: a refused proposal costs nothing, so raising the salary and proposing again still finds the lowest yes (it
+  signs him at that price). Limiting repeat proposals would be a new rule and was not added.
