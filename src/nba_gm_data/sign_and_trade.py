@@ -29,6 +29,9 @@ trade needs no matching.
 - an AI sending team isn't keeping him, and what comes back (players and picks, less the tax and the unwanted salary)
   isn't worse than losing him for nothing. It asks for no more than that: a second-round pick is enough.
 
+**Before you propose** you see the rules and the money exactly, and only the assistant GM's guess at who would agree
+(``private_read``); the answer itself comes on proposing (``settle``). A rival bid's terms are never said.
+
 AI teams (``RULES``) use them for the reasons Codex found in 22 real sign-and-trades (2023-2026): a team over the cap
 wants a rotation free agent it can't sign directly (no room or exception big enough), and his old team, which isn't
 keeping him, gets something back (a second-round pick, or cash) instead of losing him for nothing.
@@ -471,10 +474,11 @@ def player_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str,
     name, club = terms["player_name"], _abbrev(terms["receiver"])
     if verdict == "accept":
         return {"ok": True, "who": "", "reason": ""}
-    rival = market["best_rival"]
-    if verdict != "outside_salary_bounds" and rival and (verdict == "prefers_rival_bid" or interest <= rival["interest"]):
-        return _refuse("player", f"{name} likes {_abbrev(rival['team_id'])}'s offer better "
-                                 f"({rival['years']} years, {_m(rival['aav_millions'] * 1e6)} to start).")
+    # A rival's terms stay his business (the words a direct offer gets). Which reason is said does not move with your
+    # terms, so changing them cannot work out the rival's.
+    if verdict != "outside_salary_bounds" and _rival_leads(market):
+        return _refuse("player", f"{name} likes {_abbrev(market['best_rival']['team_id'])}'s offer better. More money, "
+                                 "or the length he prefers, may beat it.")
     if verdict == "outside_salary_bounds":
         return _refuse("player", f"That salary is outside what {name}'s contract can be.")
     if salary < play.USER_OFFER_MIN_SHARE_OF_ASK * market["ask_millions"]:
@@ -484,6 +488,12 @@ def player_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str,
         return _refuse("player", f"{name} isn't ready to commit to {club} on day {market['day']} of free agency: he "
                                  "wants to hear from the market first. A better offer or a few days may change that.")
     return _refuse("player", f"This offer doesn't interest {name} enough to join {club}.")
+
+
+def _rival_leads(market: dict[str, Any]) -> bool:
+    """A rival bid is what he is holding your offer against (it asks more of you than the day's bar does)."""
+    rival = market.get("best_rival")
+    return bool(rival) and float(rival["interest"]) >= float(market["bar"])
 
 
 def receiver_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any]) -> dict[str, Any]:
@@ -544,21 +554,30 @@ def return_value(active: dict[str, Any], terms: dict[str, Any]) -> float:
     return package_value_for_team(active, back, terms["sender"]) + money_value(active, terms["sender"], back, [])
 
 
-def sender_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any]) -> dict[str, Any]:
-    """An AI sending team: does it give up on keeping him, and is the return better than nothing?"""
+def _sender_block(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any]) -> str | None:
+    """Why an AI sending team won't consider it at all, whatever comes back: plain facts, said as they are."""
     from .offseason_decisions import restricted_player_ids
     pid, sender, club = terms["player_id"], terms["sender"], _abbrev(terms["sender"])
     if "offseason_decisions" in save and pid in restricted_player_ids(save):
-        return _refuse("sender", f"{club} can match any offer to {terms['player_name']} and isn't ready to let him go.")
+        return f"{club} can match any offer to {terms['player_name']} and isn't ready to let him go."
     if any(o.get("player_id") == pid and o.get("team_id") == sender and o.get("status") == "active"
            for o in save.get("free_agent_offers", []) or []):
-        return _refuse("sender", f"{club} is still trying to re-sign him.")
-    if not terms["pick_ids"] and not terms["outgoing_ids"]:
-        # A receiver with no second-round pick of its own sends cash instead.
-        if second_round_pick(active, save, terms["receiver"], terms["season"]):
-            return _refuse("sender", f"{club} wants something back: add a pick.")
-    elif return_value(active, terms) < 0:
-        return _refuse("sender", f"{club} won't take on that salary, even to get something for a player it is losing.")
+        return f"{club} is still trying to re-sign him."
+    # A receiver with no second-round pick of its own sends cash instead.
+    if not terms["pick_ids"] and not terms["outgoing_ids"] and second_round_pick(active, save, terms["receiver"],
+                                                                                 terms["season"]):
+        return f"{club} wants something back: add a pick."
+    return None
+
+
+def sender_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any]) -> dict[str, Any]:
+    """An AI sending team: does it give up on keeping him, and is the return better than nothing?"""
+    block = _sender_block(active, save, terms)
+    if block:
+        return _refuse("sender", block)
+    if (terms["pick_ids"] or terms["outgoing_ids"]) and return_value(active, terms) < 0:
+        return _refuse("sender", f"{_abbrev(terms['sender'])} won't take on that salary, even to get something for a "
+                                 "player it is losing.")
     return {"ok": True, "who": "", "reason": ""}
 
 
@@ -575,40 +594,154 @@ def ai_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any
     return answer if not answer["ok"] else {"ok": True, "who": "", "reason": "Everyone agrees."}
 
 
-def receiver_deal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], sender: str, receiver: str,
-                  user_team: str | None, when: str) -> tuple[dict[str, Any] | None, str]:
-    """The sign-and-trade an AI ``receiver`` would make: the lowest of its salary steps that everyone agrees to, with
-    the bench salary and second-round pick it sends. Returns (terms, "") or (None, why not)."""
+def _read(band: str, line: str) -> dict[str, str]:
+    from .trade_offers import BAND_WORDS
+    return {"band": band, "word": BAND_WORDS[band], "line": line}
+
+
+def private_read(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any], user_team: str) -> dict[str, str]:
+    """The assistant GM's guess at whether it would happen, in the Trade Builder's words. Never the yes or no: that
+    comes when it is proposed. A plain fact (a team not pursuing him, a team still bidding) is said outright; whatever
+    turns on a price is blurred by a hidden offset that stays put for two weeks, so checking again teaches nothing."""
+    from . import play
+    from . import trade_offers as offers
+    from .transactions import with_transaction_context
+    active = with_transaction_context(active)
+    if terms["receiver"] != user_team:
+        answer = receiver_answer(active, save, terms)
+        if not answer["ok"]:
+            return _read("no", answer["reason"])
+    if terms["sender"] != user_team:
+        block = _sender_block(active, save, terms)
+        if block:
+            return _read("no", block)
+    player = _player_row(active, terms["player_id"])
+    team = next((t for t in active.get("teams", []) if t["id"] == terms["receiver"]), {"id": terms["receiver"]})
+    salary, years = terms["salary"] / 1e6, int(terms["years"])
+    market = play.user_offer_market_terms(active, save, player, team, ignore_team_ids={terms["sender"]})
+    name, club = terms["player_name"], _abbrev(terms["receiver"])
+    bounds = market.get("salary_bounds_millions")
+    if bounds and not bounds[0] <= salary <= bounds[1]:
+        return _read("no", f"That salary is outside what {name}'s contract can be.")
+    context = play.user_offer_context(active, save, player, team, years)
+    interest = play.user_offer_interest(player, salary, years, True, market, context)
+    rival = market["best_rival"]
+    needed = max(float(market["bar"]), float(rival["interest"]) if rival else 0.0)
+    ask = float(market["ask_millions"])
+    # In interest points, as offer_interest_score counts salary against his ask (52 of them per whole ask).
+    margin = min(interest - needed, (salary - play.USER_OFFER_MIN_SHARE_OF_ASK * ask) * 52.0 / ask)
+    today = str((save.get("state") or {}).get("current_date") or "")
+    shift = offers.READ_SPREAD["reputation"] * offers.read_offset(save, f"snt:{player['id']}", user_team, today)
+    if _rival_leads(market):
+        words = (f"{name} likes {_abbrev(rival['team_id'])}'s offer better right now. More money, or the length he "
+                 "prefers, may beat it.")
+    elif market["mode"] == "market" and int(market["day"]) < int((save.get("free_agency_state") or {}).get("day_count")
+                                                                  or 5):
+        words = f"{name} is holding out early in free agency. More money, or the length he prefers, may change that."
+    else:
+        words = f"{name} wants more to join {club}: more money, or the length he prefers."
+    sides = [(offers.band_for(margin + shift), words)]
+    if terms["sender"] != user_team and (terms["pick_ids"] or terms["outgoing_ids"]):
+        sides.append((offers.band_for(return_value(active, terms) + shift),
+                      f"{_abbrev(terms['sender'])} isn't keen on what would come back."))
+    band, line = min(sides, key=lambda side: offers.BAND_ORDER.index(side[0]))
+    if band == "yes":
+        line = "Looks good on all sides. You'll know when you propose it."
+    return _read(band, line)
+
+
+def asset_names(active: dict[str, Any], terms: dict[str, Any]) -> list[str]:
+    """What the receiving team gives up, by name: the confirmation says exactly this."""
+    from .transactions import pick_display_label
+    picks = {p["id"]: p for p in active.get("draft_picks", [])}
+    names = [str(_player_row(active, pid).get("name") or pid) for pid in terms["outgoing_ids"]]
+    names += [pick_display_label(active, picks[pid]) if pid in picks else str(pid) for pid in terms["pick_ids"]]
+    return names or ["cash"]
+
+
+def _salaries(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], sender: str) -> list[float]:
+    """The salaries a receiving team goes through, lowest first: his ask, then a step or two up (as far as his old
+    team can re-sign him to)."""
     from . import cap_ledger
-    pid, season = player["id"], cap_ledger.cap_year(save)
-    ask = _ask(save, pid)
+    ask = _ask(save, player["id"])
     bird = cap_ledger.incumbent_bird(active, save, player, sender) or {}
     ceiling = float(bird.get("limit") or 0.0) or ask * max(RULES["salary_steps"])
+    return sorted({min(ask * step, max(ask, ceiling)) for step in RULES["salary_steps"]})
+
+
+def _proposal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], sender: str, receiver: str,
+              salary: float, when: str) -> tuple[dict[str, Any] | None, str]:
+    """``receiver``'s terms at this salary, with the bench salary and second-round pick it sends."""
+    from . import cap_ledger
+    pid, season = player["id"], cap_ledger.cap_year(save)
+    pay = cap_ledger.team_payroll(active, save, receiver, season, today=when)
+    outgoing: list[str] = []
+    if pay["cap_payroll"] + salary > pay["lines"]["salary_cap"]:
+        outgoing = filler_options(active, save, receiver, salary, season, when, for_player=pid) or []
+    pick = second_round_pick(active, save, receiver, season)
+    terms = quote(active, save, player, sender, receiver, salary, _years(player), outgoing_ids=outgoing,
+                  pick_ids=[pick] if pick else [], when=when)
+    if terms["ok"]:
+        return terms, ""
+    why = (terms["problems"] or ["No deal."])[0]
+    if not outgoing and "send back salary" in why:
+        why = (f"{_abbrev(receiver)} is over the cap and has no bench salary it would send back to match "
+               f"{player.get('name')}.")
+    return None, why
+
+
+def receiver_deal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], sender: str, receiver: str,
+                  user_team: str | None, when: str) -> tuple[dict[str, Any] | None, str]:
+    """The sign-and-trade an AI ``receiver`` would make: the lowest of its salary steps that everyone agrees to.
+    Returns (terms, "") or (None, why not)."""
     reason = "No deal."
-    tried: set[float] = set()
-    for step in RULES["salary_steps"]:
-        salary = min(ask * step, max(ask, ceiling))
-        if salary in tried:
-            break
-        tried.add(salary)
-        pay = cap_ledger.team_payroll(active, save, receiver, season, today=when)
-        outgoing: list[str] = []
-        if pay["cap_payroll"] + salary > pay["lines"]["salary_cap"]:
-            outgoing = filler_options(active, save, receiver, salary, season, when, for_player=pid) or []
-        pick = second_round_pick(active, save, receiver, season)
-        terms = quote(active, save, player, sender, receiver, salary, _years(player), outgoing_ids=outgoing,
-                      pick_ids=[pick] if pick else [], when=when)
-        if not terms["ok"]:
-            reason = (terms["problems"] or [reason])[0]
-            if not outgoing and "send back salary" in reason:
-                reason = (f"{_abbrev(receiver)} is over the cap and has no bench salary it would send back to match "
-                          f"{player.get('name')}.")
+    for salary in _salaries(active, save, player, sender):
+        terms, why = _proposal(active, save, player, sender, receiver, salary, when)
+        if not terms:
+            reason = why
             continue
         answer = ai_answer(active, save, terms, user_team)
         if answer["ok"]:
             return terms, ""
         reason = answer["reason"]
     return None, reason
+
+
+def team_offer(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], sender: str, receiver: str,
+               when: str) -> tuple[dict[str, Any] | None, str]:
+    """What an AI ``receiver`` puts to you for your free agent: the most it would go to, and what it sends for him. It
+    is the team's own decision only, so seeing it says nothing about whether the player agrees."""
+    reason = "No deal."
+    for salary in reversed(_salaries(active, save, player, sender)):
+        terms, why = _proposal(active, save, player, sender, receiver, salary, when)
+        if not terms:
+            reason = why
+            continue
+        answer = receiver_answer(active, save, terms)
+        if answer["ok"]:
+            return terms, ""
+        reason = answer["reason"]
+    return None, reason
+
+
+def settle(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], terms: dict[str, Any], user_team: str,
+           when: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """What happens when you propose it: (the terms that go through, the answer). When you are trading your own free
+    agent the salary shown is the most the team goes to: he signs at the lowest step of it that wins him, with the same
+    players and pick coming to you."""
+    from .transactions import with_transaction_context
+    active = with_transaction_context(active)
+    if terms["sender"] == user_team and terms["receiver"] != user_team:
+        for salary in _salaries(active, save, player, user_team):
+            if salary >= terms["salary"] - 1:
+                break
+            lower = quote(active, save, player, user_team, terms["receiver"], salary, int(terms["years"]),
+                          outgoing_ids=terms["outgoing_ids"], pick_ids=terms["pick_ids"], when=when)
+            if lower["ok"]:
+                answer = ai_answer(active, save, lower, user_team)
+                if answer["ok"]:
+                    return lower, answer
+    return terms, ai_answer(active, save, terms, user_team)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -684,9 +817,11 @@ def user_options(active: dict[str, Any], save: dict[str, Any], player: dict[str,
         abbrevs = {t["id"]: t.get("abbrev") for t in active.get("teams", [])}
         rows = []
         for receiver in suitor_ids(active, save, player, user_team):
-            terms, why = receiver_deal(active, save, player, user_team, receiver, user_team, when)
+            terms, why = team_offer(active, save, player, user_team, receiver, when)
             rows.append({"team_id": receiver, "abbrev": abbrevs.get(receiver), "ok": bool(terms),
                          "problems": [why] if why else [], "notes": (terms or {}).get("notes", []),
+                         "read": private_read(active, save, terms, user_team) if terms else None,
+                         "assets": asset_names(active, terms) if terms else [],
                          "outgoing_ids": (terms or {}).get("outgoing_ids", []),
                          "pick_ids": (terms or {}).get("pick_ids", []),
                          "salary_millions": round(terms["salary"] / 1e6, 4) if terms else ask,

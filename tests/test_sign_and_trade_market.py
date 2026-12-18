@@ -7,7 +7,7 @@ import copy
 import unittest
 from unittest.mock import patch
 
-from nba_gm_data import play
+from nba_gm_data import app_actions, play, trade_offers
 from nba_gm_data import sign_and_trade as snt
 from nba_gm_data.transactions import with_transaction_context
 
@@ -67,6 +67,7 @@ class PlayerDecides(unittest.TestCase):
         answer = snt.ai_answer(active, save, terms, "r")
         self.assertEqual((answer["ok"], answer["who"]), (False, "player"))
         self.assertIn("likes Q's offer better", answer["reason"])
+        self.assertNotRegex(answer["reason"], r"\$|\d")   # neither the rival's salary nor its length
         self.assertEqual(rival["status"], "active")
 
     def test_he_takes_less_to_join_the_team_he_prefers(self):
@@ -188,20 +189,71 @@ class ComputerTeams(unittest.TestCase):
         league, save = market(filler=18e6, filler_minutes=4.0)
         self.assertEqual(self.run_pass(league, save), [])
 
-    def test_the_users_screen_shows_the_same_answers(self):
-        league, save = market(day=1)
+    def test_your_screen_shows_each_teams_offer_and_proposing_gets_the_answer(self):
+        league, save = market(day=1, ask=15.0)
         active = with_transaction_context(league)
-        rows = snt.user_options(active, save, player(active, "fa"), "s")["receivers"]
-        self.assertTrue(rows)
-        self.assertFalse(any(row["ok"] for row in rows))
-        self.assertTrue(all(row["problems"] for row in rows))
+        row = next(r for r in snt.user_options(active, save, player(active, "fa"), "s")["receivers"]
+                   if r["team_id"] == "r")
+        self.assertTrue(row["ok"], row["problems"])          # the team's offer, whatever he will say
+        self.assertNotEqual(row["read"]["band"], "yes")
+        terms = snt.quote(active, save, player(active, "fa"), "s", "r", row["salary_millions"] * 1e6, row["years"],
+                          outgoing_ids=row["outgoing_ids"], pick_ids=row["pick_ids"])
+        _, answer = snt.settle(active, save, player(active, "fa"), terms, "s", "2027-07-03")
+        self.assertEqual((answer["ok"], answer["who"]), (False, "player"))
         save["free_agency_state"]["day"] = 3
-        rows = snt.user_options(active, save, player(active, "fa"), "s")["receivers"]
-        agreed = next(row for row in rows if row["team_id"] == "r")
-        self.assertTrue(agreed["ok"], agreed["problems"])
-        terms = snt.quote(active, save, player(active, "fa"), "s", "r", agreed["salary_millions"] * 1e6,
-                          agreed["years"], outgoing_ids=agreed["outgoing_ids"], pick_ids=agreed["pick_ids"])
-        self.assertTrue(snt.ai_answer(active, save, terms, "s")["ok"])
+        went, answer = snt.settle(active, save, player(active, "fa"), terms, "s", "2027-07-03")
+        self.assertTrue(answer["ok"], answer)
+        # He signs at the lowest salary that wins him, never above what was shown, for the same players and pick.
+        self.assertLess(went["salary"], terms["salary"])
+        self.assertEqual((went["outgoing_ids"], went["pick_ids"]), (terms["outgoing_ids"], terms["pick_ids"]))
+
+
+class CheckingIsAGuess(unittest.TestCase):
+    """Rules and money are exact before you propose; who would agree is only the assistant GM's word."""
+
+    def read(self, league, save, salary, offset, user="r"):
+        active, terms = deal(league, save, salary)
+        with patch.object(trade_offers, "read_offset", return_value=offset):
+            return snt.private_read(active, save, terms, user)
+
+    def test_the_read_is_not_the_answer(self):
+        league, save = market()
+        active, terms = deal(league, save, 20.5)
+        self.assertTrue(snt.ai_answer(active, save, terms, "r")["ok"])
+        gloomy, hopeful = self.read(league, save, 20.5, -1.0), self.read(league, save, 20.5, 1.0)
+        self.assertEqual(set(gloomy), {"band", "word", "line"})
+        self.assertNotEqual(gloomy["band"], hopeful["band"])     # the same deal, so the word cannot be the decision
+        self.assertEqual(snt.private_read(active, save, terms, "r"), snt.private_read(active, save, terms, "r"))
+
+    def test_a_rivals_terms_cannot_be_read_off_it(self):
+        league, save = market(ask=15.0)
+        bid(league, save, "q", 25.0)
+        lines = {self.read(league, save, salary, 0.0)["line"] for salary in (13.5, 15.0, 17.0, 18.0)}
+        self.assertEqual(len(lines), 1)                          # the words don't move with your terms
+        self.assertIn("likes Q's offer better", next(iter(lines)))
+        self.assertNotRegex(next(iter(lines)), r"\$|\d")
+
+    def test_the_check_action_answers_with_the_read_and_the_proposal_with_the_decision(self):
+        league, save = market()
+        payload = {"player_id": "fa", "receiver": "r", "salary_millions": 20.0, "years": 3,
+                   "outgoing_ids": ["r_13"], "pick_ids": ["r_2nd"]}
+        with patch.multiple(app_actions, load_save=lambda path: save, canonical_with_save=lambda c, s: league,
+                            ensure_league_save_defaults=lambda s, c: s, _edge_team_id=lambda *a: "r",
+                            write_save=lambda *a: None, roster_cutdown_payload=lambda *a: {},
+                            user_team_abbrev=lambda *a: "R"), \
+                patch.object(play, "free_agency_ai_day_processed", return_value=True):
+            run = lambda action: app_actions.roster_edge_action(action, None, league, None, dict(payload))
+            checked = run("sign_and_trade_quote")
+            self.assertEqual(checked["status"], "quote")
+            self.assertNotIn("answer", checked)
+            self.assertIn(checked["read"]["band"], trade_offers.BAND_ORDER)
+            self.assertEqual(len(checked["terms"]["assets"]), 2)
+            bid(league, save, "q", 30.0)
+            refused = run("sign_and_trade_submit")
+            self.assertEqual(refused["status"], "declined")
+            self.assertNotRegex(refused["answer"]["reason"], r"\$|\d")
+            save["free_agent_offers"] = []
+            self.assertEqual(run("sign_and_trade_submit")["status"], "executed")
 
 
 if __name__ == "__main__":

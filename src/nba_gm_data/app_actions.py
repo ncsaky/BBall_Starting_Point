@@ -6583,16 +6583,23 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
                                          int(payload.get("years") or sign_and_trade.MIN_YEARS),
                                          outgoing_ids=list(payload.get("outgoing_ids") or []),
                                          pick_ids=list(payload.get("pick_ids") or []), when=today)
-            answer = sign_and_trade.ai_answer(active, save, terms, team_id) if terms["ok"] else {
-                "ok": False, "who": "rules", "reason": "; ".join(terms["problems"])}
             view = {key: terms[key] for key in ("ok", "problems", "notes", "season", "years", "salary", "schedule",
                                                 "outgoing_salary", "incoming_salary", "back_salary", "matching_limit",
                                                 "via_room", "receiver_apron_after", "first_apron", "outgoing_ids",
                                                 "pick_ids", "maximum", "minimum", "sender", "receiver")}
             view["base_year"] = terms.get("base_year")
-            if action == "sign_and_trade_quote" or not (terms["ok"] and answer["ok"]):
-                return {"status": "quote" if action == "sign_and_trade_quote" else "declined", "terms": view,
-                        "answer": answer}
+            view["assets"] = sign_and_trade.asset_names(active, terms)
+            if action == "sign_and_trade_quote":
+                # A check is private: exact on the rules and the money, the assistant GM's guess on who would agree.
+                return {"status": "quote", "terms": view,
+                        "read": sign_and_trade.private_read(active, save, terms, team_id) if terms["ok"] else None}
+            if not terms["ok"]:
+                return {"status": "declined", "terms": view,
+                        "answer": {"ok": False, "who": "rules", "reason": "; ".join(terms["problems"])}}
+            terms, answer = sign_and_trade.settle(active, save, player, terms, team_id, today)
+            if not answer["ok"]:
+                return {"status": "declined", "terms": view, "answer": answer}
+            view.update(salary=terms["salary"], schedule=terms["schedule"])
             terms["cash"] = not (terms["pick_ids"] or terms["outgoing_ids"])
             record = sign_and_trade.execute(active, save, terms, when=today, by="user",
                                             reasons={team_id: "your proposal"})

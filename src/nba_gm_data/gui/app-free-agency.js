@@ -942,15 +942,20 @@ function freeAgencySignAndTradeMarkup(player, room) {
   const options = st.options || {};
   if (st.loading) return `<div class="fa-snt"><p class="fa-muted">Checking the rules…</p></div>`;
   if (options.available === false) return `<div class="fa-snt"><p class="fa-muted">${escapeHtml(options.reason || "")}</p></div>`;
-  const verdict = (terms, answer) => {
+  // Rules and money are exact. Who would agree is the assistant GM's guess until you propose it.
+  const verdict = (terms, read, answer, most = "") => {
     if (!terms) return "";
     const lines = [...(terms.problems || []).map((t) => `<li class="is-no">${escapeHtml(t)}</li>`), ...(terms.notes || []).map((t) => `<li>${escapeHtml(t)}</li>`)];
     const schedule = (terms.schedule || []).map((row) => `${shortSeasonLabel(row.season)} ${money(row.salary / 1e6)}`).join(" · ");
-    return `<div class="fa-snt-verdict ${terms.ok && answer?.ok ? "is-ok" : "is-no"}"><p><b>${terms.ok ? (answer?.ok ? "Legal, and everyone agrees." : `Legal, but ${escapeHtml(answer?.reason || "")}`) : "Not legal:"}</b>${schedule ? ` ${escapeHtml(schedule)}` : ""}</p><ul>${lines.join("")}</ul></div>`;
+    const refused = Boolean(answer) && !answer.ok;
+    const tone = !terms.ok || refused || read?.band === "no" || read?.band === "short" ? "is-no" : read?.band === "yes" ? "is-ok" : "is-close";
+    const head = !terms.ok ? "Not legal:" : refused ? `Turned down. ${escapeHtml(answer.reason || "")}` : `Legal. Your assistant GM: ${escapeHtml(read?.word || "")}. ${escapeHtml(read?.line || "")}`;
+    return `<div class="fa-snt-verdict ${tone}"><p><b>${head}</b>${schedule ? ` ${most}${escapeHtml(schedule)}` : ""}</p><ul>${lines.join("")}</ul></div>`;
   };
   if (options.role === "sender") {
-    const rows = (options.receivers || []).map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b>${escapeHtml(row.abbrev)}</b><span>${escapeHtml(row.ok ? `${money(row.salary_millions)} × ${row.years}${(row.outgoing_ids || []).length ? `, they send ${(row.outgoing_ids || []).length} player${(row.outgoing_ids || []).length === 1 ? "" : "s"} back` : ""}${(row.pick_ids || []).length ? " and a second-round pick" : ""}` : (row.problems || [])[0] || "Not legal")}</span>${row.ok ? `<button type="button" class="ui-command" data-fa-snt-propose="${escapeAttr(row.team_id)}">Propose</button>` : ""}</li>`).join("");
-    return `<div class="fa-snt"><p class="fa-muted">Teams after him and what each would do (he asks ${money(options.ask_millions)} a year; 5% raises, first year guaranteed):</p><ol class="fa-snt-teams">${rows || "<li>No team is after him.</li>"}</ol>${verdict(st.terms, st.answer)}</div>`;
+    const offer = (row) => `Up to ${money(row.salary_millions)} × ${row.years} for him; you get ${(row.assets || []).join(", ")}. ${row.read?.word || ""}: ${row.read?.line || ""}`;
+    const rows = (options.receivers || []).map((row) => `<li class="${row.read?.band === "yes" ? "is-ok" : ""}"><b>${escapeHtml(row.abbrev)}</b><span>${escapeHtml(row.ok ? offer(row) : (row.problems || [])[0] || "Not legal")}</span>${row.ok ? `<button type="button" class="ui-command" data-fa-snt-propose="${escapeAttr(row.team_id)}">Propose</button>` : ""}</li>`).join("");
+    return `<div class="fa-snt"><p class="fa-muted">Teams after him, what each would offer you and your assistant GM's read (he asks ${money(options.ask_millions)} a year; 5% raises, first year guaranteed):</p><ol class="fa-snt-teams">${rows || "<li>No team is after him.</li>"}</ol>${verdict(st.terms, st.read, st.answer, "At most ")}</div>`;
   }
   const picked = new Set(st.outgoing || []);
   const bench = options.bench || [];
@@ -960,16 +965,44 @@ function freeAgencySignAndTradeMarkup(player, room) {
     <label>Years <select data-fa-snt-years>${(options.year_choices || [options.years]).map((n) => `<option value="${n}" ${Number(n) === years ? "selected" : ""}>${n}</option>`).join("")}</select></label></span>
     <div class="fa-snt-players">${bench.map((row) => `<label><input type="checkbox" data-fa-snt-out="${escapeAttr(row.player_id)}" ${picked.has(String(row.player_id)) ? "checked" : ""}> ${escapeHtml(row.name || "")} <small>${money(row.salary_millions)}</small></label>`).join("") || "<small>No player you can trade.</small>"}</div>
     ${options.pick_id ? `<label class="fa-snt-pick"><input type="checkbox" data-fa-snt-pick ${st.pick ? "checked" : ""}> Add our next second-round pick</label>` : ""}
-    <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-check>Check the rules</button><button type="button" class="ui-command" data-fa-snt-submit ${st.terms?.ok && st.answer?.ok ? "" : "disabled"}>Make the deal</button></span>
-    ${verdict(st.terms, st.answer)}</div>`;
+    <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-check>Check the rules</button><button type="button" class="ui-command" data-fa-snt-submit ${st.terms?.ok ? "" : "disabled"}>Propose the deal</button></span>
+    ${verdict(st.terms, st.read, st.answer)}</div>`;
 }
 
-// The salary and length you offer as the receiving team; a change clears the last answer.
-function freeAgencySignAndTradeTerm(field, value) {
+// Any change to the offer (salary, years, players, pick) drops the last check: the words on screen and the propose
+// button belonged to the old terms.
+function freeAgencySignAndTradeChange(control) {
   const st = state.signAndTrade;
-  if (!st) return;
-  st[field] = Number(value);
-  st.terms = null; st.answer = null;
+  if (!st || !control) return;
+  if (control.hasAttribute("data-fa-snt-salary")) st.salary = control.value === "" ? undefined : Number(control.value);
+  else if (control.hasAttribute("data-fa-snt-years")) st.years = Number(control.value);
+  else if (control.hasAttribute("data-fa-snt-pick")) { st.pick = control.checked; st.pick_id = st.options?.pick_id || null; }
+  else if (control.hasAttribute("data-fa-snt-out")) {
+    const set = new Set(st.outgoing || []);
+    if (control.checked) set.add(control.dataset.faSntOut); else set.delete(control.dataset.faSntOut);
+    st.outgoing = [...set];
+  }
+  st.terms = null; st.read = null; st.answer = null;
+  st.rev = (st.rev || 0) + 1;
+  const panel = control.closest(".fa-snt");
+  panel?.querySelector(".fa-snt-verdict")?.remove();
+  panel?.querySelector("[data-fa-snt-submit]")?.setAttribute("disabled", "");
+}
+
+function freeAgencyWireSignAndTradeTerms(root) {
+  root.querySelectorAll("[data-fa-snt-salary], [data-fa-snt-years], [data-fa-snt-out], [data-fa-snt-pick]").forEach((control) => {
+    for (const kind of ["input", "change"]) control.addEventListener(kind, () => freeAgencySignAndTradeChange(control));
+  });
+}
+
+// The last question names what changes hands.
+function freeAgencySignAndTradeConfirm(player, terms, role, receiver) {
+  const assets = (terms.assets || []).join(", ");
+  const pay = `${money(terms.salary / 1e6)} to start, ${terms.years} years`;
+  const deal = role === "sender"
+    ? `You send: ${player.name}. ${teamLabel(receiver)} signs him for no more than ${pay}.\nYou get: ${assets}.`
+    : `You send: ${assets}.\nYou get: ${player.name}, ${pay}.`;
+  return `Propose this sign-and-trade? If everyone agrees, it is official at once.\n\n${deal}\n\n${(terms.notes || []).join("\n")}`;
 }
 
 async function freeAgencySignAndTrade(player, step, extra = {}) {
@@ -1001,18 +1034,20 @@ async function freeAgencySignAndTrade(player, step, extra = {}) {
     Object.assign(payload, { salary_millions: st.salary ?? options.ask_millions, years: st.years || options.years, receiver: state.data.freeagency?.team?.id, outgoing_ids: st.outgoing || [], pick_ids: st.pick && st.pick_id ? [st.pick_id] : [] });
   }
   if (step === "check" || (options.role === "sender" && step === "propose" && !extra.confirmed)) {
+    const rev = st.rev || 0;
     const result = await action("sign_and_trade_quote", payload);
-    st.terms = result.terms; st.answer = result.answer;
+    if ((st.rev || 0) !== rev) return;   // the terms changed while it was looking
+    st.terms = result.terms; st.read = result.read; st.answer = null;
     rerender();
-    if (!(step === "propose" && result.terms?.ok && result.answer?.ok)) return;
-    const words = (result.terms.schedule || []).map((row) => `${row.season}: ${money(row.salary / 1e6)}`).join("\n");
-    if (!await askConfirm(`Sign-and-trade ${player.name} to ${teamLabel(extra.receiver)}?\n\n${words}\n\n${(result.terms.notes || []).join("\n")}`)) return;
+    if (!(step === "propose" && result.terms?.ok)) return;
+    if (!await askConfirm(freeAgencySignAndTradeConfirm(player, result.terms, options.role, extra.receiver))) return;
   } else if (step === "submit") {
-    if (!await askConfirm(`Make the sign-and-trade for ${player.name}? It is official at once.\n\n${(st.terms?.notes || []).join("\n")}`)) return;
+    if (!st.terms?.ok) return;
+    if (!await askConfirm(freeAgencySignAndTradeConfirm(player, st.terms, options.role, payload.receiver))) return;
   }
   const done = await action("sign_and_trade_submit", payload);
   if (done.status !== "executed") {
-    st.terms = done.terms || st.terms; st.answer = done.answer || { ok: false, reason: done.reason };
+    st.terms = done.terms || st.terms; st.read = null; st.answer = done.answer || { ok: false, reason: done.reason };
     showToast(done.reason || done.answer?.reason || "The sign-and-trade did not happen.", true);
     rerender();
     return;

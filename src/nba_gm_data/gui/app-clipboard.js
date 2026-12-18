@@ -866,15 +866,7 @@ function wireFreeAgencyBuilderPanel(panel) {
   panel.querySelector("[data-fa-camp-invite]")?.addEventListener("click", () => freeAgencyRosterEdgeSign(player, "camp"));
   panel.querySelector("[data-fa-snt-open]")?.addEventListener("click", () => freeAgencySignAndTrade(player, "open"));
   panel.querySelectorAll("[data-fa-snt-propose]").forEach((button) => button.addEventListener("click", () => freeAgencySignAndTrade(player, "propose", { receiver: button.dataset.faSntPropose })));
-  panel.querySelectorAll("[data-fa-snt-out]").forEach((box) => box.addEventListener("change", () => {
-    const st = state.signAndTrade || {};
-    const set = new Set(st.outgoing || []);
-    if (box.checked) set.add(box.dataset.faSntOut); else set.delete(box.dataset.faSntOut);
-    st.outgoing = Array.from(set); st.terms = null; st.answer = null;
-  }));
-  panel.querySelector("[data-fa-snt-pick]")?.addEventListener("change", (event) => { const st = state.signAndTrade || {}; st.pick = event.target.checked; st.pick_id = st.options?.pick_id || null; });
-  panel.querySelector("[data-fa-snt-salary]")?.addEventListener("change", (event) => freeAgencySignAndTradeTerm("salary", event.target.value));
-  panel.querySelector("[data-fa-snt-years]")?.addEventListener("change", (event) => freeAgencySignAndTradeTerm("years", event.target.value));
+  freeAgencyWireSignAndTradeTerms(panel);
   panel.querySelector("[data-fa-snt-check]")?.addEventListener("click", () => freeAgencySignAndTrade(player, "check"));
   panel.querySelector("[data-fa-snt-submit]")?.addEventListener("click", () => freeAgencySignAndTrade(player, "submit"));
   update();
