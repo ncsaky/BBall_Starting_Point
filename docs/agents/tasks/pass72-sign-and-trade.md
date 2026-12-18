@@ -45,7 +45,7 @@ day exists.
 ## Checks
 Sign-and-trade scenarios 19/19; focused Python run 671 tests, no failures (15 skipped); browser tests no failures;
 clicked through both sides of the screen on a throwaway copy, and ran one deal to completion through the server code.
-The full suite on GitHub has not been run.
+The full suite on GitHub is run before each merge.
 
 ## Review round (after Codex's check)
 - A refusal no longer says a rival bid's salary or length.
@@ -56,5 +56,11 @@ The full suite on GitHub has not been run.
 - Any change to salary, years, players or pick drops the last check on both screens; the confirmation names the assets.
 - Decided by the user: a sending team never accepts a deal that leaves it worse off. Loyalty, manager personality or
   player relationships may justify exceptions later; no plain tolerance.
-- Open: a refused proposal costs nothing, so raising the salary and proposing again still finds the lowest yes (it
-  signs him at that price). Limiting repeat proposals would be a new rule and was not added.
+- Repeat proposals: settled by the two-tries rule below.
+
+## Two tries a day (user, Dec 18)
+- After the player turns down two proposals for one destination on one game date, he won't look at another until the
+  date moves (`sign_and_trade.propose`, stored in the save as `sign_and_trade_refusals`). The first no says so.
+- Free: checks, illegal proposals (including a salary outside the contract bounds) and a team's no. With a person on
+  one side the teams answer before the player, so a team's no says nothing about him. Computer deals are unchanged.
+- Other destinations count separately. On the last market day the warning says he may sign elsewhere first.
