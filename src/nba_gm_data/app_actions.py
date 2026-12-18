@@ -6589,16 +6589,19 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
                                                 "pick_ids", "maximum", "minimum", "sender", "receiver")}
             view["base_year"] = terms.get("base_year")
             view["assets"] = sign_and_trade.asset_names(active, terms)
+            standing = lambda: sign_and_trade.tries(save, player_id, receiver, terms["player_name"])
             if action == "sign_and_trade_quote":
                 # A check is private: exact on the rules and the money, the assistant GM's guess on who would agree.
-                return {"status": "quote", "terms": view,
+                return {"status": "quote", "terms": view, "tries": standing(),
                         "read": sign_and_trade.private_read(active, save, terms, team_id) if terms["ok"] else None}
             if not terms["ok"]:
-                return {"status": "declined", "terms": view,
+                return {"status": "declined", "terms": view, "tries": standing(),
                         "answer": {"ok": False, "who": "rules", "reason": "; ".join(terms["problems"])}}
-            terms, answer = sign_and_trade.settle(active, save, player, terms, team_id, today)
+            terms, answer = sign_and_trade.propose(active, save, player, terms, team_id, today)
             if not answer["ok"]:
-                return {"status": "declined", "terms": view, "answer": answer}
+                if answer["who"] == "player":
+                    write_save(save_path, save)   # his no counts, also after a reload
+                return {"status": "declined", "terms": view, "answer": answer, "tries": standing()}
             view.update(salary=terms["salary"], schedule=terms["schedule"])
             terms["cash"] = not (terms["pick_ids"] or terms["outgoing_ids"])
             record = sign_and_trade.execute(active, save, terms, when=today, by="user",

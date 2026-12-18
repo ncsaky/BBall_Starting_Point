@@ -30,7 +30,11 @@ trade needs no matching.
   isn't worse than losing him for nothing. It asks for no more than that: a second-round pick is enough.
 
 **Before you propose** you see the rules and the money exactly, and only the assistant GM's guess at who would agree
-(``private_read``); the answer itself comes on proposing (``settle``). A rival bid's terms are never said.
+(``private_read``); the answer itself comes on proposing (``propose``). A rival bid's terms are never said.
+
+**Two tries a day.** After the player turns down two of your proposals to the same team on one game date, he won't
+consider another until the date moves on. Checks, illegal proposals and a team's no cost nothing, so the teams answer
+before the player does: a free no from a team never shows what he would have said.
 
 AI teams (``RULES``) use them for the reasons Codex found in 22 real sign-and-trades (2023-2026): a team over the cap
 wants a rotation free agent it can't sign directly (no room or exception big enough), and his old team, which isn't
@@ -70,6 +74,8 @@ RULES = {
     "agree_rate": 0.35,
     # Filler: bench players (under this many projected minutes) the receiving team sends to match salary.
     "filler_max_minutes": 20.0,
+    # Your proposals he will turn down for one destination on one game date before he stops listening until tomorrow.
+    "player_tries": 2,
 }
 
 
@@ -480,7 +486,7 @@ def player_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str,
         return _refuse("player", f"{name} likes {_abbrev(market['best_rival']['team_id'])}'s offer better. More money, "
                                  "or the length he prefers, may beat it.")
     if verdict == "outside_salary_bounds":
-        return _refuse("player", f"That salary is outside what {name}'s contract can be.")
+        return _refuse("rules", f"That salary is outside what {name}'s contract can be.")
     if salary < play.USER_OFFER_MIN_SHARE_OF_ASK * market["ask_millions"]:
         return _refuse("player", f"{name} won't go that far below his asking price.")
     state = save.get("free_agency_state") or {}
@@ -583,14 +589,19 @@ def sender_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str,
 
 def ai_answer(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any], user_team: str | None) -> dict[str, Any]:
     """Would the player and the AI side(s) agree? ``user_team`` decides for itself (None for two AI teams). Reads
-    only: asking has no consequences."""
+    only: asking has no consequences.
+
+    With a person on one side the teams answer first and the player last (``propose``: a team's no is free, so it must
+    not depend on whether he would have said yes). Between two AI teams he goes first, which is the cheaper order."""
     from .transactions import with_transaction_context
     active = with_transaction_context(active)   # team values need it; a no-op when the caller already added it
-    answer = player_answer(active, save, terms)
-    if answer["ok"] and terms["receiver"] != user_team:
-        answer = receiver_answer(active, save, terms)
-    if answer["ok"] and terms["sender"] != user_team:
-        answer = sender_answer(active, save, terms)
+    teams = [check for check, side in ((receiver_answer, terms["receiver"]), (sender_answer, terms["sender"]))
+             if side != user_team]
+    answer: dict[str, Any] = {"ok": True}
+    for check in ([player_answer, *teams] if user_team is None else [*teams, player_answer]):
+        answer = check(active, save, terms)
+        if not answer["ok"]:
+            break
     return answer if not answer["ok"] else {"ok": True, "who": "", "reason": "Everyone agrees."}
 
 
@@ -745,6 +756,47 @@ def settle(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# Two tries a day
+
+def tries(save: dict[str, Any], player_id: str, receiver: str, player_name: str) -> dict[str, Any]:
+    """Where you stand with him on joining ``receiver`` today: how often he has said no, whether he has stopped
+    listening, and the words for it (None before the first no)."""
+    today = str((save.get("state") or {}).get("current_date") or "")
+    row = (save.get("sign_and_trade_refusals") or {}).get(f"{player_id}|{receiver}") or {}
+    used = int(row.get("count") or 0) if row.get("date") == today else 0
+    closed = used >= int(RULES["player_tries"])
+    note = None
+    if used:
+        club = _abbrev(receiver)
+        note = (f"{player_name} won't consider another sign-and-trade to {club} until tomorrow." if closed else
+                f"{player_name} will hear one more sign-and-trade to {club} today. If he turns that one down too, he "
+                "won't look at another until tomorrow.")
+        market = save.get("free_agency_state") or {}
+        if (str((save.get("state") or {}).get("phase") or "") == "free_agency" and market.get("status") == "active"
+                and int(market.get("day") or 1) >= int(market.get("day_count") or 5)):
+            note += " This is the last day of free agency, so he may sign elsewhere before then."
+    return {"used": used, "closed": closed, "note": note}
+
+
+def propose(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], terms: dict[str, Any],
+            user_team: str, when: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """You propose it: ``settle``, within his limit. Only his own no counts; a team's no leaves you free to change
+    what you offer it. Counted in the save, so it holds after a reload."""
+    pid, receiver, name = player["id"], terms["receiver"], terms["player_name"]
+    before = tries(save, pid, receiver, name)
+    if before["closed"]:
+        return terms, _refuse("closed", before["note"])
+    went, answer = settle(active, save, player, terms, user_team, when)
+    if not answer["ok"] and answer["who"] == "player":
+        today = str((save.get("state") or {}).get("current_date") or "")
+        book = save.setdefault("sign_and_trade_refusals", {})
+        for key in [k for k, row in book.items() if row.get("date") != today]:
+            del book[key]
+        book[f"{pid}|{receiver}"] = {"date": today, "count": before["used"] + 1}
+    return went, answer
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # AI
 
 def ai_pass(active: dict[str, Any], save: dict[str, Any], when: str, *, seed: int = 1, day_key: str = "") -> list[dict[str, Any]]:
@@ -822,6 +874,7 @@ def user_options(active: dict[str, Any], save: dict[str, Any], player: dict[str,
                          "problems": [why] if why else [], "notes": (terms or {}).get("notes", []),
                          "read": private_read(active, save, terms, user_team) if terms else None,
                          "assets": asset_names(active, terms) if terms else [],
+                         "tries": tries(save, player["id"], receiver, str(player.get("name") or "He")),
                          "outgoing_ids": (terms or {}).get("outgoing_ids", []),
                          "pick_ids": (terms or {}).get("pick_ids", []),
                          "salary_millions": round(terms["salary"] / 1e6, 4) if terms else ask,
@@ -842,4 +895,5 @@ def user_options(active: dict[str, Any], save: dict[str, Any], player: dict[str,
     bench.sort(key=lambda row: (row["minutes"], row["salary_millions"]))
     return {"available": True, "role": "receiver", "sender": rights, "sender_abbrev": _abbrev(rights),
             "ask_millions": ask, "years": years, "year_choices": [MIN_YEARS, MAX_YEARS], "bench": bench[:14],
-            "pick_id": second_round_pick(active, save, user_team, season)}
+            "pick_id": second_round_pick(active, save, user_team, season),
+            "tries": tries(save, player["id"], user_team, str(player.get("name") or "He"))}

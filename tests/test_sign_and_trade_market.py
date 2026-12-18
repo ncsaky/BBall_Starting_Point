@@ -4,6 +4,7 @@ computer teams' go through the same test (sign_and_trade.ai_answer)."""
 from __future__ import annotations
 
 import copy
+import json
 import unittest
 from unittest.mock import patch
 
@@ -208,6 +209,61 @@ class ComputerTeams(unittest.TestCase):
         self.assertEqual((went["outgoing_ids"], went["pick_ids"]), (terms["outgoing_ids"], terms["pick_ids"]))
 
 
+class TwoTriesADay(unittest.TestCase):
+    """His second no to the same team on one date ends it until tomorrow. Nothing else costs anything."""
+
+    def world(self, **kw):
+        league, save = market(**kw)
+        save.setdefault("state", {})["current_date"] = "2027-07-03"
+        return league, save
+
+    def propose(self, league, save, salary=20.0, *, picks=("r_2nd",), receiver="r"):
+        active, terms = deal(league, save, salary, receiver=receiver, picks=picks)
+        fa = player(active, "fa")
+        return snt.propose(active, save, fa, terms, "r", "2027-07-03")[1]
+
+    def count(self, save, receiver="r"):
+        return snt.tries(save, "fa", receiver, "He")["used"]
+
+    def test_two_noes_close_it_until_tomorrow_and_after_a_reload(self):
+        league, save = self.world(ask=15.0)
+        bid(league, save, "q", 25.0)
+        self.assertEqual(self.propose(league, save, 15.0)["who"], "player")
+        first = snt.tries(save, "fa", "r", "He")
+        self.assertEqual((first["used"], first["closed"]), (1, False))
+        self.assertIn("one more", first["note"])
+        self.assertEqual(self.propose(league, save, 16.0)["who"], "player")
+        save = json.loads(json.dumps(save))                      # saved and loaded again
+        save["free_agent_offers"] = []                           # even terms he would now take are not looked at
+        closed = self.propose(league, save, 20.0)
+        self.assertEqual(closed["who"], "closed")
+        self.assertIn("until tomorrow", closed["reason"])
+        self.assertEqual(self.count(save), 2)
+        self.assertEqual(self.count(save, "q"), 0)               # another destination is its own matter
+        save["state"]["current_date"] = "2027-07-04"
+        self.assertEqual(self.count(save), 0)
+        self.assertTrue(self.propose(league, save, 20.0)["ok"])
+
+    def test_a_teams_no_is_free_and_says_nothing_about_him(self):
+        league, save = self.world(receiver_payroll=130e6, ask=15.0)
+        answers, would = [], []
+        for salary in (13.5, 18.0):                              # one he would turn down, one he would take
+            active, terms = deal(league, save, salary, outgoing=(), picks=())
+            would.append(snt.player_answer(active, save, terms)["ok"])
+            answers.append(snt.propose(active, save, player(active, "fa"), terms, "r", "2027-07-03")[1])
+        self.assertEqual(would, [False, True])
+        self.assertEqual(answers[0], answers[1])
+        self.assertEqual(answers[0]["who"], "sender")
+        self.assertEqual(self.count(save), 0)
+
+    def test_the_last_market_day_says_he_may_be_gone(self):
+        league, save = self.world(day=5, ask=15.0)
+        save["state"]["phase"] = "free_agency"
+        bid(league, save, "q", 25.0)
+        self.propose(league, save, 15.0)
+        self.assertIn("last day of free agency", snt.tries(save, "fa", "r", "He")["note"])
+
+
 class CheckingIsAGuess(unittest.TestCase):
     """Rules and money are exact before you propose; who would agree is only the assistant GM's word."""
 
@@ -235,11 +291,12 @@ class CheckingIsAGuess(unittest.TestCase):
 
     def test_the_check_action_answers_with_the_read_and_the_proposal_with_the_decision(self):
         league, save = market()
+        written: list = []
         payload = {"player_id": "fa", "receiver": "r", "salary_millions": 20.0, "years": 3,
                    "outgoing_ids": ["r_13"], "pick_ids": ["r_2nd"]}
         with patch.multiple(app_actions, load_save=lambda path: save, canonical_with_save=lambda c, s: league,
                             ensure_league_save_defaults=lambda s, c: s, _edge_team_id=lambda *a: "r",
-                            write_save=lambda *a: None, roster_cutdown_payload=lambda *a: {},
+                            write_save=lambda *a: written.append(1), roster_cutdown_payload=lambda *a: {},
                             user_team_abbrev=lambda *a: "R"), \
                 patch.object(play, "free_agency_ai_day_processed", return_value=True):
             run = lambda action: app_actions.roster_edge_action(action, None, league, None, dict(payload))
@@ -249,9 +306,15 @@ class CheckingIsAGuess(unittest.TestCase):
             self.assertIn(checked["read"]["band"], trade_offers.BAND_ORDER)
             self.assertEqual(len(checked["terms"]["assets"]), 2)
             bid(league, save, "q", 30.0)
+            self.assertEqual(run("sign_and_trade_quote")["tries"]["used"], 0)
+            payload["salary_millions"] = 60.0                      # illegal: costs nothing
+            self.assertEqual(run("sign_and_trade_submit")["answer"]["who"], "rules")
+            payload["salary_millions"] = 20.0
+            self.assertEqual(written, [])
             refused = run("sign_and_trade_submit")
             self.assertEqual(refused["status"], "declined")
             self.assertNotRegex(refused["answer"]["reason"], r"\$|\d")
+            self.assertEqual((refused["tries"]["used"], len(written)), (1, 1))
             save["free_agent_offers"] = []
             self.assertEqual(run("sign_and_trade_submit")["status"], "executed")
 

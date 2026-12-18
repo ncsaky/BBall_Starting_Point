@@ -71,3 +71,30 @@ test('both screens use the one wiring', () => {
   assert.match(gui('app-clipboard.js'), /freeAgencyWireSignAndTradeTerms\(panel\)/);
   assert.match(gui('contract-talks.js'), /freeAgencyWireSignAndTradeTerms\?\.\(box\)/);
 });
+
+test('after his first no the screen says what is at stake, and after the second nothing can be proposed', () => {
+  const one = {used: 1, closed: false, note: 'He will hear one more.'};
+  const two = {used: 2, closed: true, note: 'He will not consider another until tomorrow.'};
+  const panel = (extra) => load(receiverState({terms, read: {band: 'close', word: 'Close', line: ''}, ...extra})).freeAgencySignAndTradeMarkup({id: 'x'});
+  assert.match(panel({tries: one}), /He will hear one more\./);
+  assert.doesNotMatch(panel({tries: one}), /data-fa-snt-submit disabled/);
+  assert.match(panel({tries: two}), /data-fa-snt-submit disabled/);
+  // After a reload the panel has only what the server sent.
+  const reloaded = receiverState({});
+  reloaded.options.tries = two;
+  assert.match(load(reloaded).freeAgencySignAndTradeMarkup({id: 'x'}), /until tomorrow/);
+  // A change to the offer drops the verdict, not where he stands.
+  const st = receiverState({terms, tries: one});
+  load(st).freeAgencySignAndTradeChange(control('salary', '9'));
+  assert.equal(st.tries, one);
+  // Your own free agent: each team's row keeps its own count.
+  const rows = [{team_id: 'det', abbrev: 'DET', ok: true, salary_millions: 9, years: 3, assets: ['pick'], tries: two}, {team_id: 'sas', abbrev: 'SAS', ok: true, salary_millions: 9, years: 3, assets: ['pick'], tries: {used: 0, closed: false, note: null}}];
+  const html = load({options: {role: 'sender', ask_millions: 9, receivers: rows}}).freeAgencySignAndTradeMarkup({id: 'x'});
+  assert.match(html, /data-fa-snt-propose="det" disabled/);
+  assert.match(html, /data-fa-snt-propose="sas" >/);
+  const ctx = load({});
+  assert.match(ctx.freeAgencySignAndTradeConfirm({name: 'A'}, terms, 'receiver', 'nyk', one), /He will hear one more\./);
+  const sender = {options: {receivers: rows}};
+  ctx.freeAgencySignAndTradeTries(sender, 'sender', 'sas', one);
+  assert.equal(rows[1].tries, one);
+});
