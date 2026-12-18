@@ -8176,8 +8176,9 @@ USER_OFFER_MIN_SHARE_OF_ASK = 0.9
 
 
 def user_offer_market_terms(canonical: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
-                            team: dict[str, Any]) -> dict[str, Any]:
-    """What the user's offer to this free agent competes against today."""
+                            team: dict[str, Any], *, ignore_team_ids: set[str] | None = None) -> dict[str, Any]:
+    """What the user's offer to this free agent competes against today. ``ignore_team_ids``: bids that don't compete
+    with it (a sign-and-trade's sending team)."""
     state = save.get("free_agency_state") or {}
     phase = str((save.get("state") or {}).get("phase") or "")
     player_id = str(player.get("id") or "")
@@ -8187,7 +8188,8 @@ def user_offer_market_terms(canonical: dict[str, Any], save: dict[str, Any], pla
     market_open = (phase == "free_agency" and state.get("status") == "active"
                    and str(state.get("season") or "") == str((save.get("meta") or {}).get("season") or ""))
     rivals = [offer for offer in active_offers_for_player(save, player_id)
-              if offer.get("team_id") != team.get("id")] if market_open else []
+              if offer.get("team_id") != team.get("id")
+              and offer.get("team_id") not in (ignore_team_ids or set())] if market_open else []
     best = max(rivals, key=lambda o: (float(o.get("interest_score") or 0), float(o.get("aav_millions") or 0)), default=None)
     if market_open:
         day = int(state.get("day") or 1)

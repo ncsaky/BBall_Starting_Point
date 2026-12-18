@@ -6494,6 +6494,16 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
     same answer the save applies (rule 4)."""
     from . import camp, sign_and_trade, two_way
     save = ensure_league_save_defaults(load_save(save_path), canonical)
+    if action.startswith("sign_and_trade"):
+        # A sign-and-trade competes with today's bids, so they must be in (as opening the free-agency room does).
+        from .play import free_agency_ai_day_processed, initialize_free_agency_market
+        market = save.get("free_agency_state") or {}
+        if (str((save.get("state") or {}).get("phase") or "") == "free_agency" and market.get("status") == "active"
+                and not free_agency_ai_day_processed(market)):
+            seed = int((save.get("meta") or {}).get("seed") or 1)
+            initialize_free_agency_market(canonical, save_path, user_team_abbrev(canonical, save_path), seed)
+            invalidate_read_cache(save_path)
+            save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     team_id = _edge_team_id(active, save, payload)
     today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
@@ -6583,7 +6593,7 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
             if action == "sign_and_trade_quote" or not (terms["ok"] and answer["ok"]):
                 return {"status": "quote" if action == "sign_and_trade_quote" else "declined", "terms": view,
                         "answer": answer}
-            terms["cash"] = False
+            terms["cash"] = not (terms["pick_ids"] or terms["outgoing_ids"])
             record = sign_and_trade.execute(active, save, terms, when=today, by="user",
                                             reasons={team_id: "your proposal"})
             return done("executed", sign_and_trade=record, terms=view)

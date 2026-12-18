@@ -873,6 +873,8 @@ function wireFreeAgencyBuilderPanel(panel) {
     st.outgoing = Array.from(set); st.terms = null; st.answer = null;
   }));
   panel.querySelector("[data-fa-snt-pick]")?.addEventListener("change", (event) => { const st = state.signAndTrade || {}; st.pick = event.target.checked; st.pick_id = st.options?.pick_id || null; });
+  panel.querySelector("[data-fa-snt-salary]")?.addEventListener("change", (event) => freeAgencySignAndTradeTerm("salary", event.target.value));
+  panel.querySelector("[data-fa-snt-years]")?.addEventListener("change", (event) => freeAgencySignAndTradeTerm("years", event.target.value));
   panel.querySelector("[data-fa-snt-check]")?.addEventListener("click", () => freeAgencySignAndTrade(player, "check"));
   panel.querySelector("[data-fa-snt-submit]")?.addEventListener("click", () => freeAgencySignAndTrade(player, "submit"));
   update();

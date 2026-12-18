@@ -950,15 +950,26 @@ function freeAgencySignAndTradeMarkup(player, room) {
   };
   if (options.role === "sender") {
     const rows = (options.receivers || []).map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b>${escapeHtml(row.abbrev)}</b><span>${escapeHtml(row.ok ? `${money(row.salary_millions)} × ${row.years}${(row.outgoing_ids || []).length ? `, they send ${(row.outgoing_ids || []).length} player${(row.outgoing_ids || []).length === 1 ? "" : "s"} back` : ""}${(row.pick_ids || []).length ? " and a second-round pick" : ""}` : (row.problems || [])[0] || "Not legal")}</span>${row.ok ? `<button type="button" class="ui-command" data-fa-snt-propose="${escapeAttr(row.team_id)}">Propose</button>` : ""}</li>`).join("");
-    return `<div class="fa-snt"><p class="fa-muted">Teams he'd join, at his ask (${money(options.ask_millions)} a year, ${options.years} years, 5% raises, first year guaranteed):</p><ol class="fa-snt-teams">${rows || "<li>No team he wants can take him.</li>"}</ol>${verdict(st.terms, st.answer)}</div>`;
+    return `<div class="fa-snt"><p class="fa-muted">Teams after him and what each would do (he asks ${money(options.ask_millions)} a year; 5% raises, first year guaranteed):</p><ol class="fa-snt-teams">${rows || "<li>No team is after him.</li>"}</ol>${verdict(st.terms, st.answer)}</div>`;
   }
   const picked = new Set(st.outgoing || []);
   const bench = options.bench || [];
-  return `<div class="fa-snt"><p class="fa-muted">${escapeHtml(options.sender_abbrev || "")} re-signs him for ${money(options.ask_millions)} × ${options.years} years and trades him to you. Over the cap, you send salary back:</p>
+  const years = Number(st.years || options.years);
+  return `<div class="fa-snt"><p class="fa-muted">${escapeHtml(options.sender_abbrev || "")} re-signs him and trades him to you (he asks ${money(options.ask_millions)} a year). Over the cap, you send salary back:</p>
+    <span class="fa-snt-terms"><label>First-year salary, $M <input type="number" inputmode="decimal" step="0.1" min="0" data-fa-snt-salary value="${escapeAttr(String(st.salary ?? options.ask_millions))}"></label>
+    <label>Years <select data-fa-snt-years>${(options.year_choices || [options.years]).map((n) => `<option value="${n}" ${Number(n) === years ? "selected" : ""}>${n}</option>`).join("")}</select></label></span>
     <div class="fa-snt-players">${bench.map((row) => `<label><input type="checkbox" data-fa-snt-out="${escapeAttr(row.player_id)}" ${picked.has(String(row.player_id)) ? "checked" : ""}> ${escapeHtml(row.name || "")} <small>${money(row.salary_millions)}</small></label>`).join("") || "<small>No player you can trade.</small>"}</div>
     ${options.pick_id ? `<label class="fa-snt-pick"><input type="checkbox" data-fa-snt-pick ${st.pick ? "checked" : ""}> Add our next second-round pick</label>` : ""}
     <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-check>Check the rules</button><button type="button" class="ui-command" data-fa-snt-submit ${st.terms?.ok && st.answer?.ok ? "" : "disabled"}>Make the deal</button></span>
     ${verdict(st.terms, st.answer)}</div>`;
+}
+
+// The salary and length you offer as the receiving team; a change clears the last answer.
+function freeAgencySignAndTradeTerm(field, value) {
+  const st = state.signAndTrade;
+  if (!st) return;
+  st[field] = Number(value);
+  st.terms = null; st.answer = null;
 }
 
 async function freeAgencySignAndTrade(player, step, extra = {}) {
@@ -985,9 +996,9 @@ async function freeAgencySignAndTrade(player, step, extra = {}) {
   };
   if (options.role === "sender") {
     const row = (options.receivers || []).find((r) => r.team_id === extra.receiver) || {};
-    Object.assign(payload, { sender: state.data.freeagency?.team?.id, receiver: extra.receiver, outgoing_ids: row.outgoing_ids || [], pick_ids: row.pick_ids || [] });
+    Object.assign(payload, { sender: state.data.freeagency?.team?.id, receiver: extra.receiver, outgoing_ids: row.outgoing_ids || [], pick_ids: row.pick_ids || [], salary_millions: row.salary_millions, years: row.years });
   } else {
-    Object.assign(payload, { sender: options.sender ? undefined : undefined, receiver: state.data.freeagency?.team?.id, outgoing_ids: st.outgoing || [], pick_ids: st.pick && st.pick_id ? [st.pick_id] : [] });
+    Object.assign(payload, { salary_millions: st.salary ?? options.ask_millions, years: st.years || options.years, receiver: state.data.freeagency?.team?.id, outgoing_ids: st.outgoing || [], pick_ids: st.pick && st.pick_id ? [st.pick_id] : [] });
   }
   if (step === "check" || (options.role === "sender" && step === "propose" && !extra.confirmed)) {
     const result = await action("sign_and_trade_quote", payload);

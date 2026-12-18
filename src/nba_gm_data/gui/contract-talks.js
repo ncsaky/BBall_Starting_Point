@@ -1923,9 +1923,12 @@
       box.querySelector("[data-fa-snt-open]")?.addEventListener("click", after(() => g.freeAgencySignAndTrade?.(cand, "open")));
       box.querySelectorAll("[data-fa-snt-propose]").forEach((b) => b.addEventListener("click", after(() => g.freeAgencySignAndTrade?.(cand, "propose", {receiver: b.dataset.faSntPropose}))));
       box.querySelectorAll("[data-fa-renounce]").forEach((b) => b.addEventListener("click", after(() => g.renounceCapHold?.(b.dataset.faRenounce || ""))));
+      box.querySelector("[data-fa-snt-salary]")?.addEventListener("change", (e) => g.freeAgencySignAndTradeTerm?.("salary", e.target.value));
+      box.querySelector("[data-fa-snt-years]")?.addEventListener("change", (e) => g.freeAgencySignAndTradeTerm?.("years", e.target.value));
       box.querySelector("[data-fa-snt-check]")?.addEventListener("click", after(() => g.freeAgencySignAndTrade?.(cand, "check")));
       box.querySelector("[data-fa-snt-submit]")?.addEventListener("click", after(() => g.freeAgencySignAndTrade?.(cand, "submit")));
       box.querySelectorAll("[data-fa-snt-out]").forEach((b) => b.addEventListener("change", () => { const st = appState()?.signAndTrade || {}; const set = new Set(st.outgoing || []); if (b.checked) set.add(b.dataset.faSntOut); else set.delete(b.dataset.faSntOut); st.outgoing = [...set]; }));
+      box.querySelector("[data-fa-snt-pick]")?.addEventListener("change", (e) => { const st = appState()?.signAndTrade || {}; st.pick = e.target.checked; st.pick_id = st.options?.pick_id || null; });
     }
     // Pricing the draft: the quote says what is legal and how it is paid, never whether he accepts. Debounced.
     function quoteTerms() { const d = inst.ui.draft; return {aav: d.aav, years: d.years, promises: [...d.promises], path: d.path, guaranteed: d.guaranteed, route: d.route, ...(d.promises.includes("Minutes") ? {minutes: d.minutes} : {})}; }
