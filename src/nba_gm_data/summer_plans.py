@@ -171,7 +171,7 @@ def choose_plans(canonical: dict[str, Any], save: dict[str, Any], *, seed: int =
     from .front_office import office
     from .offseason_decisions import restricted_player_ids
     from .payroll_plan import payroll_check, team_phase
-    from .play import canonical_free_agent_market_by_id, player_already_has_accepted_offer
+    from .play import market_research_by_id, player_already_has_accepted_offer
     from .save import canonical_with_save, display_minutes_projection, human_controlled_team_ids
     from .transactions import (fallback_asset_valuation, goat_exception_player, recently_traded_player_ids,
                                with_transaction_context)
@@ -198,7 +198,7 @@ def choose_plans(canonical: dict[str, Any], save: dict[str, Any], *, seed: int =
     for right in save.get("re_signing_rights", []) or []:
         if str(right.get("season")) == expiring:
             rights.setdefault(str(right.get("player_id")), str(right.get("team_id")))
-    market = canonical_free_agent_market_by_id(canonical)
+    market = market_research_by_id(canonical, save)
     mle = float(cap_ledger.exception_amount("non_taxpayer_mle", season))
 
     targets = []

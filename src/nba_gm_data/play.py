@@ -5128,7 +5128,7 @@ def initialize_free_agency_market(canonical: dict[str, Any], save_path: Path, us
         if player_id not in state.setdefault("player_asks_millions", {})
     ]
     if missing_asks:
-        report_by_id = canonical_free_agent_market_by_id(canonical)
+        report_by_id = market_research_by_id(canonical, save)
         priced = with_transaction_context(active)
         players = {player["id"]: player for player in active.get("players", [])}
         for player_id in missing_asks:
@@ -5248,8 +5248,20 @@ def free_agency_initial_ask(player: dict[str, Any], market: dict[str, Any]) -> f
     return round(max(1.8, projected or minutes * 0.48), 1)
 
 
+def market_research_by_id(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The 2026 free-agent research, only while it is meant to apply (PASS 7.1): the summer whose deals start in the
+    first season. In every later season this is empty, so asks, contract lengths and suitors come from the player's
+    current circumstances (the contract model and his standing), not from a figure written for the 2026 class. Every
+    game consumer reads the research through here; ``canonical_free_agent_market_by_id`` is the raw reader."""
+    from .contract_ai import free_agent_research_applies
+    if not free_agent_research_applies(contract_start_season_for_signing(save)):
+        return {}
+    return canonical_free_agent_market_by_id(canonical)
+
+
 def canonical_free_agent_market_by_id(canonical: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Use precomputed market research without rebuilding contract AI context."""
+    """The raw 2026 research rows by player, whatever the season (use ``market_research_by_id`` in the game).
+    Uses precomputed market research without rebuilding contract AI context."""
     output: dict[str, dict[str, Any]] = {}
     for item in canonical.get("free_agent_candidates", []):
         player_id = str(item.get("player_id") or item.get("id") or "")
@@ -5604,7 +5616,7 @@ def process_ai_free_agency_offers_for_day_state(
             players.get(offer.get("player_id"), {}), start_season, int(offer.get("years") or 1)
         ):
             offer["status"] = "withdrawn_retirement_risk"
-    report_by_id = canonical_free_agent_market_by_id(canonical)
+    report_by_id = market_research_by_id(canonical, save)
     if not state.get("ai_renounce_checked"):
         # FA-REAL: before the first bids, front offices that can open real room give up holds they don't need.
         state["ai_renounce_checked"] = True
@@ -7192,7 +7204,7 @@ def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any],
     restricted = restricted_player_ids(save)
     retired = set(save.get("retired_player_ids") or [])
     start_season = contract_start_season_for_signing(save)
-    report_by_id = canonical_free_agent_market_by_id(canonical)
+    report_by_id = market_research_by_id(canonical, save)
     active = with_transaction_context(canonical_with_save(canonical, save))
 
     def regulars(view: dict[str, Any]) -> list[dict[str, Any]]:
@@ -8170,7 +8182,7 @@ def user_offer_market_terms(canonical: dict[str, Any], save: dict[str, Any], pla
     phase = str((save.get("state") or {}).get("phase") or "")
     player_id = str(player.get("id") or "")
     ask = float((state.get("player_asks_millions") or {}).get(player_id) or free_agency_initial_ask(
-        player, canonical_free_agent_market_by_id(canonical).get(player_id) or {}))
+        player, market_research_by_id(canonical, save).get(player_id) or {}))
     preferred = free_agency_preferred_years(player, ask, save)
     market_open = (phase == "free_agency" and state.get("status") == "active"
                    and str(state.get("season") or "") == str((save.get("meta") or {}).get("season") or ""))

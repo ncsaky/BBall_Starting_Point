@@ -115,7 +115,13 @@ class OptionMarketTests(MarketValueTestCase):
     def test_the_top_60_keep_their_star_and_starter_prices(self):
         starter = {**self.player, "minutes_projection": 26.0}
         research = [{"player_id": "bench", "projected_aav": 9_500_000}]
-        self.assertEqual(self.market_values(league(40), summer(20.0), [starter], research)["bench"], 9_500_000)
+        # PASS 7.1: the 2026 research figure is kept only in the 2026 summer (the first season's market).
+        first_summer = {**summer(20.0), "meta": {"season": "2026-27"},
+                        "state": {"phase": "free_agency", "current_date": "2026-07-28"}}
+        self.assertEqual(self.market_values(league(40), first_summer, [starter], research)["bench"], 9_500_000)
+        # In every later summer he is priced from the contract model, never the stale figure.
+        later = self.market_values(league(40), summer(20.0), [starter], research)["bench"]
+        self.assertNotEqual(later, 9_500_000)
 
     def test_an_injured_player_is_valued_at_his_healthy_role(self):
         # In the autumn the minutes are the coach's projection, zero while he is out: Kyshawn George and Matas Buzelis,

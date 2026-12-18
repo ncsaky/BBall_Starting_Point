@@ -201,7 +201,7 @@ def refusal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any]
     him, his asking price is well above that minimum, or he projects as a rotation player. ``team_id`` None: any team's
     offer counts. Two-way deals use the same test (two_way.refusal) with their own ``asking_words`` for the price."""
     from .cap_ledger import minimum_salary, years_of_service
-    from .play import canonical_free_agent_market_by_id, free_agency_initial_ask
+    from .play import market_research_by_id, free_agency_initial_ask
     from .save import display_minutes_projection
     pid = str(player.get("id"))
     bidders = {o.get("team_id") for o in save.get("free_agent_offers", []) or []
@@ -213,7 +213,7 @@ def refusal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any]
     pay = minimum_salary(season, years_of_service(player, season)) / 1e6
     # The asking price the free-agency screen shows and judges standard offers against (play.user_offer_market_terms).
     ask = float(((save.get("free_agency_state") or {}).get("player_asks_millions") or {}).get(pid)
-                or free_agency_initial_ask(player, canonical_free_agent_market_by_id(active).get(pid) or {}))
+                or free_agency_initial_ask(player, market_research_by_id(active, save).get(pid) or {}))
     if ask > float(RULES["invite_max_ask_multiple"]) * pay + 1e-9:
         compare = asking_words or f"and a camp deal pays only his ${pay:.1f}M minimum, not guaranteed"
         return f"He turns it down: he's asking ${ask:.1f}M a season, {compare}."

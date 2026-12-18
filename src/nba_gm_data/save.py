@@ -13229,8 +13229,11 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
                     reverse=True)
     rank = {player_id: index + 1 for index, (_, player_id) in enumerate(values)}
     from .payroll_plan import team_phase
+    # PASS 7.1: the 2026 research figure only prices the 2026 summer (contract_ai.free_agent_research_applies).
+    from .contract_ai import free_agent_research_applies
     research = {str(row.get("player_id") or ""): float(row.get("projected_aav") or 0.0) / 1_000_000
-                for row in (research_rows if research_rows is not None else active.get("free_agent_candidates")) or []}
+                for row in ((research_rows if research_rows is not None else active.get("free_agent_candidates")) or []
+                            if free_agent_research_applies(next_season) else [])}
     for player in expiring:
         try:
             # STAR-CONTRACTS: stars ask for their max (the 35% supermax from their own team when they qualify).

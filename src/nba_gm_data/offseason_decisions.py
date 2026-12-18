@@ -316,12 +316,12 @@ def market_values(active: dict[str, Any], save: dict[str, Any], canonical: dict[
     if not players:
         return {}
     from .contract_ai import market_pricing_player, valuation_for_player
-    from .play import (canonical_free_agent_market_by_id, free_agency_initial_ask, with_standing_ask,
+    from .play import (market_research_by_id, free_agency_initial_ask, with_standing_ask,
                        with_star_market_ask)
     from .transactions import with_transaction_context
     priced = with_transaction_context(active)
     by_id = {p.get("id"): p for p in priced.get("players", [])}
-    report = canonical_free_agent_market_by_id(canonical)
+    report = market_research_by_id(canonical, save)
     out = {}
     for player in players:
         row = by_id.get(player["id"], player)

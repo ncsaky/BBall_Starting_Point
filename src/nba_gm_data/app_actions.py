@@ -6703,12 +6703,15 @@ def free_agency_room_payload(
     phase = str((save.get("state") or {}).get("phase") or "")
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
+    # PASS 7.1: the 2026 research (likely suitors, the old figure) only in the summer it was written for.
+    from .contract_ai import free_agent_research_applies
+    from .play import contract_start_season_for_signing as _research_season
     report_by_id = {
         str(item.get("player_id") or item.get("id")): {
             **item,
             "projected_aav_millions": round(float(item.get("projected_aav") or 0.0) / 1_000_000, 2),
         }
-        for item in canonical.get("free_agent_candidates", [])
+        for item in (canonical.get("free_agent_candidates", []) if free_agent_research_applies(_research_season(save)) else [])
         if item.get("player_id") or item.get("id")
     }
     stats = save.get("player_season_stats", {})

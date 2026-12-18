@@ -418,8 +418,8 @@ def ai_pass(active: dict[str, Any], save: dict[str, Any], when: str, *, seed: in
         rights.setdefault(right.get("player_id"), right.get("team_id"))
     done = []
     teams = [t for t in active.get("teams", []) if t["id"] not in humans]
-    from .play import ai_free_agency_suitors, canonical_free_agent_market_by_id
-    market_by_id = canonical_free_agent_market_by_id(active)
+    from .play import ai_free_agency_suitors, market_research_by_id
+    market_by_id = market_research_by_id(active, save)
     for pid in sorted(save.get("free_agent_player_ids") or []):
         player = players.get(pid)
         sender = rights.get(pid)
@@ -512,9 +512,9 @@ def user_options(active: dict[str, Any], save: dict[str, Any], player: dict[str,
     season = cap_ledger.cap_year(save)
     years = MAX_YEARS if float(player.get("display_age", player.get("age")) or 27) <= 29 else MIN_YEARS
     if rights == user_team:
-        from .play import ai_free_agency_suitors, canonical_free_agent_market_by_id
+        from .play import ai_free_agency_suitors, market_research_by_id
         teams = [t for t in active.get("teams", []) if t["id"] != user_team]
-        market = canonical_free_agent_market_by_id(active).get(player["id"]) or {}
+        market = market_research_by_id(active, save).get(player["id"]) or {}
         rows = []
         for team in ai_free_agency_suitors(active, save, player, teams, market, int((save.get("meta") or {}).get("seed") or 1), 9)[:8]:
             receiver = team["id"]

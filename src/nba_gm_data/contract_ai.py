@@ -324,6 +324,21 @@ def build_extension_candidates(
     return sorted(output, key=lambda item: (item.priority, item.projected_aav, item.player_id), reverse=True)
 
 
+# PASS 7.1 (stale free-agent research): the 353 rows in ``canonical["free_agent_candidates"]`` are the 2026 class's
+# market research (price, years, tier, likely suitors), written for contracts that start in the first season and for no
+# other. Before, every later summer read them too: Cason Wallace asked his 2026 figure ($25.4M) in June 2035, nine
+# summers on, against a contract-model price of $64.5M, and a row's years capped every AI bid for that player forever.
+# Every consumer asks this one question; after the first season a player is priced from his current circumstances
+# (the contract model, his standing, his age and health) and the rows are not read.
+FREE_AGENT_RESEARCH_SEASON = CANONICAL_SEASON
+
+
+def free_agent_research_applies(start_season: str) -> bool:
+    """True when the 2026 free-agent research is meant for contracts starting in ``start_season`` (the cap year a deal
+    signed today starts in: ``play.contract_start_season_for_signing``, or the next season in a June pass)."""
+    return str(start_season or "") == FREE_AGENT_RESEARCH_SEASON
+
+
 def build_free_agent_candidates(
     canonical: dict[str, Any] | Any,
     market_profiles: list[PlayerContractMarketProfile] | None = None,
