@@ -348,7 +348,10 @@ def promise_lines_for_marks(save: Mapping[str, Any], team_id: str) -> dict[str, 
 
 
 # ------------------------------------------------------------------------------------------------------ answering
-MORALE_PARTS = (("overall", "Morale"), ("role_satisfaction", "Happy with his role"),
+# PASS7: the "Morale" a player shows everywhere else is his calculated mood (player_people.mood_score: the stored parts, what
+# he remembers of you, and the soft curve), not the stored overall part, so the effect list reports that number and then the
+# parts under it.
+MORALE_PARTS = (("role_satisfaction", "Happy with his role"),
                 ("team_confidence", "Belief in the team"), ("contract_satisfaction", "Happy with his contract"))
 TEAM_MORALE_PARTS = (("overall", "Team morale"), ("chemistry", "Chemistry"), ("confidence", "Confidence"))
 
@@ -359,19 +362,40 @@ def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, k
     effect of a reply): every player whose morale moved, the team's morale and his mood word before and after."""
     morale_before = {pid: dict(row) for pid, row in (save.get("player_morale") or {}).items()}
     team_before = {tid: dict(row) for tid, row in (save.get("team_morale") or {}).items()}
+    book_before = _mood_book(canonical, save, player_id)
     try:
         mood_before = (talk_room(canonical, save, player_id).get("mood") or {}).get("word")
     except Exception:  # noqa: BLE001 - the effect line is extra; the answer itself must not fail over it
         mood_before = None
     result = _answer(canonical, save, player_id, key, minutes)
-    result["effect"] = answer_effect(canonical, save, morale_before, team_before, mood_before, result, player_id)
+    result["effect"] = answer_effect(canonical, save, morale_before, team_before, mood_before, result, player_id,
+                                     book_before=book_before)
     return result
+
+
+def _mood_book(canonical: Mapping[str, Any], save: Mapping[str, Any], player_id: str) -> dict[str, Any]:
+    """The numbers the screens show for his team right now: each player's calculated mood and the team's three numbers
+    (locker_room.team_view), so an answer's effect is reported in the same terms as the roster and the team page."""
+    from .player_people import _current_team, mood_score
+    team = _current_team(canonical, save, player_id)
+    ids = {str(player_id)} | {str(p["id"]) for p in canonical.get("players", []) or [] if team and p.get("team_id") == team}
+    view: dict[str, Any] = {}
+    if team:
+        try:
+            from .save import locker_team_view
+            view = locker_team_view(dict(canonical), dict(save), team) or {}
+        except Exception:  # noqa: BLE001 - extra information only
+            view = {}
+    return {"team": team, "moods": {pid: mood_score(save, pid) for pid in ids},
+            "view": {key: view.get(key) for key in ("overall", "chemistry", "confidence") if view.get(key) is not None}}
 
 
 def answer_effect(canonical: Mapping[str, Any], save: Mapping[str, Any], morale_before: Mapping[str, Mapping[str, Any]],
                   team_before: Mapping[str, Mapping[str, Any]], mood_before: str | None, room: Mapping[str, Any],
-                  player_id: str) -> dict[str, Any]:
-    """Each morale number that moved (player first, then anyone else, then teams), before and after, rounded."""
+                  player_id: str, book_before: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Each morale number that moved (player first, then anyone else, then teams), before and after, rounded. With
+    `book_before` (_mood_book taken before the answer) a player's "Mood" is the calculated one the roster shows, and the
+    team's numbers are the ones the team page shows."""
     names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
     def moved(before: Mapping[str, Any], after: Mapping[str, Any], parts: tuple[tuple[str, str], ...]) -> list[dict[str, Any]]:
         out = []
@@ -383,17 +407,39 @@ def answer_effect(canonical: Mapping[str, Any], save: Mapping[str, Any], morale_
                 out.append({"field": field, "label": label, "before": round(old, 1), "after": round(new, 1)})
         return out
     players = []
+    book_after = _mood_book(canonical, save, player_id) if book_before is not None else None
     for pid, after in (save.get("player_morale") or {}).items():
         changes = moved(morale_before.get(pid) or {}, after, MORALE_PARTS)
+        if book_before is not None and pid in book_before["moods"]:
+            old_mood, new_mood = book_before["moods"][pid], book_after["moods"].get(pid, book_before["moods"][pid])
+            if abs(new_mood - old_mood) >= 0.5:
+                changes.insert(0, {"field": "mood", "label": "Mood", "before": round(old_mood, 1), "after": round(new_mood, 1)})
         if changes:
             players.append({"id": pid, "name": names.get(str(pid), "A player"), "changes": changes})
+    if book_before is not None:     # players whose only change is a memory (no stored part moved)
+        listed = {row["id"] for row in players}
+        for pid, old_mood in book_before["moods"].items():
+            new_mood = book_after["moods"].get(pid, old_mood)
+            if pid not in listed and abs(new_mood - old_mood) >= 0.5:
+                players.append({"id": pid, "name": names.get(str(pid), "A player"),
+                                "changes": [{"field": "mood", "label": "Mood", "before": round(old_mood, 1), "after": round(new_mood, 1)}]})
     players.sort(key=lambda row: (row["id"] != str(player_id), row["name"]))
     abbrevs = {str(t.get("id")): t.get("abbrev") or str(t.get("id")).replace("team_", "").upper() for t in canonical.get("teams", []) or []}
     teams = []
-    for tid, after in (save.get("team_morale") or {}).items():
-        changes = moved(team_before.get(tid) or {}, after, TEAM_MORALE_PARTS)
-        if changes:
+    if book_before is not None:
+        tid = book_before.get("team")
+        changes = []
+        for field, label in TEAM_MORALE_PARTS:
+            old, new = book_before["view"].get(field), book_after["view"].get(field)
+            if old is not None and new is not None and abs(float(new) - float(old)) >= 0.5:
+                changes.append({"field": field, "label": label, "before": round(float(old), 1), "after": round(float(new), 1)})
+        if changes and tid:
             teams.append({"id": tid, "abbrev": abbrevs.get(str(tid), str(tid)), "changes": changes})
+    else:
+        for tid, after in (save.get("team_morale") or {}).items():
+            changes = moved(team_before.get(tid) or {}, after, TEAM_MORALE_PARTS)
+            if changes:
+                teams.append({"id": tid, "abbrev": abbrevs.get(str(tid), str(tid)), "changes": changes})
     mood_after = (room.get("mood") or {}).get("word")
     return {"players": players, "teams": teams,
             "mood": [mood_before, mood_after] if mood_before and mood_after and mood_before != mood_after else None}

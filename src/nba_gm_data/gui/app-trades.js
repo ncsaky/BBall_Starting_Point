@@ -828,6 +828,7 @@ function renderTradeBuilder(root) {
     </div>`;
   wireTradePickTermsPopover(body);
   tradeFitAfterRender(body, view);
+  tradeLockerAfterRender(body, view);
   body.querySelectorAll("[data-trade-view]").forEach(button => button.addEventListener("click", () => { state.tradeView = button.dataset.tradeView; if (state.tradeView === "effect") state.tradePayrollPlayed = false; renderTradeRoom(); }));
   body.querySelector("[data-trade-payroll-replay]")?.addEventListener("click", () => {
     const section = body.querySelector(".tr-payroll");
@@ -2203,6 +2204,45 @@ function tradeFitRefresh() {
 }
 // After the trade page is drawn: put the hint and the counter lines in their places and fetch what they need. PASS 6:
 // the steps bar holds the Fit map for the deal as it stands (read a moment after the deal stops changing).
+// PASS7 (locker room): a few plain lines in the side panel on how your players are likely to take the deal. Nothing is
+// drawn unless there is something to say (a face of the team, a close friend, a recent commitment, a granted request,
+// a player who has been trouble), and never a number: the real reaction depends on each player.
+function tradeLockerPaint(aside, lines) {
+  aside?.querySelector(".tr-locker")?.remove();
+  if (!aside || !lines?.length) return;
+  const html = `<section class="tr-locker" aria-label="Locker room"><h4>Locker room</h4><ul>${lines.map(line => `<li${line.tone === "calm" ? ' class="is-calm"' : ""}>${escapeHtml(line.text)}</li>`).join("")}</ul></section>`;
+  const actions = aside.querySelector(".tr-verdict-actions");
+  if (actions) actions.insertAdjacentHTML("beforebegin", html); else aside.insertAdjacentHTML("beforeend", html);
+}
+
+function tradeLockerAfterRender(body, view) {
+  if (view !== "deal" || state.tradeTab !== "builder") return;
+  const aside = body.querySelector(".tr-verdict");
+  const request = tradeImpactRequest();
+  if (!aside || !request.moves.length) return;
+  const key = JSON.stringify([state.currentSave, state.home?.save?.current_date, request]);
+  const cached = state.tradeLocker;
+  if (cached?.key === key) {
+    if (cached.status === "ready") tradeLockerPaint(aside, cached.lines);
+  } else {
+    const entry = {key, status: "loading", lines: []};
+    state.tradeLocker = entry;
+    action("trade_locker_note", {...savePayload(), ...request}).then(result => {
+      entry.status = "ready";
+      entry.lines = result?.lines || [];
+      if (state.tradeLocker === entry && state.modal?.kind === "tradeRoom" && state.tradeView === "deal") tradeLockerPaint(document.querySelector("#modalRoot .tr-verdict"), entry.lines);
+    }).catch(() => { entry.status = "error"; });
+  }
+  // The talks panel redraws itself inside the aside: put the note back when it does.
+  if (typeof MutationObserver === "function" && !aside.dataset.lockerWatch) {
+    aside.dataset.lockerWatch = "1";
+    new MutationObserver(() => {
+      const now = state.tradeLocker;
+      if (now?.status === "ready" && now.lines.length && !aside.querySelector(".tr-locker") && aside.isConnected) tradeLockerPaint(aside, now.lines);
+    }).observe(aside, {childList: true, subtree: true});
+  }
+}
+
 function tradeFitAfterRender(body, view) {
   if (state.tradeTab !== "builder") return;
   if (globalThis.TradeFit) {

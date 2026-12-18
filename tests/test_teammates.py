@@ -126,7 +126,14 @@ class TeammateTests(unittest.TestCase):
         mood = self.pp.mood_summary(self.save, "a")
         self.assertEqual((mood["word"], mood["stage"], mood["reason"]), ("Restless", "restless", "not getting along with Bob Reid"))
         self.assertEqual(self.pp.waiting_answers(self.save), ["a"])
-        self.assertEqual(self.pp.open_concerns(self.save), 2)
+        self.assertEqual(self.pp.open_concerns(self.save), 1)      # one dispute, one answer owed (not one per player)
+        self.assertEqual([(d["a"], d["b"], d["answered"]) for d in self.pp.disputes(self.save)], [("a", "b", False)])
+        # Your answer does not end it, and does not make it a job: it is still a dispute, no longer an answer owed.
+        row = self.pair("a", "b")
+        row["answered_stage"] = row["stage"]
+        self.assertEqual(self.pp.open_concerns(self.save), 0)
+        self.assertEqual([(d["a"], d["b"], d["answered"]) for d in self.pp.disputes(self.save)], [("a", "b", True)])
+        row["answered_stage"] = None
         # Another month of the same swing: a public feud.
         self.games("2026-12", {"t_me": [line("a", "t_me", 14), line("b", "t_me", 38), line("c", "t_me", 28)]})
         steps = self.check("2027-01-01")

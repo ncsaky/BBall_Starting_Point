@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
 from loyalty_1215 import load_league  # noqa: E402
 
-BASE = ROOT / "output/pass7/saves/p7_was_base.json"
+BASE = ROOT / "output/pass7/saves/p7_dec7.json"
 PLAYERS = {"vet": "player_bos-jayson-tatum", "young": "rookie_player_2034-team-was-remy-wallace-rhodes",
            "star": "player_tor-collin-murray-boyles", "mid": "rookie_player_2028-team-lac-najai-hines"}
 

@@ -6243,7 +6243,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
-    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
+    from .player_people import disputes as people_disputes, mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
     from .teammates import ties_for_team as people_ties_for_team
     people_ties = people_ties_for_team(canonical, save, team["id"])
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
@@ -6383,6 +6383,7 @@ def team_dashboard(
         # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
         "locker_room_open": people_open_concerns(save, canonical),
         "locker_room_waiting": people_waiting_answers(save, canonical),
+        "locker_room_disputes": people_disputes(save, canonical),     # PASS7: live disputes between your players, answered or not
         "rotation": [
             {
                 "id": player["id"],
@@ -7683,9 +7684,16 @@ def seed_user_rotation_arrivals(active: dict[str, Any], save: dict[str, Any]) ->
         locked = (save.get("rotation_locked_player_ids") or {}).get(team_id)
         if locked is not None:
             save["rotation_locked_player_ids"][team_id] = [player_id for player_id in locked if player_id in ids]
+        pinned = set(save["rotation_locked_player_ids"][team_id]) if locked is not None and team_id in (save.get("rotation_locked_player_ids") or {}) else set(plan)
         if arrivals:
+            # PASS7: the coach's minutes for him are his HEALTHY role: today's injuries and a named "without him" plan
+            # decide who covers an absence for a few weeks and gave a newcomer 0 minutes that then stayed in the GM's
+            # plan for good (Garcia and Cenac, Dec 2034). Only players out for good (contract only) stay out.
+            from .minutes_rule import lasting_health
             automatic_save = dict(save)
             automatic_save["rotation_overrides"] = {key: value for key, value in plans.items() if key != team_id}
+            automatic_save["health_states"] = list(lasting_health(save).values())
+            automatic_save["rotation_plans"] = {}
             automatic = team_rotation_projection(active, automatic_save, team_id, integer=True)
             wants = {}
             for player in arrivals:
@@ -7701,8 +7709,11 @@ def seed_user_rotation_arrivals(active: dict[str, Any], save: dict[str, Any]) ->
                 cleaned[player_id] = give
                 need -= give
                 while need > 0:
-                    donor = max((key for key in cleaned if key != player_id and key not in wants), key=lambda key: cleaned[key], default=None)
-                    if donor is None or cleaned[donor] <= 8:
+                    # minutes the GM pinned are the last place a newcomer's minutes come from
+                    donors = [key for key in cleaned if key != player_id and key not in wants and cleaned[key] > 8]
+                    free_donors = [key for key in donors if key not in pinned]
+                    donor = max(free_donors or donors, key=lambda key: cleaned[key], default=None)
+                    if donor is None:
                         break
                     cleaned[donor] -= 1
                     cleaned[player_id] += 1

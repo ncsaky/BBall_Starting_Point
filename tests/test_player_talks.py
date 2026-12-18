@@ -91,11 +91,17 @@ class PlayerTalkTests(unittest.TestCase):
         room = self.answer("be_honest")
         mine = room["effect"]["players"][0]
         self.assertEqual(mine["id"], "a")
-        self.assertEqual([(c["label"], c["before"], c["after"]) for c in mine["changes"]], [("Morale", 56.0, 54.0), ("Happy with his role", 40.0, 37.0)])
+        self.assertEqual([(c["label"], c["before"], c["after"]) for c in mine["changes"]], [("Mood", 24.6, 20.2), ("Happy with his role", 40.0, 37.0)])      # Mood is the calculated number the roster shows
+
+    def test_the_effect_reports_the_mood_the_roster_shows(self):
+        before = self.pp.mood_score(self.save, "a")
+        room = self.answer("be_honest")
+        mood = next(c for c in room["effect"]["players"][0]["changes"] if c["field"] == "mood")
+        self.assertEqual((mood["before"], mood["after"]), (round(before, 1), round(self.pp.mood_score(self.save, "a"), 1)))
 
     def test_an_answer_that_moves_nothing_says_so(self):
         room = self.answer("whats_wrong")          # asking what is behind it moves the role not at all
-        self.assertEqual([c["field"] for p in room["effect"]["players"] for c in p["changes"]], ["overall"])
+        self.assertEqual([c["field"] for p in room["effect"]["players"] for c in p["changes"]], ["mood"])
         self.assertEqual(room["effect"]["teams"], [])
 
     def test_an_unfair_complaint_costs_nothing_to_turn_down(self):

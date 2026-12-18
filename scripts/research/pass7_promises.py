@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 import os
-BASE = ROOT / "output/pass7/saves" / os.environ.get("BASE", "p7_was_base.json")   # BASE=p7_h_new.json: the Feb 5 copy, everyone back from injury
+BASE = ROOT / "output/pass7/saves" / os.environ.get("BASE", "p7_dec7.json")   # BASE=p7_h_new.json: the Feb 5 copy, everyone back from injury
 SAVES = ROOT / "output/pass7/saves"
 import os
 PID = os.environ.get("PID", "rookie_player_2030-team-was-efe-fall-ii")   # Efe Fall II by default; PID=player_okc-cason-wallace for Wallace

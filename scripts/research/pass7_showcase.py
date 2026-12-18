@@ -17,7 +17,7 @@ sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
 import loyalty_experiments_1215 as L  # noqa: E402
 
-BASE = ROOT / "output/pass7/saves/p7_was_base.json"
+BASE = ROOT / "output/pass7/saves/p7_dec7.json"
 SAVES = ROOT / "output/pass7/saves"
 WAS = "team_was"
 TRADES = {

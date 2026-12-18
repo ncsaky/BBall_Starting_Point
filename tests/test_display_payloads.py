@@ -10,7 +10,7 @@ from unittest import mock
 from nba_gm_data import extension_analysis
 from nba_gm_data.app_actions import (home_storylines_payload, injury_body_map, load_app_canonical, outlook_store_path,
                                      player_card_payload, player_outlook_payload,
-                                     team_injury_risk_payload, team_outlook_payload, trade_team_impact_payload,
+                                     team_injury_risk_payload, team_outlook_payload, trade_locker_note_payload, trade_team_impact_payload,
                                      two_way_candidates_view)
 from nba_gm_data.save import ensure_league_save_defaults, player_display_attribute_summary
 from nba_gm_data.save import canonical_with_save, create_league_save, load_save, write_save
@@ -57,6 +57,17 @@ class TradeImpactTests(DisplayPayloadTests):
         self.assertIn("overall", team["before"]["metrics"])
         self.assertIn("overall", team["before"]["ranks"])
         self.assertTrue(all(row["before"] == row["after"] for row in team["minutes"]))
+
+    def test_the_locker_room_note_runs_and_changes_nothing(self):
+        """PASS7: the trade room's note answers for any deal (an empty list when there is nothing to say) and saves nothing."""
+        before_bytes = self.path.read_bytes()
+        result = trade_locker_note_payload(self.canonical, self.path, {
+            "teams": ["GSW", "BOS"], "moves": [self.move("BOS", self.mine), self.move("GSW", self.theirs)]})
+        self.assertIsInstance(result["lines"], list)
+        self.assertLessEqual(len(result["lines"]), 3)
+        self.assertTrue(all(set(line) == {"kind", "text", "tone"} for line in result["lines"]))
+        self.assertEqual(trade_locker_note_payload(self.canonical, self.path, {"teams": ["GSW"]}), {"lines": []})
+        self.assertEqual(self.path.read_bytes(), before_bytes)
 
     def test_a_swap_changes_both_teams_and_their_minutes(self):
         before_bytes = self.path.read_bytes()

@@ -160,6 +160,52 @@ class TalkLimitTests(unittest.TestCase):
         self.assertIn("revisit", row)
 
 
+class TradeNoteTests(unittest.TestCase):
+    """The trade room's locker-room note: a few plain lines, only about the user's team, never a number."""
+
+    def setUp(self):
+        self.save = {"meta": {"user_team_id": "me"}, "state": {"current_date": "2034-12-07"}}
+
+    @staticmethod
+    def ctx(**over):
+        base = {"team_id": "me", "name": "Tom Star", "icon": False, "seasons": 2, "asked": False, "granted": False,
+                "trouble": False, "deal": None, "expected": 30.0}
+        base.update(over)
+        return base
+
+    def note(self, context, entries=()):
+        return lr.trade_note({}, self.save, {"context": context, "locker": list(entries)})
+
+    def test_an_ordinary_trade_says_nothing(self):
+        self.assertEqual(self.note({"a": self.ctx()}), [])
+
+    def test_the_face_of_the_team_is_named(self):
+        lines = self.note({"a": self.ctx(icon=True)})
+        self.assertEqual([line["kind"] for line in lines], ["cornerstone"])
+        self.assertIn("Star", lines[0]["text"])
+
+    def test_a_close_friend_is_named_without_a_number(self):
+        entries = [{"team_id": "me", "about_id": "a", "kind": "friend", "name": "Sam Mate", "mood": -2.0}]
+        lines = self.note({"a": self.ctx()}, entries)
+        self.assertEqual(lines[0]["kind"], "friend")
+        self.assertIn("Mate", lines[0]["text"])
+        self.assertFalse(any(ch.isdigit() for ch in lines[0]["text"]))
+
+    def test_another_teams_players_never_speak(self):
+        self.assertEqual(self.note({"a": self.ctx(team_id="them", icon=True)}), [])
+
+    def test_a_granted_request_reads_as_listening_and_comes_after_the_worries(self):
+        context = {"a": self.ctx(granted=True, asked=True), "b": self.ctx(icon=True, name="Ben Face")}
+        kinds = [line["kind"] for line in self.note(context)]
+        self.assertEqual(kinds, ["cornerstone", "granted"])
+
+    def test_it_never_runs_past_three_lines(self):
+        context = {f"p{i}": self.ctx(icon=True, name=f"P{i} Name") for i in range(6)}
+        context["g"] = self.ctx(granted=True, asked=True)
+        context["t"] = self.ctx(trouble=True)
+        self.assertLessEqual(len(self.note(context)), 3)
+
+
 class RelevanceTests(unittest.TestCase):
     def test_a_fringe_player_leaving_barely_registers(self):
         self.assertEqual(lr.relevance(30.0), 1.0)

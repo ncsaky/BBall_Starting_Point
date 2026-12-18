@@ -626,6 +626,43 @@ class NewcomerMinutesTests(unittest.TestCase):
         self.assertFalse(save_module.seed_user_rotation_arrivals(self.canonical, after_set))
         self.assertEqual(save_module.rotation_plans(self.canonical, after_set, "me")[1], shown)
 
+    def test_a_plan_for_an_injury_does_not_leave_him_at_zero(self):
+        """Dec 2034 finding: with the "without p0" plan active and p0 hurt, the arrival was left out of the plan, got no
+        cover and his seeded 0 was saved for good. He now gets the coach's minutes for the healthy team."""
+        self.save["health_states"] = [{"player_id": "p0", "availability_status": "out", "current_injury_id": "i1"}]
+        game_day = copy.deepcopy(self.save)
+        self.assertTrue(save_module.seed_user_rotation_arrivals(self.canonical, game_day))
+        saved = game_day["rotation_overrides"]["me"]
+        self.assertGreater(saved["new"], 15)
+        self.assertGreater(saved["p0"], 0)                       # the injury is not written into the saved minutes
+        self.assertNotIn("gone", saved)
+
+    def test_a_minute_the_gm_set_to_zero_stays_zero(self):
+        self.save["rotation_overrides"]["me"]["p9"] = 0
+        self.save["rotation_locked_player_ids"]["me"] = ["p9"]
+        game_day = copy.deepcopy(self.save)
+        save_module.seed_user_rotation_arrivals(self.canonical, game_day)
+        self.assertEqual(game_day["rotation_overrides"]["me"]["p9"], 0)
+
+    def test_minutes_the_gm_locked_are_trimmed_last(self):
+        locked = {"p0", "p1", "p2", "p3"}
+        self.save["rotation_locked_player_ids"]["me"] = sorted(locked)
+        game_day = copy.deepcopy(self.save)
+        save_module.seed_user_rotation_arrivals(self.canonical, game_day)
+        saved = game_day["rotation_overrides"]["me"]
+        self.assertTrue(all(saved[pid] == 30 for pid in locked))
+        self.assertGreater(saved["new"], 0)
+
+    def test_locked_minutes_are_trimmed_only_as_a_last_resort(self):
+        """With every player locked there is nobody else to take minutes from: he still gets a place, and only then are
+        locked minutes trimmed (the biggest first, one minute at a time, never below 8)."""
+        self.save["rotation_locked_player_ids"]["me"] = [f"p{i}" for i in range(10)]
+        game_day = copy.deepcopy(self.save)
+        self.assertTrue(save_module.seed_user_rotation_arrivals(self.canonical, game_day))
+        saved = game_day["rotation_overrides"]["me"]
+        self.assertGreater(saved["new"], 0)
+        self.assertTrue(all(value >= 8 or value == self.save["rotation_overrides"]["me"][pid] for pid, value in saved.items() if pid != "new"))
+
     def test_nothing_to_do_when_the_minutes_match_the_roster(self):
         self.save["rotation_overrides"]["me"] = {f"p{i}": 24 for i in range(10)} | {"new": 0}
         self.assertIs(save_module.arrivals_view(self.canonical, self.save, "me"), self.save)

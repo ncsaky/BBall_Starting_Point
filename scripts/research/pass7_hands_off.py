@@ -10,7 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-BASE = ROOT / "output/pass7/saves/p7_was_base.json"
+BASE = ROOT / "output/pass7/saves/p7_dec7.json"
 SAVES = ROOT / "output/pass7/saves"
 OUT = ROOT / "output/pass7/hands_off"
 

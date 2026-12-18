@@ -829,3 +829,9 @@ body.unified-terminal-ui #modalRoot .tr-offer .tt-line.is-you .tt-bubble { backg
 body.unified-terminal-ui #modalRoot .tr-offer-memo { margin: 0; font-size: 11.5px; color: var(--tr-muted); }
 body.unified-terminal-ui #modalRoot .tr-offer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--tr-rule); }
 body.unified-terminal-ui #modalRoot .tr-offer-actions .tr-button.is-primary { flex: 1; margin-top: 0; }
+
+/* PASS7: the locker-room note in the side panel (a few plain lines, shown only when there is something to say). */
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker { flex: 0 0 auto; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--tr-rule, currentColor); font-size: 11.5px; line-height: 1.35; color: inherit; text-align: left; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker h4 { margin: 0 0 2px; font: var(--gm-weight-bold) 11.5px Tahoma, Arial, sans-serif; color: inherit; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker ul { list-style: none; margin: 0; padding: 0; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker li { margin: 0 0 2px; padding: 0; }

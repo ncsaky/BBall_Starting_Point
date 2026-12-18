@@ -820,6 +820,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return dashboard_summary_leaders_payload(canonical, save_path, limit=int(payload.get("limit") or 10))
     if action == "trade_team_impact":
         return trade_team_impact_payload(canonical, save_path, payload)
+    if action == "trade_locker_note":     # PASS7: what the room is likely to make of the trade (trade room side panel)
+        return trade_locker_note_payload(canonical, save_path, payload)
     if action == "home_storylines":
         return home_storylines_payload(canonical, save_path, context=dashboard_read_context(canonical, save_path))
     if action == "trade_history":  # TRADE-REGRADES: League > Trades
@@ -3468,6 +3470,29 @@ def dashboard_trends_payload(
             for team_id, report in identity_by_team.items()
         ],
     }
+
+
+def trade_locker_note_payload(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Display only: a few plain lines on how your locker room is likely to take the proposed player moves (empty when
+    there is nothing worth saying). Same request as trade_team_impact. Nothing is saved."""
+    from . import locker_room
+    from .save import human_controlled_team_ids
+    from .trade_morale import compute_trade_morale
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    players_by_id = {player.get("id"): player for player in active.get("players", [])}
+    moves: dict[str, str] = {}
+    for leg in payload.get("moves") or []:
+        destination = resolve_team(active, str(leg.get("to_team")))["id"]
+        for player_id in leg.get("player_ids") or []:
+            player = players_by_id.get(str(player_id))
+            if player is not None and player.get("team_id") != destination:
+                moves[str(player_id)] = destination
+    humans = set(human_controlled_team_ids(save))
+    if not moves or not any(players_by_id[pid].get("team_id") in humans for pid in moves):
+        return {"lines": []}
+    effect = compute_trade_morale(active, save, moves)
+    return {"lines": locker_room.trade_note(active, save, effect)}
 
 
 def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -9078,6 +9103,25 @@ def _waiting_offers(save: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _close_overtaken_offers(canonical: dict[str, Any], save: dict[str, Any],
                             waiting: list[dict[str, Any]] | None = None) -> list[str]:
+    """The lines a trade leaves for the page to say: the talks it closed, then (PASS7) how the room took it when the
+    trade landed hard on someone. Every place that completes a trade says both the same way, in its completion line."""
+    lines = _close_overtaken_core(canonical, save, waiting)
+    from .player_people import store
+    for row in reversed(store(save).get("reactions") or []):
+        if row.get("said"):
+            break
+        row["said"] = True
+        headline = next((item.get("headline") for item in reversed(save.get("inbox_items") or [])
+                         if item.get("locker") and item.get("kind") == "player_mood" and str(item.get("player_id")) == str(row.get("lead"))
+                         and str(item.get("date")) == str(row.get("date"))), None)
+        if headline and row.get("date") == str((save.get("state") or {}).get("current_date") or "")[:10]:
+            lines.append(headline)
+            break
+    return lines
+
+
+def _close_overtaken_core(canonical: dict[str, Any], save: dict[str, Any],
+                          waiting: list[dict[str, Any]] | None = None) -> list[str]:
     """PASS1-1213 review: a trade made in the builder (or a release) closes, at once, the waiting offers and talks that
     used a piece it moved, as a trade made in talks does (the trade itself already closes an offer whose original deal
     held a moved piece; this also catches a price or a deal on the table in talks). Returns one line per talk the move

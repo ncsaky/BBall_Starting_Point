@@ -1,6 +1,6 @@
 # PASS7-LOCKER-ROOM · The locker room (Pass 7, Dec 17)
 
-Progress: 9/9 - follow-up done, waiting for review (see pass7-followup-findings.md)
+Progress: 9/9 - round 3 done, waiting for review (see pass7-round3-findings.md and pass7-contract-audit.md)
 
 Owner: Claude Code (Sonnet, worktree `.claude/worktrees/pass7-locker-room`, branch `claude/pass7-locker-room`).
 Preview server: port 8821 (config name `pass7`), saves in `output/pass7/saves/` (copies only; the live saves are never opened).

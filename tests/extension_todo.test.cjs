@@ -79,3 +79,19 @@ test("clicking the row scrolls to the first eligible player on the chart and mak
   assert.deepEqual(made.filter((m) => m[0] === "row").map((m) => m[1]), ["player_a", "player_c"]);
   assert.deepEqual(made.filter((m) => m[0] === "deal").map((m) => m[1]), ["player_a", "player_c"]);
 });
+
+test("a teammate dispute you have answered is one quiet line, not a job; one you have not answered is one unhappy player", () => {
+  const dispute = (answered) => ({a: "p1", b: "p2", a_name: "Kasparas Jakučionis", b_name: "Remy Wallace-Rhodes", stage: "tension", answered});
+  const open = loadProgress(preseason, {data: {dashboard: {locker_room_open: 1, locker_room_disputes: [dispute(false)]}}, rows: []}).progress.jobs;
+  const answered = loadProgress(preseason, {data: {dashboard: {locker_room_open: 0, locker_room_disputes: [dispute(true)]}}, rows: []});
+  const jobs = answered.progress.jobs(answered.progress.context());
+  assert.equal(jobs.find((row) => row.label === "Locker room"), undefined);
+  const line = jobs.find((row) => row.label === "Teammate dispute");
+  assert.equal(line.kind, "done");
+  assert.equal(line.detail, "Jakučionis and Wallace-Rhodes still at odds");
+  const unanswered = loadProgress(preseason, {data: {dashboard: {locker_room_open: 1, locker_room_disputes: [dispute(false)]}}, rows: []});
+  const list = unanswered.progress.jobs(unanswered.progress.context());
+  assert.equal(list.find((row) => row.label === "Locker room").detail, "1 player unhappy");
+  assert.equal(list.find((row) => row.label === "Teammate dispute"), undefined);
+  assert.equal(typeof open, "function");
+});

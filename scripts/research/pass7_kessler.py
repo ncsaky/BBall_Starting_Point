@@ -15,7 +15,7 @@ ROOT = HERE.parents[1]
 import loyalty_experiments_1215 as L  # noqa: E402
 import pass7_locker as P  # noqa: E402
 
-DAYS = 12
+DAYS = int(__import__("os").environ.get("DAYS", 12))
 
 
 def played(path: Path, team_id: str, since: str) -> dict[str, tuple[float, int]]:
@@ -65,6 +65,10 @@ def main(names: list[str]) -> int:
         override = (save.get("rotation_overrides") or {}).get("team_was") or {}
         for pid, (mpg, games) in sorted(played(path, "team_was", "2034-12-07").items(), key=lambda kv: -kv[1][0])[:11]:
             print(f"   played   {names_by_id.get(pid, pid):<24} {mpg:5.1f} min over {games} games")
+        got = played(path, "team_was", "2034-12-07")
+        for pid in trade["back_ids"]:
+            mpg, games = got.get(pid, (0.0, 0))
+            print(f"   NEWCOMER {names_by_id.get(pid, pid):<22} {mpg:5.1f} min over {games} games (team played {max((g for _m, g in got.values()), default=0)})")
         print("   saved plan after the trade:", {names_by_id.get(k, k): v for k, v in override.items()})
     return 0
 

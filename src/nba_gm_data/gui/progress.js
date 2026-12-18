@@ -220,6 +220,9 @@
     // PLAYERS-AS-PEOPLE: players of yours who have said something (their mood word is on the roster).
     const speaking = Number(c.dash.locker_room_open || 0);
     if (speaking > 0) add("open", "Locker room", `${plural(speaking, "player")} unhappy`, (c.dash.locker_room_waiting || []).length ? {run: "locker-room"} : {page: "morale"});
+    // PASS7: a dispute you have answered is still going on (answering is not the end of it) but is not a job: one quiet line, not two unhappy players.
+    const surname = (name) => String(name || "").replace(/\s+(Jr\.?|Sr\.?|II|III|IV)$/i, "").split(" ").pop();
+    (c.dash.locker_room_disputes || []).filter((dispute) => dispute.answered).slice(0, 2).forEach((dispute) => add("done", "Teammate dispute", `${surname(dispute.a_name)} and ${surname(dispute.b_name)} still at odds`, {page: "morale"}));
     if (["play_in", "playoffs"].includes(c.phase)) add("shut", "Signings", "closed until the offseason");
     if (["draft", "draft_lottery"].includes(c.phase)) add("shut", "Signings", c.dates.market_opens && c.today < c.dates.market_opens ? `from ${day(c.dates.market_opens)}` : "closed");
 

@@ -664,16 +664,35 @@ def waiting_answers(save: Mapping[str, Any], canonical: Mapping[str, Any] | None
 
 
 def open_concerns(save: Mapping[str, Any], canonical: Mapping[str, Any] | None = None) -> int:
-    """How many of the user's players have said something and are not content (the to-do list's count)."""
+    """How many of your players need something from you (the to-do list's count): players with a personal complaint, and
+    the player who feels wronged in a dispute with a teammate you have not answered. A dispute counts once, not once per
+    player, and not at all while it waits on its own after your answer (see disputes)."""
     from .save import human_controlled_team_ids
     if not players_speak_up(save):
         return 0
     humans = set(human_controlled_team_ids(save))
     ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
     upset = {pid for pid, row in ladder.items() if row.get("team_id") in humans and (row.get("stage") or "content") != "content"}
-    from .teammates import live_feuds   # slice 5: both players in a tension or feud count
-    upset |= {pid for row in live_feuds(save, humans) for pid in (row["a"], row["b"])}
+    from .teammates import live_feuds   # slice 5: a tension or feud with a teammate
+    upset |= {row["a"] for row in live_feuds(save, humans) if row.get("answered_stage") != row["stage"]}
     return len({pid for pid in upset if _still_yours(canonical, save, pid, humans)})
+
+
+def disputes(save: Mapping[str, Any], canonical: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """The disputes between your players that are still live: who, how far it has gone and whether you have answered it at
+    this step (an answered one stays: answering is not the end of a feud, only what you can do about it for now)."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save):
+        return []
+    humans = set(human_controlled_team_ids(dict(save)))
+    from .teammates import live_feuds
+    names = {str(p.get("id")): p.get("name") for p in (canonical or {}).get("players", []) or []}
+    out = []
+    for row in live_feuds(save, humans):
+        if _still_yours(canonical, save, row["a"], humans) and _still_yours(canonical, save, row["b"], humans):
+            out.append({"a": row["a"], "b": row["b"], "a_name": names.get(str(row["a"])), "b_name": names.get(str(row["b"])),
+                        "stage": row["stage"], "answered": row.get("answered_stage") == row["stage"]})
+    return out
 
 
 def reset_for_new_manager(save: dict[str, Any], team_id: str) -> int:

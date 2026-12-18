@@ -661,3 +661,62 @@ NOTE_LINES = {
 def note_line(entry: Mapping[str, Any]) -> str:
     """One short line for his page: what is on his mind."""
     return NOTE_LINES.get(entry.get("kind"), "Still thinking about it").format(about=entry.get("about_name") or "a teammate")
+
+
+# ----------------------------------------------------------------------------------------- the trade room's note
+NOTE_ORDER = ("cornerstone", "flip", "friend", "glue", "title", "granted", "trouble", "long_server")
+NOTE_MAX = 3
+
+
+def _surname(name: str | None) -> str:
+    parts = [p for p in str(name or "").replace(",", " ").split() if p]
+    while len(parts) > 1 and parts[-1].lower().rstrip(".") in ("jr", "sr", "ii", "iii", "iv", "v"):
+        parts.pop()
+    return parts[-1] if parts else "He"
+
+
+def trade_note(canonical: Mapping[str, Any], save: Mapping[str, Any], effect: Mapping[str, Any]) -> list[dict[str, str]]:
+    """What the room is likely to make of a trade, in a few plain lines for the trade room's side panel (effect:
+    trade_morale.compute_trade_morale). Only the user's own team speaks, only about a player who matters to the room
+    (a face of the team, a close friend, a recent commitment, a granted request, a disruptive player), and never a
+    number: the real reaction depends on each player and is not promised. An empty list when there is nothing to say."""
+    from .save import human_controlled_team_ids
+    humans = set(human_controlled_team_ids(dict(save)))
+    contexts = {pid: ctx for pid, ctx in (effect.get("context") or {}).items() if ctx.get("team_id") in humans}
+    if not contexts:
+        return []
+    entries = [e for e in effect.get("locker") or [] if e.get("team_id") in humans]
+    found: dict[str, list[tuple[str, str, str]]] = {}      # kind -> [(order key, text, tone)]
+
+    def add(kind: str, who: str, text: str, tone: str = "warn") -> None:
+        found.setdefault(kind, []).append((who, text, tone))
+
+    for pid, ctx in contexts.items():
+        name = _surname(ctx.get("name"))
+        mine = [e for e in entries if e.get("about_id") == pid]
+        kinds = {e.get("kind") for e in mine}
+        if ctx.get("icon") or "cornerstone" in kinds:
+            add("cornerstone", pid, f"{name} is the face of this team. The room will feel it.")
+        elif "long_server" in kinds and float(ctx.get("expected") or 0.0) >= 12.0:
+            add("long_server", pid, f"{name} has been here {int(ctx.get('seasons') or 0)} seasons. People will notice.")
+        deal = ctx.get("deal")
+        if deal and not ctx.get("asked") and "flip" in kinds and float(ctx.get("expected") or 0.0) >= 10.0:
+            add("flip", pid, f"{name} signed {int(deal.get('days') or 0)} days ago. Teammates remember what they were told.")
+        friends = sorted((e for e in mine if e.get("kind") == "friend"), key=lambda e: e.get("mood", 0.0))
+        if friends:
+            names = [_surname(e.get("name")) for e in friends[:2]]
+            add("friend", pid, f"{name} is close with {' and '.join(names)}." if len(names) > 1 or len(friends) == 1
+                else f"{name} is close with {names[0]}.")
+        elif "glue" in kinds:
+            add("glue", pid, f"{name} helps hold the room together.")
+        if sum(1 for e in mine if e.get("kind") == "title") >= 2:
+            add("title", pid, "This breaks up the team that won it.")
+        if ctx.get("granted"):
+            add("granted", pid, f"{name} asked out. Most of the room will see this as you listening.", "calm")
+        elif ctx.get("trouble"):
+            add("trouble", pid, f"{name} has been trouble in the room. Some will be relieved.", "calm")
+    lines: list[dict[str, str]] = []
+    for kind in NOTE_ORDER:
+        for _who, text, tone in found.get(kind, [])[:1]:
+            lines.append({"kind": kind, "text": text, "tone": tone})
+    return lines[:NOTE_MAX]

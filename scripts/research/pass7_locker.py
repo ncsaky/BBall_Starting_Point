@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE))
 ROOT = HERE.parents[1]
 import loyalty_experiments_1215 as L  # noqa: E402
 
-BASE = ROOT / "output/pass7/saves/p7_was_base.json"
+BASE = ROOT / "output/pass7/saves/p7_dec7.json"   # the Dec 7 2034 Washington copy (p7_was_base is the user's live playtest: never read it)
 SAVES = ROOT / "output/pass7/saves"
 OUT = ROOT / "output/pass7/experiments"
 DAYS, SEED = 30, 4242
