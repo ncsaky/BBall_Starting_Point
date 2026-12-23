@@ -137,6 +137,7 @@ def intended_rotation(league: dict[str, Any], healthy: dict[str, Any], team_id: 
 def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves: dict[str, str]) -> dict[str, Any]:
     """The morale and chemistry a trade would store: before and after for each team in it and each player whose
     numbers move, with the reasons in plain words. canonical: the save's league before the trade."""
+    from . import coach_view
     from .save import arrivals_view, player_attribute_summary
     players = {player.get("id"): player for player in canonical.get("players", [])}
     origin = {player_id: players[player_id].get("team_id") for player_id in moves}
@@ -155,6 +156,7 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
     before_minutes = {team_id: intended_rotation(canonical, healthy, team_id) for team_id in team_ids}
     seeded = healthy
     for team_id in team_ids:
+        seeded = coach_view.forecast(after_league, seeded, team_id)   # the coach ranks the newcomer on the new roster
         seeded = arrivals_view(after_league, seeded, team_id)   # a newcomer's minutes as his first game day seeds them
     after_minutes = {team_id: intended_rotation(after_league, seeded, team_id) for team_id in team_ids}
     rosters_before = {team_id: [p for p in canonical.get("players", []) if p.get("team_id") == team_id] for team_id in team_ids}

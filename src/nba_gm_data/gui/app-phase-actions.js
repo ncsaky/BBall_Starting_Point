@@ -5,6 +5,7 @@ function staffRetentionDashboardWorkspace() {
   const staff = room.staff || {};
   const candidates = room.market?.candidates || [];
   if (room.status !== "required") return `<div class="empty">No staff contract decision is pending.</div>`;
+  const plans = windowRow.slot === "head_coach" && globalThis.CoachDesk;
   return `
     <div class="phase-workspace-head">
       <div>
@@ -21,6 +22,7 @@ function staffRetentionDashboardWorkspace() {
       <section class="phase-focus-panel staff-retention-current">
         <h3>${escapeHtml(staff.name || windowRow.staff_name || "Staff member")}</h3>
         <p class="phase-prospect-name">Grade ${plainNumber(room.staff_grade)}</p>
+        ${plans ? CoachDesk.compareButton(staff.id || windowRow.staff_id) : ""}
         <div class="staff-retention-effects">
           ${(room.effect_rows || []).map((effect) => `<div><strong>${escapeHtml(effect.label || effect.name || "Impact")}</strong>${effectRatingBar(effect.value ?? effect.rating)}</div>`).join("")}
         </div>
@@ -36,10 +38,11 @@ function staffRetentionDashboardWorkspace() {
       </section>
       <section class="phase-board-panel staff-retention-market">
         ${sectionHead("Available Replacements", rowLabel(windowRow.slot || "staff"))}
-        ${candidates.length ? table(["Name","Grade","Contract"],candidates,candidate=>[
+        ${candidates.length ? table(["Name","Grade","Contract",""],candidates,candidate=>[
           html(`<button type="button" data-retention-candidate="${escapeAttr(candidate.id)}">${escapeHtml(candidate.name || "Candidate")}</button>`),
           html(`<span class="staff-grade-cell"><i><b style="${performanceBarStyle(Number(candidate.grade||0))}"></b></i>${draftMetric(candidate.grade)}</span>`),
-          `${money(candidate.asking_salary_millions)} × ${candidate.asking_years || 1}`
+          `${money(candidate.asking_salary_millions)} × ${candidate.asking_years || 1}`,
+          html(`<span class="retention-actions">${plans ? `<button type="button" data-coach-compare="${escapeAttr(candidate.id)}">His plan</button>` : ""}<button type="button" data-retention-hire="${escapeAttr(candidate.id)}">Hire</button></span>`)
         ],"retention-market") : `<div class="empty">No replacements are currently available.</div>`}
       </section>
     </div>`;
@@ -197,7 +200,10 @@ function wireDashboardPhaseWorkspace(kind, root = els.content) {
     root.querySelector("#staffRetentionResign")?.addEventListener("click", () => resolveStaffRetention("re_sign"));
     root.querySelector("#staffRetentionInterim")?.addEventListener("click", () => resolveStaffRetention("interim"));
     root.querySelectorAll("[data-retention-candidate]").forEach((button) => {
-      button.addEventListener("click", () => replaceExpiringStaff(button.dataset.retentionCandidate));
+      button.addEventListener("click", () => retentionCandidateCard(button.dataset.retentionCandidate));
+    });
+    root.querySelectorAll("[data-retention-hire]").forEach((button) => {
+      button.addEventListener("click", () => replaceExpiringStaff(button.dataset.retentionHire));
     });
   }
 }
@@ -272,26 +278,54 @@ async function resolveStaffRetention(choice) {
   await refreshHome();
 }
 
+// A replacement's name opens his card; only the Hire button, once confirmed, hires.
+async function retentionCandidateCard(candidateId) {
+  const candidates = state.data.staffRetention?.market?.candidates || [];
+  const candidate = candidates.find((row) => row.id === candidateId);
+  if (!candidate) return;
+  const info = await action("coach_card", {...savePayload(), staff_id: candidate.id});
+  if (!info) return;
+  const portraitId = coachPortraitAssignments(candidates).get(staffIdentity(candidate));
+  // The card's own reading of him, not the market row: it has the habits the engine uses (star workload, rotation
+  // depth) and the "in close calls" lines. The market row's asking contract stays on top of it.
+  const staff = {...candidate, ...info.staff};
+  await openPlayerCardOnClipboard({key: `coach:${candidate.id}`, title: `${staffName(candidate)} · Coach Card`, kind: "coach",
+    body: coachProfileCardMarkup(staff, portraitId, {...info, staff}, {candidate: true, context: "Candidate"})});
+}
+
+let retentionHiring = false;   // from the question until the hire is saved: a second click sends nothing
 async function replaceExpiringStaff(candidateId) {
   const room = state.data.staffRetention || {};
   const candidate = (room.market?.candidates || []).find((row) => row.id === candidateId);
-  if (!candidate || !room.window) return;
-  const negotiation = await action("negotiate_staff", {
-    ...savePayload(),
-    team: userTeam(),
-    staff_id: candidate.id,
-    slot: room.window.slot,
-    salary_millions: candidate.asking_salary_millions,
-    years: candidate.asking_years,
-    seed: 7,
-  });
-  if (!negotiation.negotiation?.accepted) {
-    showToast("The replacement declined the offer.", true);
-    return;
+  if (retentionHiring || !candidate || !room.window) return;
+  retentionHiring = true;
+  try {
+    const years = Number(candidate.asking_years || 1);
+    const sure = await askConfirm(`Hire ${candidate.name} as ${staffRoleLabel(room.window.slot)} at ${money(candidate.asking_salary_millions)} a year for ${years} year${years === 1 ? "" : "s"}, replacing ${room.staff?.name || room.window.staff_name}?`,
+      {title: "Hire replacement", confirmLabel: "Hire"});
+    if (!sure) return;
+    const offer = await action("negotiate_staff", {
+      ...savePayload(),
+      team: userTeam(),
+      staff_id: candidate.id,
+      slot: room.window.slot,
+      salary_millions: candidate.asking_salary_millions,
+      years: candidate.asking_years,
+      seed: 7,
+    });
+    const terms = offer.negotiation || {};
+    if (!terms.accepted) {
+      showToast(terms.decision === "reject_budget" ? `${candidate.name}'s salary is over your staff budget.`
+        : terms.decision === "reject_season_limit" ? terms.notes : `${candidate.name} declined the offer.`, true);
+      return;
+    }
+    const hired = await action("hire_staff", { ...savePayload(), negotiation_id: terms.id });
+    const applied = hired.status === "applied";
+    showToast(applied ? `${candidate.name} hired` : hired.result?.notes || rowLabel(hired.status), !applied);
+    await refreshHome();
+  } finally {
+    retentionHiring = false;
   }
-  const hired = await action("hire_staff", { ...savePayload(), negotiation_id: negotiation.negotiation.id });
-  showToast(hired.status === "applied" ? `${candidate.name} hired` : rowLabel(hired.status), hired.status !== "applied");
-  await refreshHome();
 }
 
 const DASHBOARD_ROTATOR_MS = 6500;

@@ -77,6 +77,7 @@ TEAM_MUTATIONS = {
     "respond_user_trade_offer",
     "resolve_staff_retention",
     "set_rotation_minutes",
+    "coach_handover",
     "set_minutes_plan",
     "set_starting_five",
     "submit_free_agent_offer",

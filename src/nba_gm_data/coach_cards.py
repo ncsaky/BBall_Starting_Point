@@ -103,6 +103,7 @@ def coach_card_details(staff, league_staff):
         from .staff import coach_rotation_depth, coach_star_workload, rotation_depth_text, star_workload_text
         descriptions['star_workload'] = f"{star_workload_text(coach_star_workload(staff))} {TRAIT_HELP['star_workload']}"
         descriptions['rotation_depth'] = f"{rotation_depth_text(coach_rotation_depth(staff))} {TRAIT_HELP['rotation_depth']}"
-    return {'staff': {**staff, 'grade': round(grade, 2) if grade is not None else None},
+    from .staff import with_record
+    return {'staff': {**with_record(staff), 'grade': round(grade, 2) if grade is not None else None},
             'averages': averages, 'spreads': spreads, 'peer_values': peer_series,
             'peer_count': len(peers), 'descriptions': descriptions}

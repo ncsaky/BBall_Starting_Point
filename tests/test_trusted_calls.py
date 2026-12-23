@@ -376,6 +376,9 @@ class RealLeagueStaleOfferTests(unittest.TestCase):
         cls.path = Path(cls.tmp.name) / "stale.json"
         create_league_save(ROOT, cls.canonical, "NOP", cls.path, seed=11)
         save = ensure_league_save_defaults(load_save(cls.path), cls.canonical)
+        # The scenario needs buyers who name one player. The coach's view moves your players' minutes, and so their
+        # prices and who asks (PASS81-COACH-PLAN): a buyer that names two rightly stays open about the other.
+        save.pop("coach_view", None)
         board = tx.with_transaction_context(canonical_with_save(cls.canonical, save))
         cls.user = user = save["meta"]["user_team_id"]
         abbrev = tx.team_by_id(board, user)["abbrev"]

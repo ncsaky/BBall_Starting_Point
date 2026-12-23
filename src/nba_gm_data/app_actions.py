@@ -379,7 +379,7 @@ def dispatch_app_action(
 
 # Team-control actions refused while the user is between jobs (job_market.py).
 BETWEEN_JOBS_BLOCKED = {
-    "set_rotation_minutes", "set_minutes_plan", "rotation_plan", "set_starting_five", "set_player_rest", "set_pair_preference", "set_rest_override", "apply_trade", "apply_trade_candidate",
+    "set_rotation_minutes", "set_minutes_plan", "rotation_plan", "coach_handover", "set_starting_five", "set_player_rest", "set_pair_preference", "set_rest_override", "apply_trade", "apply_trade_candidate",
     "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
     "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
@@ -422,6 +422,7 @@ MUTATING_ACTIONS = {
     "set_rotation_minutes",
     "set_minutes_plan",
     "rotation_plan",
+    "coach_handover",
     "set_player_rest",
     "set_pair_preference",
     "set_rest_override",
@@ -552,6 +553,8 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "preview_minutes_plan",
                 "set_minutes_plan",
                 "rotation_plan",
+                "coach_desk",
+                "coach_handover",
                 "set_player_rest",
                 "set_rest_override",
                 "set_team_block",
@@ -867,6 +870,9 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         from .coach_cards import coach_card_details
         staff = context['save'].get('staff_slots', [])
         coach = next((row for row in staff if str(row.get('id')) == str(payload.get('staff_id') or '')), None)
+        if coach is None:   # a candidate on the market: the same card, from the keep-or-replace list
+            from .staff import staff_candidate_by_id
+            coach = staff_candidate_by_id(canonical, context['save'], str(payload.get('staff_id') or '')) or None
         if coach is None:
             raise AppActionError('That coach is no longer available.')
         return coach_card_details(coach, staff)
@@ -1224,6 +1230,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return minutes_plan_action(root, canonical, save_path, payload, apply=True)
     if action == "rotation_plan":
         return rotation_plan_action(root, canonical, save_path, payload)
+    if action == "coach_desk":
+        return coach_desk_action(canonical, save_path, payload)
+    if action == "coach_handover":
+        return coach_handover_action(root, canonical, save_path, payload)
     if action == "team_fit":
         return team_fit_action(root, canonical, save_path, payload)
     if action == "move_fit":
@@ -3507,6 +3517,10 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
     none), so the "Who plays" table and the fit map agree on a newcomer; tonight's injuries still count here."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
+    # "Before" and "after" are the coach's reading of the roster at the same moment (in memory; nothing is saved).
+    from .coach_view import read_current
+    if read_current(active, save, (save.get("meta") or {}).get("user_team_id")):
+        active = canonical_with_save(canonical, save)
     teams_by_id = {team["id"]: team for team in active.get("teams", [])}
     players_by_id = {player.get("id"): player for player in active.get("players", [])}
     moves: dict[str, str] = {}
@@ -3541,8 +3555,10 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
             for player in active.get("players", [])
         ]
         # PASS 6: the GM's minutes as the next game day seeds them for the new roster (the same rule as the fit map).
+        from .coach_view import forecast
         from .save import arrivals_view
         for team_id in involved:
+            after_save = forecast(hypothetical, after_save, team_id)
             after_save = arrivals_view(hypothetical, after_save, team_id)
         after = team_identity_report(hypothetical, after_save)
 
@@ -4635,6 +4651,70 @@ def rotation_plan_action(root: Path, canonical: dict[str, Any], save_path: Path,
     return {"status": "updated", "plan": plan, **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
 
 
+def _coach_desk_team(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]):
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    if team.get("id") != save.get("meta", {}).get("user_team_id"):
+        raise AppActionError("The coach plans your own team only.")
+    from .coach_view import read_current
+    read_current(active, save, team["id"])   # in memory: the same plan the chart shows
+    return save, active, team
+
+
+def coach_desk_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """The coach's plan screen (coach_desk). Reads only. Always: why his plan differs from an average coach's, and what
+    handing him the unlocked minutes would do. With "staff_id": that head coach's plan beside the current one."""
+    from . import coach_desk
+    from .save import rotation_plans, team_head_coach
+    from .staff import staff_candidate_by_id
+
+    save, active, team = _coach_desk_team(canonical, save_path, payload)
+    team_id = team["id"]
+    roster = {player["id"]: player.get("name") for player in active.get("players", []) if player.get("team_id") == team_id}
+    head = team_head_coach(save, team_id)
+    staff_id = str(payload.get("staff_id") or "")
+    coach = head
+    if staff_id and staff_id != str((head or {}).get("id")):
+        coach = staff_candidate_by_id(canonical, save, staff_id, slot="head_coach")
+    if not coach:
+        return {"status": "blocked", "reason": "You have no head coach."}
+    current, yours = rotation_plans(active, save, team_id)
+    theirs = current if coach is head else coach_desk.plan_for(active, save, team_id, coach)
+    after, blocked = coach_desk.hand_over_minutes(active, save, team_id)
+    override = (save.get("rotation_overrides") or {}).get(team_id) or {}
+    locked = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(override)))
+    players = [{"id": pid, "name": name, "current": int(round(current.get(pid, 0))),
+                "coach": int(round(theirs.get(pid, 0))), "yours": int(round(yours.get(pid, 0))),
+                "handover": after.get(pid), "locked": pid in locked} for pid, name in roster.items()]
+    before = "yours" if coach is head else "current"
+    return {
+        "status": "ok",
+        "coach": {"name": coach.get("name"), "current": coach is head},
+        "current_name": (head or {}).get("name"),
+        "players": players,
+        "reasons": coach_desk.reasons(active, save, team_id, coach, roster,
+                                      {row["id"]: row[before] for row in players},
+                                      {row["id"]: row["coach"] for row in players},
+                                      None if coach is head else head),
+        "handover_blocked": blocked,
+        "can_undo": coach_desk.can_undo(save, team_id),
+    }
+
+
+def coach_handover_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """"op" "apply": the coach's split for the unlocked, non-zero players. "undo": the minutes as they were."""
+    from . import coach_desk
+
+    save, active, team = _coach_desk_team(canonical, save_path, payload)
+    op = str(payload.get("op") or "apply")
+    reason = coach_desk.undo(save, team["id"]) if op == "undo" else coach_desk.hand_over(active, save, team["id"])
+    if reason:
+        return {"status": "blocked", "reason": reason}
+    write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
+    return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
+
+
 def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], *,
                         apply: bool) -> dict[str, Any]:
     """Home's win-now / youth slider and its Reset button (minutes_rule.py). Previewing changes nothing."""
@@ -4705,6 +4785,9 @@ def _fit_projection(active: dict[str, Any], save: dict[str, Any], team_id: str, 
         view_active = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
         view_active["players"] = [{**p, "team_id": moves[str(p.get("id"))]} if str(p.get("id")) in moves else p
                                   for p in active.get("players", [])]
+    if view_active is not active:
+        from .coach_view import forecast
+        save = forecast(view_active, save, team_id)
     view = arrivals_view(view_active, save, team_id)
     plan = rotation_plans(view_active, view, team_id)[1]
     roster = [p for p in view_active.get("players", []) if p.get("team_id") == team_id]
@@ -7718,6 +7801,9 @@ def staff_room_payload(canonical: dict[str, Any], save_path: Path, team_query: s
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     team_report = staff_team_report(canonical, save, team_query)
     market = staff_market_report(canonical, save, slot=slot, limit=limit or 30)
+    from .coach_cards import with_star_workload
+    from .staff import with_record
+    market["candidates"] = [with_record(with_star_workload(candidate)) for candidate in market["candidates"]]
     return {"team_report": team_report, "market": market}
 
 

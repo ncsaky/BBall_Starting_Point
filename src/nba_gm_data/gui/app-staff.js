@@ -207,7 +207,7 @@ async function openDashboardStaffNegotiation(staffId) {
     askingSalary,
     askingYears,
     body: `<div class="staff-negotiation-profiles">
-      <section aria-label="Candidate staff card">${coachProfileCardMarkup(candidate, candidatePortraits.get(staffIdentity(candidate)), {...info, staff:candidate}, {candidate:true, context:"Candidate", gradeChange:current ? upgrade : null})}</section>
+      <section aria-label="Candidate staff card">${coachProfileCardMarkup(candidate, candidatePortraits.get(staffIdentity(candidate)), {...info, staff:candidate}, {candidate:true, context:"Candidate", gradeChange:current ? upgrade : null})}${slot === "head_coach" && globalThis.CoachDesk ? CoachDesk.compareButton(candidate.id) : ""}</section>
       ${currentCoach ? `<div class="staff-negotiation-swap" role="img" aria-label="Hire ${escapeAttr(staffName(candidate))} to replace ${escapeAttr(staffName(currentCoach))}" title="Staff replacement"><svg viewBox="0 0 32 28" aria-hidden="true"><path d="M10 24V4m-6 6 6-6 6 6M22 4v20m-6-6 6 6 6-6"/></svg></div><section aria-label="Current staff card">${coachProfileCardMarkup(currentCoach, currentPortraits.get(staffIdentity(currentCoach)), info, {context:"Current coach"})}</section>` : `<p class="staff-negotiation-vacancy">This staff position is vacant.</p>`}
     </div>
     <section class="staff-negotiation-budget" aria-label="Staff budget">

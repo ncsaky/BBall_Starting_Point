@@ -175,6 +175,7 @@ const MULTIPLAYER_MUTATIONS = new Set([
   "respond_user_trade_offer",
   "resolve_staff_retention",
   "set_rotation_minutes",
+  "coach_handover",
   "set_minutes_plan",
   "set_player_rest",
   "set_rest_override",

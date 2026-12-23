@@ -1033,8 +1033,10 @@ document.addEventListener('click',event=>{
 
 // A coach card is as tall as its longer column: a head coach has two more working-style rows than the others.
 function coachCardHeight(card) {
-  const rows = [...(card?.querySelectorAll?.(".coach-profile-traits > div") || [])].map(list => list.children.length);
-  return 282 + Math.max(0, Math.max(3, ...rows) - 3) * 26;   // 30 of it is the symbol key
+  // Each panel: its trait rows past the usual three, plus the "in close calls" lines under them.
+  const extra = [...(card?.querySelectorAll?.(".coach-profile-traits") || [])].map(panel =>
+    Math.max(0, (panel.querySelector("div")?.children.length || 0) - 3) * 26 + panel.querySelectorAll(".coach-profile-record").length * 30);
+  return 282 + Math.max(0, ...extra);   // 30 of it is the symbol key
 }
 
 function clipboardPlayerCardWindows(cardId = null, initialPage = null) {

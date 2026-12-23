@@ -1773,7 +1773,7 @@ function coachProfileCardMarkup(staff, portraitId, info = {}, options = {}) {
     </section>
     <div class="coach-profile-panels">
       <section class="coach-profile-traits"><header>Coaching Traits</header><div>${coachTraitRows(staff.skill_traits || {}, info)}</div></section>
-      <section class="coach-profile-traits"><header>Working Style</header><div>${coachTraitRows(staff.personality_traits || {}, info)}</div></section>
+      <section class="coach-profile-traits"><header>Working Style</header><div>${coachTraitRows(staff.personality_traits || {}, info)}</div>${(info.staff?.id === staff.id ? info.staff.record || staff.record : staff.record)?.map(line => `<p class="coach-profile-record">${escapeHtml(line)}</p>`).join("") || ""}</section>
     </div>
     <div class="pc4-legend pc4-legend-range coach-profile-key" aria-label="What the rating graphs show">
       <span><i class="pc4-key whisker"></i>League range</span><span><i class="pc4-key box"></i>Middle half</span><span><i class="pc4-key median"></i>Median</span><span><i class="pc4-key avg"></i>Role average</span><span><i class="pc4-key dot"></i>This coach</span>

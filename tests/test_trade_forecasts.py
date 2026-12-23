@@ -261,6 +261,11 @@ class TradeForecastTests(unittest.TestCase):
         lost = [r for r in effect["players"] if r["team_id_after"] == "team_min" and r["player_id"] != best["id"]
                 and r["minutes_after"] <= r["minutes_before"] - 2]
         self.assertTrue(lost, "a star arriving should take minutes from someone")
+        # A player still far above the minutes his level earns does not mind: judge only those who would.
+        from nba_gm_data.player_people import expected_minutes, role_target
+        lost = [r for r in lost if (expected := expected_minutes(save, r["player_id"])) is None
+                or role_target(r["minutes_after"], expected) < role_target(r["minutes_before"], expected)]
+        self.assertTrue(lost, "a star arriving should cost someone his role")
         for r in lost:
             self.assertLess(r["after"]["role_satisfaction"], r["before"]["role_satisfaction"])
 

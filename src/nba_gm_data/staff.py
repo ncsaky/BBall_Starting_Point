@@ -354,6 +354,59 @@ def rotation_depth_text(players: float) -> str:
     return f"{style}: about {abs(players):.1f} {more} players a night get real minutes than with an average coach."
 
 
+# Veteran trust and defence-or-scoring (PASS81-COACH-PLAN): close-call habits of the user's coach view only, each -1 to 1
+# (positive: veterans; defence). A coach's stored trait wins.
+#
+# Veteran trust is for made-up coaches only: the real record repeats for a coach who stays with his team, and four
+# coaches who changed teams are too few to show whether it follows the coach (scripts/research/pass81_habits.py).
+# The made-up spread is a design choice, not a measurement.
+VETERAN_TRUST_SPREAD = 0.3
+# Defence or scoring, real coaches: 2021-22 to 2025-26, the slope of a coach's extra minutes on players' earlier-season
+# defensive minus offensive box plus-minus, shrunk, over twice the spread between coaches, then halved; only coaches
+# with three or more measured seasons (scripts/research/pass81_lean.py). The held-out test cannot separate a coach from
+# his team: season to season the lean repeats at .40 with the same coach (68 pairs) and at .36 when the team changed
+# coaches (20 pairs). Half strength is a design choice.
+HEAD_COACH_DEFENSE_LEAN = {
+    "jamahl mosley": 0.38, "mark daigneault": 0.32, "erik spoelstra": 0.23, "rick carlisle": 0.19, "jason kidd": 0.12,
+    "chris finch": 0.11, "steve kerr": 0.04, "ime udoka": 0.04, "quin snyder": 0.03, "taylor jenkins": -0.07,
+    "billy donovan": -0.08, "chauncey billups": -0.1, "jb bickerstaff": -0.14, "will hardy": -0.15,
+    "darko rajakovic": -0.15, "darko rajaković": -0.15, "joe mazzulla": -0.17, "tyronn lue": -0.19,
+    "nick nurse": -0.23, "mike brown": -0.31,
+}
+# Made-up coaches: a design choice.
+DEFENSE_LEAN_SPREAD = 0.4
+
+
+def made_up_coach(staff: dict[str, Any]) -> bool:
+    """Created by the game, not a real person (a real coach the measurements don't cover gets no invented habit).
+    Real coaches carry the same seed source as made-up ones; faces.is_real_staff is what tells them apart."""
+    from .faces import is_real_staff
+    return not is_real_staff(staff) and "src_gameplay_staff_seed_v1" in (staff.get("source_ids") or [])
+
+
+def _close_call_lean(staff: dict[str, Any] | None, trait: str, measured: dict[str, float], spread: float) -> float:
+    if not staff or (staff.get("slot") or staff.get("role")) != "head_coach":
+        return 0.0
+    stored = (staff.get("personality_traits") or {}).get(trait)
+    if stored is not None:
+        return clamp(float(stored), -1.0, 1.0)
+    name = normalize_name(staff.get("name") or "")
+    if name in measured:
+        return measured[name]
+    if not made_up_coach(staff):
+        return 0.0
+    rng = random.Random(f"{trait}:{staff_person_id(staff)}")
+    return round(clamp(rng.gauss(0.0, spread), -1.0, 1.0), 2)
+
+
+def coach_veteran_trust(staff: dict[str, Any] | None) -> float:
+    return _close_call_lean(staff, "veteran_trust", {}, VETERAN_TRUST_SPREAD)
+
+
+def coach_defense_lean(staff: dict[str, Any] | None) -> float:
+    return _close_call_lean(staff, "defense_lean", HEAD_COACH_DEFENSE_LEAN, DEFENSE_LEAN_SPREAD)
+
+
 def initialize_save_staff_slots(canonical: dict[str, Any], seed: int) -> list[dict[str, Any]]:
     slots: list[dict[str, Any]] = []
     evidence = staff_bio_evidence(canonical)
@@ -1327,14 +1380,15 @@ def staff_effect_rows(staff: dict[str, Any]) -> list[dict[str, Any]]:
                        star_workload_text(coach_star_workload(staff))),
             effect_row("Rotation depth", rotation_depth_score(coach_rotation_depth(staff)),
                        rotation_depth_text(coach_rotation_depth(staff))),
+            *close_call_rows(staff),
         ]
     if slot == "offensive_coordinator":
         return [
             effect_row("Coach stars", coordinator_engine_rating(staff), "Average of the three ratings below, the ones the game sim uses (60 = 3 stars, no effect).",
                        stars=coordinator_engine_rating(staff) / 20),
             effect_row("Shot quality", traits.get("shot_quality", grade), "The main offensive coaching effect for any roster."),
-            effect_row("Spacing design", traits.get("spacing_design", grade), "An offensive boost that grows with good shooters on the floor."),
-            effect_row("Creator usage", traits.get("player_usage", grade), "An offensive boost that grows when the team has a true primary creator."),
+            effect_row("Spacing design", traits.get("spacing_design", grade), "An offensive boost from how he spaces the floor."),
+            effect_row("Creator usage", traits.get("player_usage", grade), "An offensive boost from how he uses your ball handlers."),
         ]
     if slot == "defensive_coordinator":
         return [
@@ -1366,6 +1420,31 @@ def staff_effect_rows(staff: dict[str, Any]) -> list[dict[str, Any]]:
             effect_row("Recovery planning", traits.get("recovery_planning", grade), "Shortens recovery and rust windows."),
         ]
     return [effect_row("Staff grade", grade, "General staff quality.")]
+
+
+def close_call_rows(staff: dict[str, Any]) -> list[dict[str, Any]]:
+    """The close-call habits as working-style rows. A habit a coach does not have gets no row. For a real coach the
+    words describe his past record, not a fixed personality."""
+    rows = []
+    real = not made_up_coach(staff)
+    lean = coach_defense_lean(staff)
+    if abs(lean) >= 0.05:
+        if real:
+            text = f"{'Defenders' if lean > 0 else 'Scorers'} have played more on his teams."
+        else:
+            text = f"In close calls he gives {'the better defender' if lean > 0 else 'the better scorer'} the minutes."
+        rows.append(effect_row("Defense or scoring", 50 + 50 * lean, text))
+    trust = coach_veteran_trust(staff)
+    if abs(trust) >= 0.05:
+        rows.append(effect_row("Veteran trust", 50 + 50 * trust,
+                               f"In close calls he gives the {'veteran' if trust > 0 else 'young player'} the minutes."))
+    return rows
+
+
+def with_record(staff: dict[str, Any]) -> dict[str, Any]:
+    """A head coach as the screens show him: his close-call habits in words. Others are unchanged."""
+    lines = [row["description"] for row in close_call_rows(staff)]
+    return {**staff, "record": lines} if lines else staff
 
 
 def coordinator_engine_rating(staff: dict[str, Any]) -> float:

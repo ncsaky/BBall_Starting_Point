@@ -17,14 +17,19 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["fit", "Fit"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["fit", "Fit"], ["coaching", "Coaching"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
   // Another team's page (team-page.js) draws the same chart for a team that is not yours: read-only, with its own rows,
   // morale, and none of your roster moves, minutes rule or payroll.
   let foreign = null;   // {rows, morale}
-  const offered = () => VIEWS.filter(([id]) => (id !== "moves" || (!foreign && movesOpen())) && (id !== "fit" || (!foreign && Boolean(globalThis.FitMap))));
+  const offered = () => VIEWS.filter(([id]) => (id !== "coaching" || (!foreign && globalThis.CoachDesk && mine() && state.data.dashboard?.coach_note && !offHealthy())) && (id !== "moves" || (!foreign && movesOpen())) && (id !== "fit" || (!foreign && Boolean(globalThis.FitMap))));
+  // What is ticked, shown or not: a view this tab does not offer stays ticked for the tab that does.
+  const ticked = () => state.depthViews || ["minutes"];
+  // On the Next game and saved-plan tabs the coach's full-strength plan does not apply, so Coaching is not offered there.
+  // (Not shareMode: that asks current(), which asks this.)
+  const offHealthy = () => ticked().includes("minutes") && !plan() && Boolean(nextPlan() || planList().length) && mine() && scope() !== "healthy";
   // Who to keep (UI notes Dec 11: the Who-to-keep page is gone; its decisions are made here, in the Roster moves line):
   // keep or decline a team option, send a qualifying offer (two-way or standard) or not, re-sign or renounce your own
   // free agents. The items are the game's offseason checklist (June) and Set The Roster (preseason).
@@ -218,7 +223,8 @@
     return `<span class="season-minute-control depth-minutes" title="${escapeAttr(why)}"><label class="season-minute-slider${pinned ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${pct(pinned ? value : low)}%"></b>${extra}</i><input type="range" min="0" max="48" step="1" value="${value}" data-share-player="${escapeAttr(row.id)}" aria-label="Minutes ${item ? `in ${escapeAttr(item.name)}` : "next game"} for ${escapeAttr(row.name || "player")}" aria-valuetext="${escapeAttr(why)}" ${editable ? "" : "disabled"} /></label><output data-share-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-share-release="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${pinned ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
   }
   function scopeBar(editable) {
-    if (!tabsOn()) return "";
+    const desk = mine() && !foreign && globalThis.CoachDesk ? globalThis.CoachDesk.button() : "";
+    if (!tabsOn()) return desk ? `<div class="depth-scope-bar">${desk}</div>` : "";
     const game = nextPlan()?.game;
     const now = scope();
     const lock = editable ? "" : " disabled";
@@ -231,7 +237,7 @@
       ? tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, item.left, " data-depth-plan-left")
       : tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
     return `<div class="depth-scope-bar"><div class="depth-scope" role="tablist" aria-label="Minutes for">${tab("healthy", "Healthy", "Your usual rotation with everyone available")}${game
-      ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}</div>`;
+      ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}${desk}</div>`;
   }
   function scopeTools(lock) {
     if (scope() === "next") {
@@ -936,6 +942,7 @@
       + line("ratings", "Ratings", ratingsLine(row))
       + line("roles", "Roles", rolesLine(row))
       + (foreign || !globalThis.FitMap ? "" : line("fit", "Fit", `<span class="fx-slot" data-fx-slot="${escapeAttr(row.id)}">${fitLineHtml(row.id)}</span>`))
+      + (foreign || noMinutes || offHealthy() || !globalThis.CoachDesk ? "" : line("coaching", "Coach", globalThis.CoachDesk.comparison(row)))
       + line("contracts", "Contract", contractLine(row, seasons))
       + line("stats", "Stats", statsLine(row))
       + line("morale", "Morale", moraleLine(row))
@@ -1104,6 +1111,11 @@
     paintFit();
     try {
       const data = await globalThis.PairFit.setMode(owner, partner, mode);
+      const note = state.data.dashboard?.coach_note;
+      if (data?.status === "updated" && note?.ids?.includes(owner) && note.ids.includes(partner)) {
+        note.mode = mode;
+        globalThis.CoachDesk?.refresh();
+      }
       if (state.pairFit === fit && data?.teammates) { fit.data = data; paintFit(); }
     } catch (error) {
       mate.mode = before;
@@ -1257,7 +1269,7 @@
     const decideKey = `${state.currentSave || ""}|${state.home?.save?.phase || ""}`;
     if (!foreign && openDecisions().length && state.depthDecideShown !== decideKey) {
       state.depthDecideShown = decideKey;
-      if (!current().includes("moves")) state.depthViews = [...current(), "moves"];
+      if (!current().includes("moves")) state.depthViews = [...ticked(), "moves"];
     }
     const shown = current();
     if (state.pairFit && !rows.some((row) => String(row.id) === String(state.pairFit.id))) state.pairFit = null;   // traded or released
@@ -1409,7 +1421,8 @@
     if (!offered().some(([id]) => id === view)) return;
     const shown = current();
     const adding = !shown.includes(view);
-    state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
+    const kept = ticked().filter((id) => id !== view);
+    state.depthViews = adding ? [...kept, view] : kept;
     if (adding && view === "outlook") fillOutlook();
     if (adding && view === "injury") fillInjuryRisk();
     if (adding && view === "moves") loadRoom();
@@ -1876,6 +1889,7 @@
       if (event.target.closest?.("[data-pf-clear]")) { clearFit(); return; }
       const modeButton = event.target.closest?.("[data-pf-mode]");
       if (modeButton) { setPair(modeButton.dataset.pfOwner, modeButton.dataset.pfPartner, modeButton.dataset.pfMode); return; }
+      if (event.target.closest?.("[data-coach-desk]")) { globalThis.CoachDesk.open(); return; }
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-scout]")) { openPlayerFinderModal({scouting: true}).catch(error => showToast(error.message, true)); return; }

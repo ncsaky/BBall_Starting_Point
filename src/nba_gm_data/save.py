@@ -367,7 +367,7 @@ def initialize_new_career_runtime(canonical, save, start_date, seed):
         remap_fantasy_opening_night_injuries(canonical, save)
     initialize_protection(save, canonical)
     active = canonical_with_save(canonical, save)
-    if reassess_ai_roles(active, save, start_date):
+    if refresh_roles(active, save, start_date):
         apply_save_rotation_projection(active, save)
     refresh_team_plans(active, save, start_date)
     refresh_roster_cutdowns(canonical, save, apply_ai=False)
@@ -2630,7 +2630,7 @@ def advance_lifecycle_to(
             events.extend(month_events)
             if month_events:
                 active = canonical_with_save(canonical, save)
-        if reassess_ai_roles(active, save, day, calendar=development):
+        if refresh_roles(active, save, day, calendar=development):
             apply_save_rotation_projection(active, save)
         from .team_planning import refresh_team_plans
         refresh_team_plans(active, save, day)
@@ -2998,7 +2998,7 @@ def advance_save_day(
         runtime_canonical = play_day_games(root, canonical, save, current, target, effective_seed,
                                            scheduled_games_between(root, save, current, target))
         new_development_events = process_development_months(runtime_canonical, save, current, target, effective_seed)
-        if reassess_ai_roles(runtime_canonical, save, target):
+        if refresh_roles(runtime_canonical, save, target):
             apply_save_rotation_projection(runtime_canonical, save)
     set_save_date_phase(save, target)
     expire_user_trade_offers_after_deadline(save, target)
@@ -3125,7 +3125,7 @@ def advance_save_day(
         refresh_roster_cutdowns(canonical, save)
     if roles_roster_before != (save.get("roster_overrides") or {}):
         role_active = canonical_with_save(canonical, save)
-        if reassess_ai_roles(role_active, save, target, calendar=False):
+        if refresh_roles(role_active, save, target, calendar=False):
             apply_save_rotation_projection(role_active, save)
     dedupe_save_event_lists(save)
     # Players of the Week and Month (news only; reads stored box scores, draws nothing).
@@ -6146,6 +6146,8 @@ def rotation_slice(root: str | Path, active: dict[str, Any], save: dict[str, Any
     fields and the same functions as team_dashboard's roster rows; the page merges them into its rows by id."""
     from .rotation_plans import applicable_plans, plans_of, pregame
     save.setdefault("starting_lineups", {})   # the chart's view shares it: a five it saves is the save's
+    from .coach_view import read_current
+    read_current(active, save, team_id)
     chart = chart_health_view(save, team_id, active)   # display only: stale rests over, newcomers' minutes
     chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
@@ -6254,6 +6256,10 @@ def team_dashboard(
     # meters don't silently fall back to zero after a dashboard mutation.
     from .transactions import with_transaction_context
 
+    from .coach_view import read_current   # the chart shows the coach's plan for the roster and coach of today
+    if read_current(active, save, team["id"]):
+        active = canonical_with_save(canonical, save)
+        should_write = should_write or persist_repairs
     active = with_transaction_context(active)
     # The chart's numbers: a coach's rest whose game is played is over (display only; the engine reads the save).
     save.setdefault("starting_lineups", {})   # the chart's view shares it: a five it saves is the save's
@@ -6373,7 +6379,7 @@ def team_dashboard(
     )
     staff_budget_max = staff_budget_for_team(canonical, team["id"])
     staff_budget_spend = sum(staff_budget_salary(slot) for slot in team_staff_slots)
-    return {
+    dashboard = {
         "team": team,
         "current_date": save.get("state", {}).get("current_date"),
         "phase": save.get("state", {}).get("phase"),
@@ -6502,6 +6508,10 @@ def team_dashboard(
         "rating_tertiles": display_rating_tertiles(active),
         "pending_counts": pending_counts(save),
     }
+    if team["id"] == (save.get("meta") or {}).get("user_team_id"):
+        from .coach_advice import rotation_note
+        dashboard["coach_note"] = rotation_note(save, team["id"], dashboard["rotation"])
+    return dashboard
 
 
 def team_place_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
@@ -9456,6 +9466,7 @@ def ai_role_targets(
     canonical: dict[str, Any], roster: list[dict[str, Any]], priors: dict[str, float],
     *, opening_workloads: dict[str, float] | None = None, newcomers: frozenset[str] | set[str] = frozenset(),
     star_workload: float = 0.0, development: dict[str, float] | None = None, rotation_depth: float = 0.0,
+    priority_weights: tuple[float, float, float] | None = None, priority_shifts: dict[str, float] | None = None,
 ) -> tuple[dict[str, float], list[str]]:
     """Build a healthy two-deep rotation from current, workload-neutral skills. development: the coach's extra
     priority for young high picks on this team (development_minutes_priority)."""
@@ -9502,7 +9513,8 @@ def ai_role_targets(
         from .input_estimator import _position
         centres = frozenset(p["id"] for p in roster if _position(p) == "big")
         return ai_coach_workloads(attrs, groups[0], opening_workloads, newcomers, star_workload, development,
-                                  rotation_depth, centres=centres), selected
+                                  rotation_depth, centres=centres, priority_weights=priority_weights,
+                                  priority_shifts=priority_shifts), selected
     desired = {p["id"]: 0.0 for p in roster}
     for first, second in zip(*groups):
         if first and second:
@@ -9594,6 +9606,7 @@ def ai_coach_workloads(
     newcomers: frozenset[str] | set[str] = frozenset(), star_workload: float = 0.0,
     development: dict[str, float] | None = None, rotation_depth: float = 0.0,
     centres: frozenset[str] | set[str] = frozenset(),
+    priority_weights: tuple[float, float, float] | None = None, priority_shifts: dict[str, float] | None = None,
 ) -> dict[str, float]:
     """Plan a team's minutes across positions, with short stints for the tail.
 
@@ -9610,8 +9623,9 @@ def ai_coach_workloads(
     # aside a large block of minutes for a dedicated backup at each position.
     def priority(pid: str) -> float:
         player = attrs[pid]
-        return (opening_workloads[pid] + .35 * player["overall"] + .26 * player["creation"]
-                + .48 * player["stamina"])
+        overall, creation, stamina = priority_weights or (.35, .26, .48)
+        return (opening_workloads[pid] + overall * player["overall"] + creation * player["creation"]
+                + stamina * player["stamina"])
 
     # A newcomer's carried-over workload was earned behind another team's depth
     # chart. It must not lift him into rotation minutes here when he is clearly
@@ -9628,7 +9642,16 @@ def ai_coach_workloads(
         return priority(pid) - min(opening_workloads[pid], ROTATION_TALENT_PENALTY * shortfall) + development.get(pid, 0.0)
 
     curve = star_workload_curve(star_workload, rotation_depth)
-    order = balance_centre_minutes(sorted(attrs, key=lambda pid: (-guarded(pid), pid)), attrs, centres, curve)
+    order = sorted(attrs, key=lambda pid: (-guarded(pid), pid))
+    if priority_shifts is None:
+        order = balance_centre_minutes(order, attrs, centres, curve)
+    else:
+        # The user's coach view: the centre balance is settled once, on the average coach's order and curve, and this
+        # coach's own differences are added on top. Balanced per coach, a half-point nudge could flip which centre sits.
+        values = sorted((guarded(pid) for pid in order), reverse=True)
+        balanced = balance_centre_minutes(order, attrs, centres, AI_ROTATION_CURVE)
+        standing = {pid: value + priority_shifts.get(pid, 0.0) for pid, value in zip(balanced, values)}
+        order = sorted(balanced, key=lambda pid: -standing[pid])
     desired = dict.fromkeys(order, 0.0)
     desired.update(zip(order, curve))
     for pid in starters:
@@ -9743,6 +9766,14 @@ def star_workload_curve(star_workload: float = 0.0, rotation_depth: float = 0.0)
 def team_head_coach(save: dict[str, Any], team_id: str | None) -> dict[str, Any] | None:
     return next((slot for slot in save.get("staff_slots") or []
                  if slot.get("team_id") == team_id and slot.get("slot") == "head_coach"), None)
+
+
+def refresh_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, *, calendar: bool = True) -> list[str]:
+    """The simulation's role pass: computer teams' roles (reassess_ai_roles) and, on the same dates, the user's teams'
+    coach views (coach_view), which are kept apart from the roles that price trades. Returns the teams to rebuild."""
+    from .coach_view import refresh_coach_views
+    viewed = refresh_coach_views(active, save, stamp, calendar=calendar)
+    return viewed + reassess_ai_roles(active, save, stamp, calendar=calendar)
 
 
 def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, *, calendar: bool = True) -> list[str]:
@@ -9963,6 +9994,7 @@ def _rotation_memo_key(canonical: dict[str, Any], save: dict[str, Any], team_id:
             [player_unavailable_for_rotation(health_by_player.get(pid)) for pid in ids],  # the only health fact read
             [recommendations.get(pid) for pid in ids], [baselines.get(pid) for pid in ids],
             (save.get("ai_role_state") or {}).get(team_id), team_id in human_controlled_team_ids(save),
+            (save.get("coach_view") or {}).get(team_id),
             (save.get("meta") or {}).get("season"), save_active_contract_season(save),
             ((save.get("team_plans") or {}).get(team_id) or {}).get("window_phase"),
             next((slot for slot in save.get("staff_slots") or []
@@ -9978,6 +10010,14 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
     recommendations = save.get("rotation_recommendations") or {}
     baselines = save.get("rotation_baselines") or {}
     ai_role = (save.get("ai_role_state") or {}).get(team_id) if team_id not in human_controlled_team_ids(save) else None
+    # The user's automatic plan is his coach's current view, taken as the planned minutes the way a computer team's roles
+    # are (PASS81-COACH-PLAN). Saved minutes and rules never reach this function; a save without a view is as before.
+    view = None
+    arrival_roles = baselines
+    if team_id in human_controlled_team_ids(save):
+        view = ((save.get("coach_view") or {}).get(team_id) or {}).get("roles")
+        if view:
+            baselines = {**baselines, **view}
     if ai_role and ai_role.get("version") != 1:
         ai_role = None
     active_season = str((save.get("meta") or {}).get("season") or save_active_contract_season(save))
@@ -10015,19 +10055,22 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
     available = [row for row in rows if not row["unavailable"]]
     if not available:
         return {row["player"]["id"]: 0.0 for row in rows}
-    if ai_role and len(available) == 5:
+    planned = bool(ai_role or view)   # baseline is the planned minutes, not an input to the older weighting below
+    if planned and len(available) == 5:
         available_ids = {row["player"]["id"] for row in available}
         return {row["player"]["id"]: 48.0 if row["player"]["id"] in available_ids else 0.0 for row in rows}
     available.sort(key=lambda row: (row["score"], row["baseline"], row["overall"], row["player"].get("name", "")), reverse=True)
     desired_count = min(len(available), max(9, min(11, sum(1 for row in available if row["baseline"] >= 8.0))))
     selected_ids = {row["player"]["id"] for row in available[:desired_count]}
-    if ai_role:
+    if view:   # no cut to 9-11 players: the coach already chose who plays
+        selected_ids = {row["player"]["id"] for row in available if row["baseline"] > 0}
+    elif ai_role:
         selected_ids.update(row["player"]["id"] for row in available if row["baseline"] > 0)
     for row in available:
         rec = row.get("recommendation") or {}
         if float(rec.get("target_minutes") or 0.0) > 0 or (row.get("first_season_rookie") and 0 < int(row.get("rookie_pick") or 0) <= 10):
             selected_ids.add(row["player"]["id"])
-    if len(selected_ids) < min(8, len(available)):
+    if not view and len(selected_ids) < min(8, len(available)):
         selected_ids.update(row["player"]["id"] for row in available[: min(8, len(available))])
     allocation_rows: list[dict[str, Any]] = []
     for rank, row in enumerate(available, start=1):
@@ -10044,8 +10087,8 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
             desired = requested + coach_adjustment
         maximum = rotation_rank_cap(rank, row["overall"], bool(rec))
         minimum = rotation_rank_floor(rank, row["baseline"], row["overall"])
-        if ai_role and not rec:
-            desired = row["baseline"] or (6.0 if len(selected_ids) <= 9 else 0.0)
+        if planned and not rec:
+            desired = row["baseline"] or (6.0 if len(selected_ids) <= (7 if view else 9) else 0.0)
             maximum = max(maximum, desired)
             minimum = min(minimum, desired)
             if len(available) <= 7:
@@ -10053,7 +10096,11 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
         rookie_pick = int(row.get("rookie_pick") or 0)
         if row.get("first_season_rookie") and 0 < rookie_pick <= 10:
             rookie_floor = 20.0 if rookie_pick <= 5 else 17.0
-            rookie_floor = min(row["baseline"], rookie_floor)
+            # Under a coach view the floor still rests on the role he arrived with: the coach can't bench him outright.
+            rookie_floor = min(float(arrival_roles.get(player["id"], row["baseline"]) or 0.0) if view
+                               else row["baseline"], rookie_floor)
+            if view:
+                desired = max(desired, rookie_floor)
             maximum = max(maximum, rookie_floor)
             minimum = max(minimum, rookie_floor)
         if rec:
@@ -10068,7 +10115,7 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
             }
         )
     if any(row["unavailable"] for row in rows):
-        fill_vacated_minutes(canonical, save, team_id, rows, allocation_rows, ai_role=bool(ai_role), fill_out=fill_out)
+        fill_vacated_minutes(canonical, save, team_id, rows, allocation_rows, ai_role=planned, fill_out=fill_out)
     allocation = bounded_minutes_allocation(allocation_rows, 240.0)
     row_limits = {row["player_id"]: row for row in allocation_rows}
     recommended_ids = {row["player"]["id"] for row in rows if row.get("recommendation")}

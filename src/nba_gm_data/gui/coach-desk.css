@@ -1,0 +1,77 @@
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="coaching"] .depth-line[data-depth-show="coaching"] {display:flex;}
+.cd-delta {display:inline-flex; align-items:baseline; gap:9px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.cd-delta b, .cd-notice {color:#a9dbff;}
+.cd-notice {margin-left:9px; border-left:1px solid #ffffff50; padding-left:9px;}
+#coach-desk {
+  color-scheme:dark; color:#f5f8fc; background:#112132 !important;
+  border:1px solid #ffffff36; border-radius:16px; width:min(940px,95vw); max-height:92vh;
+  box-sizing:border-box; padding:0; margin:auto; font:var(--gm-weight-regular) 14px/1.45 var(--gm-font,system-ui);
+  box-shadow:0 25px 90px #0006; overflow:auto; overscroll-behavior:contain; text-align:left;
+}
+#coach-desk::backdrop {background:#040f1d94; backdrop-filter:blur(5px);}
+#coach-desk header {display:flex;align-items:center;gap:18px;padding:14px 24px; background:#ffffff05;}
+#coach-desk header {border-bottom:1px solid #ffffff26;}
+#coach-desk .cd-status {padding:8px 24px;background:#091b2a;color:#ccdeee;font-size:13px;}
+#coach-desk h2,#coach-desk h3,#coach-desk h4, #coach-desk p {margin:0;line-height:1.35;}
+#coach-desk h2 {font-size:19px;}
+#coach-desk h3 {font-size:21px;letter-spacing:-.45px;}
+#coach-desk h4 {font-size:13px;color:#c8def3;margin:20px 0 6px;}
+#coach-desk p {color:#d0deeb;margin:9px 0 14px;}
+#coach-desk small {display:block;color:#afc3d6;font-size:12px;}
+#coach-desk header label + button[data-cd-close] {margin-left:0;}
+#coach-desk header label {margin-left:auto;font-size:13px;color:#d0deeb;}
+#coach-desk :is(button,select) {font:var(--gm-weight-semibold) 13px var(--gm-font,system-ui);padding:9px 12px;border:1px solid #ffffff36;border-radius:7px;background:#ffffff0e;color:inherit;cursor:pointer;}
+#coach-desk select {margin-left:8px;background:#203448;}
+#coach-desk button[data-cd-close] {margin-left:auto;padding:2px 8px;font-size:22px;border:0;background:transparent;}
+#coach-desk button:is([data-cd-approve],[data-cd-apply],[data-cd-preview]) {background:#aad9ff;color:#10253a;}
+#coach-desk button:hover {filter:brightness(1.2);text-decoration:underline;}
+#coach-desk button:disabled {opacity:.5;}
+#coach-desk .cd-actions {display:flex;gap:8px;margin:20px 0 14px;}
+#coach-desk .cd-content {display:grid;grid-template-columns: minmax(0,.94fr) minmax(0,1.06fr);}
+#coach-desk section {padding:22px 24px;min-width:0;}
+#coach-desk section+section {border-left:1px solid #ffffff26;}
+#coach-desk.cd-one {width:min(620px,95vw);}
+#coach-desk.cd-one .cd-content {grid-template-columns:1fr;}
+#coach-desk .cd-status[hidden] {display:none;}
+#coach-desk .cd-why {list-style:none; margin:8px 0 12px; padding:0; color:#d0deeb; font-size:13px;}
+#coach-desk .cd-why b {color:#f5f8fc; margin-right:6px;}
+#coach-desk thead button {border:0; background:transparent !important; padding:0; font:inherit; color:#dbe8f5 !important; border-radius:0;}
+#coach-desk thead button[aria-sort="descending"]::after {content:" \25BE"; color:#fff;}
+#coach-desk thead button[aria-sort="ascending"]::after {content:" \25B4"; color:#fff;}
+#coach-desk table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px;}
+#coach-desk :is(th,td) {padding:4px 5px; text-align:center; vertical-align:middle !important; font-weight:var(--gm-weight-regular);}
+#coach-desk table th {background:transparent !important; color:#e5edf7 !important; text-transform:none; letter-spacing:normal; font-size:13px; position:static; box-shadow:none;}
+#coach-desk th:first-child {text-align:left;}
+#coach-desk thead th {color:#c1d2e3 !important;font-weight:var(--gm-weight-semibold);font-size:12px !important;border-bottom:2px solid #090f19 !important;
+  background:#20364b !important;box-shadow:none !important;padding:5px !important;text-align:center !important;}
+#coach-desk thead th:first-child {text-align:left !important;}
+#coach-desk tbody :is(th,td) {border-bottom:1px solid #ffffff20 !important;}
+#coach-desk tbody tr:nth-child(even) {background:#b5cdea0b;}
+#coach-desk tbody tr:hover {background:#2a4560 !important;}
+#coach-desk tbody tr:hover :is(th,td) {background:transparent !important;}
+#coach-desk td strong {color:#b3deff;font-size:17px;}
+#coach-desk .cd-plan :is(td,th) {padding:3px 4px;}
+#coach-desk .cd-plan td:nth-child(3) {width:23%;}
+#coach-desk .cd-track {display:block;height:5px;position:relative;background:#ffffff18;}
+#coach-desk .cd-track i {display:block;height:100%;background:#81bde9;}
+#coach-desk .cd-track b {display:block;position:absolute;top:-3px;width:2px;height:11px;background:white;}
+#coach-desk .cd-locked .cd-track i {background:var(--gm-accent,#7cc0ff);}
+#coach-desk .cd-lockmark {color:var(--gm-accent,#7cc0ff); font-size:12px;}
+#coach-desk .cd-up {color:#9ed8ff;}
+#coach-desk .cd-down {color:#ffc594;}
+@media(max-width:850px) {
+  #coach-desk .cd-content {grid-template-columns:1fr;}
+  #coach-desk header {flex-wrap:wrap;gap:8px;}
+  #coach-desk section+section {border:0;border-top:1px solid #ffffff26;}
+}
+.cd-compare {display:block; width:100%; margin-top:8px; padding:9px 12px; border:1px solid #ffffff55; border-radius:7px; background:#203448; color:#f5f8fc; font:var(--gm-weight-semibold) 13px var(--gm-font,system-ui); cursor:pointer;}
+.cd-compare:hover {background:#2d4a66; text-decoration:underline;}
+.coach-profile-record {margin:0; padding:7px 10px; font-size:13px; border-top:1px solid #ffffff1f;}
+/* Keep-or-replace: the replacements table gives the fourth column (his plan, hire) room. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(1) {width:34% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(2) {width:22% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(3) {width:20% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(4) {width:24% !important;}
+.staff-retention-market .retention-actions {display:flex; justify-content:flex-end; gap:8px;}
+html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button {display:inline-block !important; padding:4px 10px !important; border:1px solid #ffffff55 !important; border-radius:7px !important; background:#203448 !important; color:#f5f8fc !important; font-weight:var(--gm-weight-semibold) !important; cursor:pointer;}
+html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button:hover {background:#2d4a66 !important; text-decoration:underline;}

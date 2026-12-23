@@ -74,7 +74,7 @@ test('the depth chart carries the decisions: in the Roster moves line, and a gro
   assert.match(depth, /<details class="depth-two depth-decisions"/);
   assert.match(depth, /Your free agents<b>\$\{list\.length\}<\/b>/);
   // Roster moves is ticked once a phase while decisions wait, so they are in view.
-  assert.match(depth, /if \(!current\(\)\.includes\("moves"\)\) state\.depthViews = \[\.\.\.current\(\), "moves"\];/);
+  assert.match(depth, /if \(!current\(\)\.includes\("moves"\)\) state\.depthViews = \[\.\.\.ticked\(\), "moves"\];/);
   // A player with nothing to decide gets no line when only the decisions open it.
   assert.match(depth, /if \(!cutdownOpen\(\)\) return decided;/);
   // Each button runs the same decision the page ran.
