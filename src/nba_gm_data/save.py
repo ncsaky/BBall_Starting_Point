@@ -10062,9 +10062,12 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
     available.sort(key=lambda row: (row["score"], row["baseline"], row["overall"], row["player"].get("name", "")), reverse=True)
     desired_count = min(len(available), max(9, min(11, sum(1 for row in available if row["baseline"] >= 8.0))))
     selected_ids = {row["player"]["id"] for row in available[:desired_count]}
-    if view:   # no cut to 9-11 players: the coach already chose who plays
+    # With everyone he planned for available, the coach already chose who plays: no cut to 9-11. With one of them out,
+    # the computer coach's selection and fill rule apply, or the few he named would share all the absent minutes.
+    short_handed = bool(view) and any(row["unavailable"] and view.get(row["player"]["id"], 0) > 0 for row in rows)
+    if view and not short_handed:
         selected_ids = {row["player"]["id"] for row in available if row["baseline"] > 0}
-    elif ai_role:
+    elif planned:
         selected_ids.update(row["player"]["id"] for row in available if row["baseline"] > 0)
     for row in available:
         rec = row.get("recommendation") or {}
@@ -10088,7 +10091,7 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
         maximum = rotation_rank_cap(rank, row["overall"], bool(rec))
         minimum = rotation_rank_floor(rank, row["baseline"], row["overall"])
         if planned and not rec:
-            desired = row["baseline"] or (6.0 if len(selected_ids) <= (7 if view else 9) else 0.0)
+            desired = row["baseline"] or (6.0 if len(selected_ids) <= (7 if view and not short_handed else 9) else 0.0)
             maximum = max(maximum, desired)
             minimum = min(minimum, desired)
             if len(available) <= 7:
@@ -10115,7 +10118,10 @@ def _team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], t
             }
         )
     if any(row["unavailable"] for row in rows):
-        fill_vacated_minutes(canonical, save, team_id, rows, allocation_rows, ai_role=planned, fill_out=fill_out)
+        # Under a coach view a man with a set target stays at it: the absent minutes go to the others.
+        held = {row["player"]["id"] for row in rows
+                if view and float((row["recommendation"] or {}).get("target_minutes") or 0.0) > 0}
+        fill_vacated_minutes(canonical, save, team_id, rows, allocation_rows, ai_role=planned, fill_out=fill_out, held=held)
     allocation = bounded_minutes_allocation(allocation_rows, 240.0)
     row_limits = {row["player_id"]: row for row in allocation_rows}
     recommended_ids = {row["player"]["id"] for row in rows if row.get("recommendation")}
@@ -10171,6 +10177,7 @@ def absence_fill_profile(row: dict[str, Any], healthy: float, cap: float = 42.0)
 def fill_vacated_minutes(
     canonical: dict[str, Any], save: dict[str, Any], team_id: str | None, rows: list[dict[str, Any]],
     allocation_rows: list[dict[str, Any]], *, ai_role: bool, fill_out: dict[str, dict[str, float]] | None = None,
+    held: set[str] | None = None,
 ) -> None:
     """Raise the available players' desired minutes, in place, to play the minutes of the unavailable ones."""
     from .absence_fill import coach_fill, mark_starters
@@ -10197,7 +10204,10 @@ def fill_vacated_minutes(
               if absent_minutes.get(row["player"]["id"], 0.0) > 0]
     if vacated <= 0.5 or not absent:
         return
-    candidates = [absence_fill_profile(row, healthy[row["player"]["id"]]) for row in available]
+    candidates = [absence_fill_profile(row, healthy[row["player"]["id"]]) for row in available
+                  if row["player"]["id"] not in (held or ())]
+    if not candidates:
+        return
     mark_starters(candidates, absent)
     phase = ((save.get("team_plans") or {}).get(team_id) or {}).get("window_phase")
     coach = next((slot for slot in save.get("staff_slots") or []

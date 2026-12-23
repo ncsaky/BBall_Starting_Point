@@ -192,6 +192,63 @@ class CoachViewTest(unittest.TestCase):
         self.assertEqual(plan[out], 0)
         self.assertEqual(self.save["coach_view"], view)
 
+    def test_short_handed_uses_as_many_men_as_a_computer_coach(self):
+        def opening(code):
+            with tempfile.TemporaryDirectory() as folder:
+                return S.create_league_save(ROOT, self.canonical, code, Path(folder) / "s.json", seed=5)
+
+        def rotation(plan):   # men with real minutes; a computer coach also hands out token stints, his own plan does not
+            return sum(1 for minutes in plan.values() if minutes >= 8)
+
+        elsewhere = opening("BOS")
+        for code in ("GSW", "WAS", "MIN", "OKC"):
+            save = opening(code)
+            active = S.canonical_with_save(self.canonical, save)
+            team = save["meta"]["user_team_id"]
+            ids = {p["id"] for p in active["players"] if p.get("team_id") == team}
+            view = save["coach_view"][team]["roles"]
+            regulars = sorted(ids, key=lambda pid: (view.get(pid, 0), pid), reverse=True)
+            for count in (1, 2, 4):
+                with self.subTest(team=code, out=count):
+                    out = regulars[:count]
+                    extra = [{"player_id": pid, "availability_status": "out", "days_left": 10} for pid in out]
+                    plans = []
+                    for source in (save, elsewhere):   # the same roster under your coach, then as a computer team
+                        hurt = copy.deepcopy(source)
+                        hurt["health_states"] = [h for h in hurt["health_states"] if h.get("player_id") not in ids] + extra
+                        plans.append(S.team_rotation_projection(S.canonical_with_save(self.canonical, hurt), hurt, team,
+                                                                integer=True))
+                    mine, computer = plans
+                    self.assertEqual(sum(mine.values()), 240)
+                    self.assertTrue(all(mine[pid] == 0 for pid in out))
+                    self.assertLessEqual(max(mine.values()), 42)
+                    self.assertGreaterEqual(rotation(mine), rotation(computer) - 1)
+
+    def test_saved_minutes_locks_and_zeroes_hold_with_players_out(self):
+        self.heal()
+        ids = [pid for pid, _ in sorted(self.plan().items(), key=lambda item: (item[1], item[0]), reverse=True)]
+        saved = {pid: (24 if i < 10 else 0) for i, pid in enumerate(ids)}
+        self.save.setdefault("rotation_overrides", {})[self.team] = saved
+        self.save.setdefault("rotation_locked_player_ids", {})[self.team] = ids[2:5]
+        self.save["health_states"] += [{"player_id": pid, "availability_status": "out", "days_left": 10}
+                                       for pid in ids[:2]]
+        plan = self.plan()
+        # Tonight's rule for covering absences decides what the others gain; his coach's view has no say in it.
+        self.assertEqual(plan, self.plan({k: v for k, v in self.save.items() if k != "coach_view"}))
+        self.assertTrue(all(plan[pid] >= 24 for pid in ids[2:5]))
+        self.assertTrue(all(plan[pid] == 0 for pid in ids[:2] + ids[10:]))
+        self.assertEqual(self.save["rotation_overrides"][self.team], saved)
+
+    def test_a_set_target_stays_with_players_out(self):
+        self.heal()
+        ranked = sorted(self.plan().items(), key=lambda item: (item[1], item[0]), reverse=True)
+        target, others = ranked[0][0], [pid for pid, _ in ranked[1:5]]
+        self.save.setdefault("rotation_recommendations", {})[target] = {
+            "player_id": target, "team_id": self.team, "target_minutes": 24.0, "coach_commitment": 0.68}
+        self.save["health_states"] += [{"player_id": pid, "availability_status": "out", "days_left": 10}
+                                       for pid in others]
+        self.assertTrue(24 <= self.plan()[target] <= 28)
+
     def test_trade_arrival_is_ranked_on_the_next_date(self):
         other = max((p for p in self.active["players"] if p.get("team_id") != self.team and p.get("team_id")),
                     key=lambda p: S.player_attribute_summary(self.active, p["id"])["overall"])
