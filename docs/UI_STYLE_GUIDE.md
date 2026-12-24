@@ -405,6 +405,14 @@ its sections share the page's width and height. The rules live in `gui/full-page
   sheet restyles every tab list as the large house tab tray.
 - Home's own style sheet is `gui/home-pass.css` (loads after `card-pages.css`).
 
+## Your team (user, 2026-12-23, chosen in Palate; replaces the older depth chart rules for your own team)
+- The five starters are cards across the top: photo, overall, minutes slider, then one short row per ticked box. A fact stands at the same height on all five.
+- The bench is one table under them, grouped Guards, Wings, Bigs. Every ticked box is a column, and every heading sorts: highest, lowest, back to the groups. Sorted, the group names stay beside each player.
+- The same tick boxes drive both. Real tick boxes, no rows of pill buttons.
+- Title, plans, boxes and links stay put; cards and table scroll together. Links are underlined words; only Set minutes is a white button, and only with a change waiting.
+- A new fact is added in both places in `team-floor.js`: a row in `card()` and a column in `columns()`.
+- Another team's page keeps the earlier chart.
+
 ## The Trade Room (user, 2026-12-23, chosen in Palate; replaces the older trade room rules here)
 
 - One page: Builder, Finder, Offers, Pocketed. A tab for each team on top, one large list, one tall payroll chart on the right, the deal in a drawer, the buttons in one bar that never move.

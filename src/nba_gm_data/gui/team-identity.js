@@ -86,6 +86,7 @@
       if (!data?.identity) { slot.hidden = true; continue; }
       const depth = slot.closest(".depth"), chart = depth?.querySelector(".depth-body");
       slot.hidden = false;
+      if (chart?.contains?.(slot)) continue;   // your team's page scrolls it with the bench: it never takes their room
       const starters = chart?.querySelector(".depth-starters");
       if (chart && chart.scrollHeight > chart.clientHeight + 1 && chart.clientHeight < (starters?.offsetHeight || 0) + BENCH_ROOM) slot.hidden = true;
       watch(depth);
