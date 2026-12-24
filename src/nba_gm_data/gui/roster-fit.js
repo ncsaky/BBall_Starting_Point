@@ -127,7 +127,7 @@
     const payload = {player_id: id};
     const fitPayload = {adding: [id], focus: [id], swaps: false};
     let data = cached(payload), fit;
-    const paint = () => { if (host.isConnected && data) host.innerHTML = pageBody(data, fit); };
+    const paint = () => { if (host.isConnected && data) host.innerHTML = (host.matches?.(".px-fit") && globalThis.PlayerStrip?.fitBody || pageBody)(data, fit); };
     if (data && !globalThis.FitMap) { fit = null; paint(); return; }
     setTimeout(() => {
       if (!host.isConnected) return;

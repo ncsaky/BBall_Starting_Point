@@ -5,6 +5,10 @@
    These are the values the glass look already used most, named once: not a new look. New rules use them; old rules
    move onto them as each page is rebuilt. Don't add a literal size, colour, corner or timing to a stylesheet when one
    of these fits. */
+/* The player card's font (the user's choice, Dec 2026). It ships with the game, so nothing is fetched from the web.
+   License: assets/fonts/InterTight-OFL.txt. */
+@font-face { font-family: "Inter Tight"; src: url("/assets/fonts/InterTight.ttf") format("truetype"); font-weight: 100 900; font-display: block; }
+
 :root {
   /* ---- Type. Nothing under 11px. Bold: headings, lead numbers, table headings. Semibold: names and labels.
      Regular: values and row text. No italic anywhere. */
@@ -20,6 +24,11 @@
   --gm-weight-regular: 400;
   --gm-weight-semibold: 600;
   --gm-weight-bold: 700;
+  /* The player card (player-strip.css): four steps for its large figures, headings and numbers. */
+  --gm-card-weight-light: 470;
+  --gm-card-weight-mid: 500;
+  --gm-card-weight-strong: 560;
+  --gm-card-weight-bold: 580;
 
   /* ---- Text and signal colours. */
   --gm-ink: #ffffff;         /* text */

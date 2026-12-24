@@ -70,6 +70,8 @@
 
   // ---------- The header's Overall, Offense and Defense bars.
   function markHeader(card, other) {
+    const page = card.querySelector(".px");
+    if (page) { g().PlayerStrip?.markBar?.(page, other); return; }
     const header = other.inputs_profile?.header;
     const values = header ? {OVR: header.ovr, OFF: header.off, DEF: header.def} : {OVR: other.ratings?.overall, OFF: other.ratings?.offense, DEF: other.ratings?.defense};
     const floor = typeof PLAYER_BAR_FLOOR !== "undefined" ? PLAYER_BAR_FLOOR : 60, ceiling = typeof PLAYER_BAR_CEILING !== "undefined" ? PLAYER_BAR_CEILING : 98;
@@ -105,7 +107,7 @@
     }
     const health = card.querySelector(".player-card-page--health");
     if (health && typeof g().injuryBodyMapPanel === "function") {
-      fadeWrap(health, health.innerHTML, g().injuryBodyMapPanel(other));
+      fadeWrap(health, health.innerHTML, card.querySelector(".px") && g().PlayerStrip ? g().PlayerStrip.health(other) : g().injuryBodyMapPanel(other));
       health.classList.add("pcv-faded");
     }
   }

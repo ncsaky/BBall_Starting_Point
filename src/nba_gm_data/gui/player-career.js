@@ -159,10 +159,13 @@
     // After a slide, wait until the strip has stopped (a long way takes a while), so the mark is seen where it lands.
     if (!away) { run(); return true; }
     const strip = page.parentElement;
-    let tries = 0;
+    let tries = 0, last = null;
     const settle = () => {
       tries += 1;
-      if (tries > 30 || quiet || !strip || Math.abs(strip.scrollLeft - page.offsetLeft) < 3) return run();
+      // There, or standing still at the strip's end (a last page never reaches the left edge there).
+      const stopped = tries > 4 && strip && strip.scrollLeft === last;
+      last = strip?.scrollLeft;
+      if (tries > 30 || quiet || !strip || stopped || Math.abs(strip.scrollLeft - page.offsetLeft) < 3) return run();
       setTimeout(settle, 60);
     };
     setTimeout(settle, 60);
@@ -291,7 +294,9 @@
     const vsId = target.dataset.ppVersusId;
     const theirs = vsId ? outlooks.get(outlookKey(vsId)) : null;
     target.dataset.loaded = "1"; delete target.dataset.loading;
-    target.querySelector(".pp-outlook-body").innerHTML = outlookChart(mine, theirs ? {name: target.dataset.ppVersusName || "", rows: theirs} : null);
+    const area = target.querySelector(".pp-outlook-body");
+    const draw = target.matches(".px-outlook") && globalThis.PlayerStrip?.outlookChart || outlookChart;   // wide on the player's page (player-strip.js)
+    area.innerHTML = draw(mine, theirs ? {name: target.dataset.ppVersusName || "", rows: theirs} : null, area);
   }
   function loadOutlooks() {
     if (typeof document === "undefined") return;

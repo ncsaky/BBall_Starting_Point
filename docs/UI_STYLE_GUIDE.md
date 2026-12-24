@@ -25,6 +25,14 @@ Distilled from the user's taste deck: round 1 (2026-11-23 night, 49 cards), roun
 - **Apple Sports**: clean and polished.
 - **Anti-reference: Basketball GM.** Clicking between plain tables, a player page that is a scroll of tables, no players or game feel. Never ship anything that looks like it.
 
+## The player card (user, Dec 2026, chosen with Palate; `gui/player-strip.js`, `gui/player-strip.css`)
+Where this differs from the rules below, this wins on the player card. Values and pictures: `.palate/DESIGN-BRIEF.md` in the main folder.
+- One bar in the club's colour that never moves, over **one free sideways strip**: Career, Offense, Defense, Physical, Tendencies, Hotspots, Health. The names at the top glide there; they are not tabs that swap pages.
+- **Every rating is a range chart** (league line, middle half, median, position average, him), never a plain fill bar.
+- Near-black panels (3px corners) with the arena between them. Rows split by a faint line, no alternating shading.
+- Actions and names you can click are underlined words, not pills.
+- The font is Inter Tight, shipped in `gui/assets/fonts/` (open license beside it). The rest of the game keeps the font chosen in Settings.
+
 ## The look: glass (round 3)
 - **JFresh look (merged 2026-11-24, `gui/jfresh.css`, loaded last; styling only):** the board is the team colour muted
   the way JFresh's teal / red are, with soft same-colour depth and dark edges; cards and pop-ups a faint frosted lift with

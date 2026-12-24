@@ -789,6 +789,22 @@ function inputsProfilePage(profile, chosen = (typeof state !== "undefined" ? sta
     </div></div>`;
 }
 
+// The card's own first page (talks, an option, a signing) and a prospect's college page, built exactly as below, handed to
+// the new layout (player-strip.js).
+function playerStripBody(detail, options, {extension, signing, talksReal, optionItem, ratings}) {
+  // Those older pages come wrapped in their own page section; the strip has one already.
+  const inner = markup => String(markup || "").replace(/^\s*<section[^>]*>/, "").replace(/<\/section>\s*$/, "");
+  const first = extension ? { kind: "extension", title: "Contract Extension", markup: inner(extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft)) }
+    : talksReal ? { kind: "talks", title: "Contract talks", markup: globalThis.ContractTalks.pageMarkup(detail, { real: true, signing: options.signing }) }
+    : optionItem ? { kind: "talks player-card-page--option", title: globalThis.OptionPage.label(optionItem), markup: globalThis.OptionPage.pageMarkup(detail, optionItem) }
+    : signing ? { kind: "extension player-card-page--signing", title: freeAgencySigningTitle(signing.player, signing.room), markup: inner(freeAgencySigningPage(signing.room, signing.player)) } : null;
+  const college = !detail.is_prospect ? "" : [
+    detail.scouting_profile && !detail.college_profile && !detail.scouting_profile.generated ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(detail.season || {}, detail.career_seasons || [], detail.college_profile),
+    detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : detail.scouting_profile?.generated ? scoutingProfileStrip(detail.scouting_profile) : "",
+    prospectOutlookStrip(detail.board_outlook), globalThis.ProspectComps?.playsLike?.(detail) || ""].join("");
+  return globalThis.PlayerStrip.body(detail, { options, ratings, first, college });
+}
+
 function approvedPlayerCardBody(detail, options = {}) {
   // Contract talks (real mode) takes the extension tab's place as a player's first tab (contract-talks.js).
   const talksReal = Boolean(globalThis.ContractTalks?.realFor?.(detail, options));
@@ -798,6 +814,8 @@ function approvedPlayerCardBody(detail, options = {}) {
   const optionItem = talksReal || extension || signing ? null : globalThis.OptionPage?.itemFor?.(detail) || null;
   const pageOffset = extension || signing || talksReal || optionItem ? 1 : 0;
   const ratings = detail.ratings || options.ratings || {};
+  // On a page: the bar that never moves over one free sideways strip (player-strip.js; Palate, Dec 2026).
+  if (globalThis.PlayerStrip?.on?.(detail)) return playerStripBody(detail, options, {extension, signing, talksReal, optionItem, ratings});
   const season = detail.season || {};
   const offenseAxes = [["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation], ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability]].filter(([, value]) => detail.is_prospect || value != null);
   const defenseAxes = [["Defense", ratings.defense], ["Effort", ratings.def_effort], ["Navigation", ratings.screen_nav], ["Rim protect", ratings.rim_deterrence], ["Rebound", ratings.rebounding], ["Athleticism", ratings.athleticism]].filter(([, value]) => detail.is_prospect || value != null);
@@ -877,7 +895,11 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   // sideways like Home, under the header they share. The small floating card keeps one page at a time.
   const stripMode = Boolean(globalThis.CardPages?.enabled?.());
   let pageStrip = null;
-  if (stripMode) {
+  // The free strip (player-strip.js) moves itself; everything else here serves both layouts.
+  let free = null;
+  if (stripMode && root.matches?.('.px')) {
+    free = globalThis.PlayerStrip?.wire?.(card, root, pages, entry, () => markCurrent()) || null;
+  } else if (stripMode) {
     pageStrip = root.querySelector(':scope > .player-page-strip');
     if (!pageStrip) {
       pageStrip = document.createElement('div');
@@ -897,7 +919,8 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   };
   const showPage = (index, {smooth = false} = {}) => {
     entry.page = ((index % pages.length) + pages.length) % pages.length;
-    if (pageStrip) {
+    if (free) free.show(entry.page, smooth);
+    else if (pageStrip) {
       pages.forEach(page => { page.hidden = false; });
       pageStrip.scrollTo?.({left: pages[entry.page].offsetLeft, behavior: smooth ? 'smooth' : 'auto'});
     } else {
@@ -953,7 +976,8 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   }
   if (typeof setTimeout === 'function') setTimeout(fitCourts, 0);
   const initialIndex = initialPage ? pages.findIndex(page => page.classList.contains(`player-card-page--${initialPage}`)) : -1;
-  showPage(initialIndex >= 0 ? initialIndex : Number.isInteger(entry.page) ? entry.page : 0);
+  if (free && initialIndex < 0 && Number.isInteger(entry.page) && entry.pxLeft != null) markCurrent();   // drawn again: it stays exactly where it was
+  else showPage(initialIndex >= 0 ? initialIndex : Number.isInteger(entry.page) ? entry.page : 0);
   const updateSeason = (strip, selected) => {
     const career = JSON.parse(strip.dataset.playerCareerOptions || '[]');
     const season = career.find(row=>row.season===selected);
@@ -1173,6 +1197,7 @@ function backFromPlayerPage(frame) {
 // The page a player opens on before his card has arrived (pass 1, 2026-12-13): his name and face at once, the rest
 // marked as on its way. Before, a click on a name showed nothing for half a second to six seconds.
 function playerCardShellBody(player, failed = false, note = "") {
+  if (globalThis.CardPages?.enabled?.() && globalThis.PlayerStrip?.shell) return globalThis.PlayerStrip.shell(player, failed, note);
   const facts = [player?.position, player?.age != null ? `${player.age} years` : ""].filter(Boolean).join(" · ");
   return `<div class="approved-player-card approved-player-pages player-card-shell${failed ? " is-failed" : ""}"${failed ? "" : ` aria-busy="true"`}>
     <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head">${player ? `<span class="profile-headshot-wrap">${playerHeadshotMarkup(player, "approved-profile-headshot")}</span>` : ""}<div class="approved-profile-name"><h3>${escapeHtml(player?.name || "Player")}</h3>${facts ? `<p>${escapeHtml(facts)}</p>` : ""}<p class="player-card-shell-note" role="status">${escapeHtml(note || (failed ? "His card didn't load. Close this page and open him again." : "Loading his card…"))}</p></div></div></section>
