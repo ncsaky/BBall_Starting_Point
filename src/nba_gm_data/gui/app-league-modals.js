@@ -498,7 +498,10 @@ async function navigatePlayoffSeriesBoxScore(step) {
 function freshenRestoredModal() {
   const kind = state.modal?.kind;
   if (kind === "tradeOffers") globalThis.TradeTalks?.freshenInbox?.(state.modal);
-  else if (kind === "tradeRoom" && typeof tradeRoomModalBody === "function") state.modal = {...state.modal, body: tradeRoomModalBody()};
+  else if (kind === "tradeRoom" && typeof tradeRoomModalBody === "function") {
+    if (state.tradeOffersOpen) state.modal.offers = (state.data.dashboardOffers || state.data.offers || {}).offers || [];
+    state.modal = {...state.modal, body: tradeRoomModalBody()};
+  }
 }
 
 function closeModal() {

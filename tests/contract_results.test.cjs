@@ -68,7 +68,7 @@ test('a result\'s button opens his talks, or his card for a promise', async () =
 test('the market holds before late summer only for a call or a result to act on', () => {
   const source = fs.readFileSync(path.join(gui, 'app-player-card.js'), 'utf8');
   assert.match(source, /if \(done && calls\.some\(\(row\) => row\.stops !== false\) && result\.result\?\.status !== "late_summer"\)/);
-  assert.match(read('index.html'), /app-sim-watch\.js\?v=p61-int3/);
+  assert.match(read('index.html'), /app-sim-watch\.js\?v=desk1/);
 });
 
 // PASS61 integration: the sim's result carries the inbox as the sim left it, so its end needs no second read of the

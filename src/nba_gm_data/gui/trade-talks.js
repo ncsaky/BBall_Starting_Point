@@ -288,6 +288,12 @@
     return `<div class="tt-off-market"><span class="tt-off-label">Off the market</span>${rows.map((row) => `<span class="tt-off-player">${esc(row.name)}<button type="button" class="tr-text-button" data-off-market-back="${attr(row.player_id)}">Put back</button></span>`).join("")}</div>`;
   }
 
+  // Close an ended talk that stayed in the list to be read.
+  function dismiss(id) {
+    closedCards.delete(String(id));
+    if (state.modal?.offers) state.modal.offers = state.modal.offers.filter((item) => String(item.proposal?.id || item.id || "") !== String(id));
+  }
+
   async function putBack(playerId) {
     if (busy || !playerId) return;
     busy = true;
@@ -359,9 +365,12 @@
   const closedCards = new Map();
   let closedFor = null;
 
+  // The list is on screen: the offers window, or the Trade Room's Offers tab (trade-desk.js).
+  const listOpen = () => state.modal?.kind === "tradeOffers" || Boolean(globalThis.TradeDesk?.inbox?.());
+
   function keepClosed(offer, ended) {
     const id = String(offer?.proposal?.id || offer?.id || "");
-    if (!id || !ended || !THEIR_ENDINGS.has(ended.outcome) || state.modal?.kind !== "tradeOffers") return false;
+    if (!id || !ended || !THEIR_ENDINGS.has(ended.outcome) || !listOpen()) return false;
     if (closedFor !== state.modal) closedCards.clear();
     closedFor = state.modal;
     const index = (state.modal.offers || []).findIndex((item) => String(item.proposal?.id || item.id || "") === id);
@@ -375,7 +384,7 @@
   // the open list, closed, with the reason as its last line (trade-fresh.js), like a talk the other side ended.
   function closeInPlace(offer, reason) {
     const id = String(offer?.proposal?.id || offer?.id || "");
-    if (!id || state.modal?.kind !== "tradeOffers" || !offer.talk) return false;
+    if (!id || !listOpen() || !offer.talk) return false;
     const thread = [...(offer.talk.thread || [])];
     if (reason) thread.push({who: "memo", text: reason});
     return keepClosed(offer, {outcome: "changed", thread});
@@ -384,7 +393,8 @@
   // The other talks in the open list that a trade you just made closed (their deal used a piece it moved): each stays
   // where it was, closed, its last line the game's reason ("ATL talks closed: their deal used 2037 R1 IND.").
   function keepOvertaken(accepted, result) {
-    if (state.modal?.kind !== "tradeOffers") return;
+    globalThis.TradeDesk?.accepted?.(accepted);
+    if (!listOpen()) return;
     const done = String(accepted?.proposal?.id || accepted?.id || "");
     const open = new Set(((result.offers || {}).offers || []).map((item) => String(item.proposal?.id || item.id || "")));
     const lines = (result.closed_offers || []).filter(Boolean);
@@ -425,7 +435,10 @@
       if (counts) counts.user_trade_offers = count;
     }
     globalThis.CardBoard?.updateOfferCount(count);
-    if (state.modal?.kind === "tradeOffers") {
+    if (globalThis.TradeDesk?.inbox?.()) {
+      state.modal.offers = withClosed(offers);
+      g("renderTradeRoom")?.();
+    } else if (state.modal?.kind === "tradeOffers") {
       const shell = els.modalRoot?.querySelector(".modal-shell");
       const scrollTop = shell?.scrollTop || 0;
       const shown = withClosed(offers);
@@ -486,7 +499,7 @@
     closeCallMenu();
     // PASS61-DESK: the call opens in the Trade Room, its answer beside the deal; the inbox when that can't be.
     if (result.proposal_id && await globalThis.TradeOffer?.open?.(String(result.proposal_id))) return result;
-    if (state.modal?.kind === "tradeOffers") showInbox(remaining);
+    if (listOpen()) showInbox(remaining);
     else await g("openTradeOffersModal")?.();
     const card = document.querySelector(`.trade-talk[data-talk-id="${CSS.escape(result.proposal_id || "")}"]`);
     card?.scrollIntoView?.({block: "nearest"});
@@ -546,5 +559,5 @@
   // The card's own pieces, for the conversation in the Trade Room (trade-offer.js panel).
   const parts = {logo, chip, feelMarkup, lineMarkup, movesList, declineList};
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, freshenInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts, closeInPlace};
+  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, freshenInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, parts, closeInPlace, putBack, dismiss};
 })();

@@ -405,6 +405,13 @@ its sections share the page's width and height. The rules live in `gui/full-page
   sheet restyles every tab list as the large house tab tray.
 - Home's own style sheet is `gui/home-pass.css` (loads after `card-pages.css`).
 
+## The Trade Room (user, 2026-12-23, chosen in Palate; replaces the older trade room rules here)
+
+- One page: Builder, Finder, Offers, Pocketed. A tab for each team on top, one large list, one tall payroll chart on the right, the deal in a drawer, the buttons in one bar that never move.
+- No two-line rows, no pills, no charts in the list, no color bands for send and get. Every column sorts. The user picks which column groups show.
+- Four Factors on every deal, in place of depth, spacing and the like. The assistant is only in the Builder.
+- Why a deal is refused stands in the team's tab; what would fix it stands beside Make offer.
+
 ## The trade room's steps (user, 2026-11-26)
 - A deal is three steps, each its own page: 1 Pick assets (only the lists, both teams side by side), 2 The deal
   (each side's box takes the height: room for a dozen assets and more without scrolling; the salary check; the other

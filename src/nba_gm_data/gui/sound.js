@@ -119,7 +119,8 @@
   document.addEventListener("keydown", unlock, {capture: true, passive: true});
   // The main button moving time, and (when switched on) any button.
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("button, [role=button]");
+    // composedPath: a press inside the Trade Room page (a shadow root) names the button itself, not the page.
+    const button = (event.composedPath?.()[0] || event.target).closest?.("button, [role=button]");
     if (!button || button.disabled) return;
     if (button.closest(".is-docked") && button.dataset.dock != null) return;   // a talk's hidden copy, pressed from the action area (talk-dock.js), which already clicked
     if (button.matches(".progress-go:not(.is-blocked), .pages-next:not(.pages-step), .progress-more[data-advance]")) play("continue");

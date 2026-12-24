@@ -505,7 +505,7 @@
 
   function inboxOffers() {
     const s = st();
-    return s.modal?.kind === "tradeOffers" ? s.modal.offers || [] : s.data?.dashboardOffers?.offers || s.data?.offers?.offers || [];
+    return s.modal?.kind === "tradeOffers" || globalThis.TradeDesk?.inbox?.() ? s.modal.offers || [] : s.data?.dashboardOffers?.offers || s.data?.offers?.offers || [];
   }
 
   async function inboxAfter(changes) {
@@ -648,7 +648,7 @@
       if (g("loadTradeRoomAssets") && await g("loadTradeRoomAssets")()) g("renderTradeRoom")?.();
     }
     if (s.tradeNego && globalThis.TradeOffer?.refresh) await globalThis.TradeOffer.refresh();
-    if (s.modal?.kind === "tradeOffers") globalThis.TradeTalks?.showInbox?.(await g("action")("user_trade_offers", g("savePayload")()));
+    if (s.modal?.kind === "tradeOffers" || globalThis.TradeDesk?.inbox?.()) globalThis.TradeTalks?.showInbox?.(await g("action")("user_trade_offers", g("savePayload")()));
     if (s.modal?.kind === "tradeRoom" && s.tradePocketOpen) await globalThis.TradePocket?.load?.(true);
   }
 

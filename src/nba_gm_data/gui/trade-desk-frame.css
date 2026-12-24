@@ -1,0 +1,12 @@
+/* The Trade Room as one page (trade-desk.js): the window it opens in, and the layers other files draw in. Everything
+   inside the page is styled by trade-desk.css, in its own shadow root. */
+html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot.modal-root:has(> .modal-shell #tradeDesk) { padding: 0 !important; background: rgba(6, 6, 8, .5) !important; -webkit-backdrop-filter: blur(20px) !important; backdrop-filter: blur(20px) !important; }
+html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell.modal-trade-room:has(#tradeDesk) { width: 100vw !important; max-width: none !important; min-width: 0 !important; height: 100vh !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; overflow: hidden !important; }
+html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-head { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-body { position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; background: transparent !important; }
+#tradeDesk { position: absolute; inset: 0; display: block; }
+#tradeDesk > .tdk-old { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot #tradeDesk > .tdk-old .trade-room-mode { display: none !important; }
+#tradeDesk > .tdk-old > #tradeBody { flex: 1 1 auto; min-height: 0; }
+#tradeDesk > .tdk-pop { position: fixed; inset: 0; z-index: 60; }
+#tradeDesk > .tdk-pop > .trade-builder-layout { display: contents !important; }

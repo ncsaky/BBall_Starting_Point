@@ -1,6 +1,6 @@
 # PALATE-PLAYER-CARD
 
-Progress: 6/6 - built, checked in the running game and committed to its branch (user's OK, Dec 23); not merged
+Progress: 6/6 - built, checked in the running game, committed and merged (user's OK, Dec 23)
 
 **Ask:** build the player card the user chose over 26 Palate rounds into the game (`.palate/DESIGN-BRIEF.md`, picture `.palate/design-non-extension-player-card.html`).
 

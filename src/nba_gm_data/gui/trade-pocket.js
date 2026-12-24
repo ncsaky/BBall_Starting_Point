@@ -197,6 +197,7 @@
     const s = st();
     s.tradePocketOpen = true;
     s.tradeMarketOpen = false;
+    s.tradeOffersOpen = false;
     g("renderTradeRoom")?.();
     load(true).catch(() => {});
   }
@@ -241,6 +242,7 @@
         const result = await write("trade_pocket_save", {...(options.deal || builderDeal()), name: name.value || options.name || "", remind: pop.querySelector("[data-tp-ask-remind]").checked});
         const deal = (result.deals || []).find((row) => row.id === result.saved_id);
         close();
+        options.done?.(deal);
         const where = deal?.status?.state === "waiting" ? `: ${deal.status.words.toLowerCase()}` : deal?.status?.state === "legal" ? ": legal now" : "";
         toast(`Pocketed ${deal?.title || "the deal"}${where}.`);
         // The "Pocketed" line is about the deal in the tiles; another deal pocketed (their first offer) just says so.
@@ -269,6 +271,7 @@
     const teams = new Set((s.teams || []).map((team) => team.abbrev));
     s.tradePocketOpen = false;
     s.tradeMarketOpen = false;
+    s.tradeOffersOpen = false;
     if (s.tradeTab !== "builder") { g("rememberTradeWorkspace")?.(); g("restoreTradeWorkspace")?.("builder"); s.tradeTab = "builder"; }
     // The deal on the Builder stays one click away ("My deal", trade-help.js), never silently lost (review, Dec 15).
     const had = (s.selectedFrom || []).length || (s.selectedTo || []).length;
@@ -369,6 +372,6 @@
     }
   }
 
-  globalThis.TradePocket = {render, open, load, afterBuilder, goneTiles, listMarkup, builderDeal, restore, legalityStatus, ask,
+  globalThis.TradePocket = {render, open, load, afterBuilder, goneTiles, listMarkup, builderDeal, restore, remove, setRemind, legalityStatus, ask,
     get data() { return pocket.data; }};
 })();

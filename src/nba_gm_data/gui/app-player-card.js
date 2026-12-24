@@ -1208,7 +1208,7 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   if (!initialPage && await focusOpenExtensionCard(playerId)) return;
   // The window's place is kept too: Back from a player opened out of a call found the offers at the top (pass 3).
   const windowScroll = (selector) => (typeof els === "undefined" ? 0 : els.modalRoot?.querySelector(selector)?.scrollTop || 0);
-  const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab, scroll:windowScroll(".modal-body")} : null;
+  const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, ...(globalThis.TradeDesk?.inbox?.() ? {kind:"tradeOffers"} : {}), activeTab:state.tradeTab, scroll:windowScroll(".modal-body")} : null;
   // Opened out of the Storylines window: Back opens it again where it was (its story and filter are Home's own; the
   // list's scroll is kept here). Before, Back went to Home and the window was gone (pass 3, 2026-12-14).
   const storyReturn = state.modal?.kind === "storylines" ? {scroll: windowScroll(".stories-rows")} : null;

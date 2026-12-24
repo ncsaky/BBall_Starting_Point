@@ -237,6 +237,7 @@
       if (state.tradeTab !== "builder") { g("rememberTradeWorkspace")?.(); g("restoreTradeWorkspace")?.("builder"); state.tradeTab = "builder"; }
       state.tradeMarketOpen = false;
       state.tradePocketOpen = false;
+      state.tradeOffersOpen = false;
       state.tradeNego = nego;
       if (!await fill()) {
         if (state.tradeNego === nego) { state.tradeNego = null; g("renderTradeRoom")?.(); }
@@ -603,5 +604,5 @@
   }
 
   globalThis.TradeOffer = {BANDS, bandOf, open, refresh, close, active, subject, edited, theirTable, panel, make, move,
-    sendCounter, talkPayload, wire, request, packageKey, tilesKey, dealWords, pocketDeal};
+    sendCounter, talkPayload, wire, request, packageKey, tilesKey, dealWords, pocketDeal, firstOf, tableOf, sendLabel, loadBack};
 })();

@@ -2,6 +2,7 @@
 // TRADE-ROOM REDO (2026-11-23): one window with three tools. The builder's deal is the hero (what each team gives,
 // its salary picture and the partner's answer); asset lists sit underneath. Tabs are a light tint with an underline.
 function tradeRoomModalBody() {
+  if (globalThis.TradeDesk?.on?.()) return globalThis.TradeDesk.shell();   // the page in trade-desk.js
   const user = userTeam();
   const market = Boolean(state.tradeMarketOpen);
   const pocketed = !market && Boolean(state.tradePocketOpen);   // PASS6-PLAN: the Pocketed tab (trade-pocket.js)
@@ -247,6 +248,7 @@ async function openTradeMarketBoard() {
 async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {}) {
   state.tradeMarketOpen = Boolean(options.market);
   state.tradePocketOpen = Boolean(options.pocket);
+  state.tradeOffersOpen = Boolean(options.offers);   // the Offers tab of trade-desk.js
   // PASS61-DESK: a conversation opens here through TradeOffer.open (trade-offer.js: options.nego, its deal put in the
   // tiles by options.prepare once the rosters are in). It stays with the Builder until another deal is started here.
   const keptNego = !options.nego && !options.targetTeam && !options.targetPlayerId && !options.targetPickId && state.tradeNego?.save === state.currentSave ? state.tradeNego : null;
@@ -403,6 +405,7 @@ async function loadTradeRoomAssets() {
 }
 
 async function switchTradeWorkspace(tab) {
+  if (state.tradeOffersOpen) { state.tradeOffersOpen = false; if (tab === state.tradeTab) return renderTradeRoom(); }   // the Offers tab of trade-desk.js
   if (tab === state.tradeTab) return;
   const loadedPartner = state.tradePartner;
   rememberTradeWorkspace();
@@ -469,6 +472,7 @@ async function stepTradeWorkspaceTeam(direction) {
 
 function renderTradeRoom() {
   if (state.modal?.kind !== "tradeRoom") return;
+  if (globalThis.TradeDesk?.repaint?.()) return;
   const scroll = [...(els.modalRoot?.querySelectorAll?.("[data-trade-scroll], .modal-body") || [])].map(node => [node.dataset.tradeScroll || "modal", node.scrollTop, node.scrollLeft]);
   const focused = typeof document !== "undefined" ? document.activeElement : null;
   const focusAsset = focused?.dataset?.assetId;
@@ -489,6 +493,7 @@ function renderTradeRoom() {
 }
 
 function wireTradeRoom() {
+  if (globalThis.TradeDesk?.on?.() && globalThis.TradeDesk.mount()) return;
   const root = els.modalRoot;
   alignTradeWants(root);
   requestAnimationFrame(() => alignTradeWants(root));
@@ -1872,6 +1877,7 @@ function tradeOffersModalBody(offers) {
 }
 
 async function openTradeOffersModal() {
+  if (globalThis.TradeDesk && await globalThis.TradeDesk.openOffers()) return;   // the Trade Room's Offers tab
   if (!state.data.dashboardOffers) {
     state.data.dashboardOffers = await action("user_trade_offers", savePayload());
   }
@@ -1977,7 +1983,7 @@ async function respondOffer(offer, decision) {
     let remaining = result.offers;
     if (!remaining && Array.isArray(result.pending_offer_ids)) {
       const pendingIds = new Set(result.pending_offer_ids);
-      const known = (inboxModal?.kind === "tradeOffers" ? inboxModal.offers : state.data.offers?.offers) || state.data.dashboardOffers?.offers || [];
+      const known = (inboxModal?.kind === "tradeOffers" || globalThis.TradeDesk?.inbox?.() ? inboxModal.offers : state.data.offers?.offers) || state.data.dashboardOffers?.offers || [];
       const offers = known.filter(item => pendingIds.has(item.proposal?.id || item.id));
       remaining = {offer_count:result.offer_count, offers};
       // Another manager may have added an offer since this inbox was opened.
@@ -2001,9 +2007,13 @@ async function respondOffer(offer, decision) {
       redrawTradeOffers();
       const shell = els.modalRoot?.querySelector(".modal-shell");
       if (shell) shell.scrollTop = scrollTop;
+    } else if (globalThis.TradeDesk?.inbox?.()) {
+      state.modal.offers = remaining.offers;
+      renderTradeRoom();
     } else if (state.view === "offers") renderOffers();
     return;
   }
+  if (result.status === "applied") globalThis.TradeDesk?.accepted?.(offer);
   state.data.offers = result.offers;
   state.data.dashboardOffers = result.offers;
   window.CardBoard?.updateOfferCount(Number(result.offers?.offers?.length || 0));
@@ -2024,6 +2034,10 @@ async function respondOffer(offer, decision) {
     return;
   }
   await refreshHome();
+  if (globalThis.TradeDesk?.inbox?.()) {
+    state.modal.offers = state.data.dashboardOffers?.offers || [];
+    renderTradeRoom();
+  }
 }
 
 

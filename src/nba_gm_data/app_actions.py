@@ -823,6 +823,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return dashboard_summary_leaders_payload(canonical, save_path, limit=int(payload.get("limit") or 10))
     if action == "trade_team_impact":
         return trade_team_impact_payload(canonical, save_path, payload)
+    if action == "trade_forecast":        # the Trade Room's team numbers, league rank and minutes after a deal
+        from .trade_forecast import trade_forecast_payload
+        context = dashboard_read_context(canonical, save_path)
+        return trade_forecast_payload(canonical, context, transaction_read_active(context), payload)
     if action == "trade_locker_note":     # PASS7: what the room is likely to make of the trade (trade room side panel)
         return trade_locker_note_payload(canonical, save_path, payload)
     if action == "home_storylines":
@@ -2383,6 +2387,15 @@ def draft_asset_pick_payload(active: dict[str, Any], pick: dict[str, Any], phase
     }
 
 
+def shooting_line(totals: dict[str, Any]) -> dict[str, Any]:
+    """This season's shooting for a player in a trade list or an offer: FG%, 3P% and true shooting (None with no shots)."""
+    made, tries, threes, three_tries, points, free = (float((totals or {}).get(key) or 0.0) for key in ("fgm", "fga", "fg3m", "fg3a", "points", "fta"))
+    load = tries + 0.44 * free
+    return {"fg_pct": round(made / tries * 100, 1) if tries else None,
+            "fg3_pct": round(threes / three_tries * 100, 1) if three_tries else None,
+            "ts_pct": round(points / (2.0 * load) * 100, 1) if load else None}
+
+
 def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: str) -> dict[str, Any]:
     context = dashboard_read_context(canonical, save_path)
     save = context["save"]
@@ -2436,8 +2449,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "apg": round(float(totals.get("assists") or 0.0) / games, 1) if totals else 0.0,
                 "gp": int(totals.get("games") or 0),
                 "season_mpg": round(float(totals.get("minutes") or 0.0) / games, 1) if totals else 0.0,
-                "fg_pct": round(float(totals.get("fgm") or 0) / float(totals["fga"]) * 100, 1) if totals.get("fga") else None,
-                "fg3_pct": round(float(totals.get("fg3m") or 0) / float(totals["fg3a"]) * 100, 1) if totals.get("fg3a") else None,
+                **shooting_line(totals),
                 "team_games": team_games,
                 "health": health_label(health.get(player["id"]), current_date),
                 "ties": people_ties.get(str(player["id"]), []),
@@ -4898,10 +4910,16 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
 
     PASS 6.1: `team` reads another team's roster as its coach plans it (`foreign`: true; no moves, nothing of the
     GM's changes: the managed team stays the GM's). `group`: the players the fit map holds when they are not one five
-    (more than five, or fewer); the read adds `group` {ids, pairs}, each pair in its own likely five (fit_map.read)."""
+    (more than five, or fewer); the read adds `group` {ids, pairs}, each pair in its own likely five (fit_map.read).
+
+    `trade` (the Trade Room's court): `without` and `adding` are read for the other team too, on its coach's plan."""
     from . import fit_map as FM
     context = dashboard_read_context(canonical, save_path)
     save, active = context["save"], context["active"]
+    trade = bool(payload.get("trade"))
+    if trade:   # the same league as the trade's net rating and ranks, whatever page was read before it
+        from .trade_forecast import coach_base
+        active, save = coach_base(canonical, context)
     user_team = str(save.get("meta", {}).get("user_team_id") or "")
     team_id = user_team
     if payload.get("team"):
@@ -4909,8 +4927,9 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     foreign = team_id != user_team
     players = {str(p.get("id")): p for p in active.get("players", [])}
     mine = [pid for pid, p in players.items() if p.get("team_id") == team_id]
-    without = {str(i) for i in payload.get("without") or [] if str(i) in mine} if not foreign else set()
-    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:4] if not foreign else []
+    moves = not foreign or trade
+    without = {str(i) for i in payload.get("without") or [] if str(i) in mine} if moves else set()
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) in players and str(i) not in mine][:15 if trade else 4] if moves else []
     roster = [pid for pid in mine if pid not in without] + adding
     ids = [str(i) for i in payload.get("ids") or [] if str(i) in roster] or roster
     ids = list(dict.fromkeys(ids))
@@ -4929,7 +4948,7 @@ def lineup_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     swaps = bool(payload.get("swaps", True))
     group = [str(i) for i in payload.get("group") or [] if str(i) in ids] if payload.get("group") is not None else None
     key = json.dumps([context.get("revision"), team_id, ids, asked_five, asked_minutes, sorted(without), adding, swaps, focus,
-                      asked_base, group], sort_keys=True, default=str)
+                      asked_base, group, trade], sort_keys=True, default=str)
     hit = _LINEUP_FIT_CACHE.get(key)
     if hit is not None:
         return hit
@@ -8995,6 +9014,7 @@ def enhance_trade_candidate(
                         "points_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "points"),
                         "rebounds_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "rebounds"),
                         "assists_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "assists"),
+                        **shooting_line(save.get("player_season_stats", {}).get(asset_id) or {}),
                     }
                     context["player_evidence"][asset_id] = evidence
                 # Returned offers must never share mutable evidence with the cache.
