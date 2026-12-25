@@ -1,11 +1,11 @@
 /* trade-desk.js: the Trade Room as one page (Palate, Dec 23). The frame: title, tabs (Builder, Finder, Offers,
-   Pocketed), the team tabs, the payroll panel, and what the views share. trade-desk-offers.js draws Offers and Pocketed,
-   trade-desk-build.js draws the Builder.
+   Pocketed, and Block and Wants from trade-desk-lists.js), the team tabs, the payroll panel, and what the views share. trade-desk-deals.js draws a list of deals for
+   trade-desk-offers.js (Offers, and Pocketed) and trade-desk-find.js (Finder); trade-desk-build.js draws the Builder.
 
    It draws and never decides: the deal in the tiles, the talks, the checks and the money are app-trades.js,
    trade-offer.js, trade-talks.js and trade-pocket.js, as before. app-trades.js hands over in tradeRoomModalBody (shell),
    wireTradeRoom (mount) and renderTradeRoom (repaint). Without this file, or before its styles are in, the older window
-   is drawn. Finder and the Trade Market keep their own page inside this frame (the slot).
+   is drawn. The Trade Market keeps its own page inside this frame (the slot).
 
    The page lives in a shadow root, so none of the older Trade Room styles reach it; trade-desk.css is read once into it. */
 (() => {
@@ -68,6 +68,10 @@
     const option = call("contractOptionFor", a, season);
     return option ? `<sup class="op ${option.who === "player" ? "po" : "to"}" title="${option.who === "player" ? "Player option" : "Team option"}">${option.who === "player" ? "PO" : "TO"}</sup>` : "";
   }
+  // The option years behind a contract ("$1.4M × 2" and a small +TO).
+  const optionYears = (a) => { const all = call("contractSpan", a)?.options || []; return ["team", "player"].map((who) => { const n = all.filter((o) => o.who === who).length; return n ? `<sup class="op ${who === "player" ? "po" : "to"}" title="${n > 1 ? `${n} ${who} options` : `${who === "player" ? "Player" : "Team"} option`}">+${n > 1 ? n : ""}${who === "player" ? "PO" : "TO"}</sup>` : ""; }).join(""); };
+  const role = (key) => { const [name] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [key]; return name || ""; };
+  const ties = (a) => (a.ties || []).length ? `<em class="${a.ties.some((t) => t.kind === "bad") ? "bad" : "good"}" title="${esc(a.ties.map((t) => t.text).join(". "))}">${a.ties.some((t) => t.kind === "bad") ? "ϟ" : "♥"}</em>` : "";
   const offdef = (a, key) => { const v = num(a[key] ?? a.ratings?.[key]); if (v !== null || key !== "offense") return v; const parts = [a.ratings?.shooting, a.ratings?.creation, a.ratings?.passing].map(num).filter((x) => x !== null); return parts.length ? parts.reduce((x, y) => x + y, 0) / parts.length : null; };
   const overall = (a) => num(a.overall ?? a.ratings?.overall);
   // This season's line. A tile from an offer and a row from a team's list name the same numbers differently.
@@ -75,13 +79,25 @@
   const outlook = (a) => (st().tradeOutlook?.players?.[idOf(a)] || []);
   const outlookSummary = (a) => call("tradeOutlookSummary", outlook(a));
   const askOutlook = (assets) => call("tradeOutlookFor", assets.filter((a) => a.kind === "player"));
+  // "Best of WAS, [worst of BKN, PHX]" as a sentence: "The best of WAS, and the worse of BKN and PHX".
+  function plainPick(note) {
+    const say = (text) => {
+      const m = /^((?:\w+ )?)(best|worst) of (.+)$/i.exec(text.trim());
+      if (!m) return text.trim();
+      const parts = m[3].split(/\s*,\s*(?![^[]*\])/).filter(Boolean).map((x) => { const inner = /^\[(.+)\]$/.exec(x); return inner ? say(inner[1]) : x; }), long = parts.some((x) => x.includes(" "));
+      const word = m[1] || parts.length !== 2 ? m[2].toLowerCase() : m[2].toLowerCase() === "best" ? "better" : "worse";
+      return `the ${m[1].toLowerCase()}${word} of ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${long && parts.length > 2 ? "," : ""} and ${parts.at(-1)}` : parts[0]}`;
+    };
+    const said = say(String(note || ""));
+    return said ? said[0].toUpperCase() + said.slice(1) : "";
+  }
   // A pick, for the team receiving it when that is known.
   function pick(a, incoming = false) {
     const asset = incoming && a.user_view && !a.receiver_view ? {...a, receiver_view: a.user_view, receiver_team: me()} : a;
     const words = call("tradePickText", asset) || {short: a.label || "", note: "", full: ""};
     const meaning = call("tradePickMeaning", a, incoming) || "";
     const teams = a.kind === "pick_swap" ? (a.original_team_abbrevs || []).filter(Boolean) : [a.original_team_abbrev].filter(Boolean);
-    return {...words, meaning, teams, year: a.season, round: Number(a.round) === 2 ? "2nd round" : "1st round", swap: a.kind === "pick_swap", note: words.note || meaning || ""};
+    return {...words, meaning, teams, year: a.season, round: Number(a.round) === 2 ? "2nd round" : "1st round", swap: a.kind === "pick_swap", note: plainPick(words.note) || meaning || ""};
   }
   const pickLine = (a, incoming) => { const p = pick(a, incoming); return a.season ? `${p.year} ${p.round}` : p.short; };
 
@@ -103,7 +119,7 @@
     return legs;
   }
   const flow = (legs, team) => ({out: legs.filter((l) => l.from === team).flatMap((l) => l.assets), in: legs.filter((l) => l.to === team).flatMap((l) => l.assets)});
-  const teamsIn = (legs) => [...new Set([me(), ...legs.flatMap((l) => [l.from, l.to])])];
+  const teamsIn = (legs) => [...new Set([me(), ...legs.flatMap((l) => [l.from, l.to])])].filter(Boolean);
 
   // What a deal stops you doing for the rest of the season and what it adds in tax (cap_consequences.py).
   const capNote = (note) => (note?.lines?.length ? `<p class="cn">${note.lines.map((t) => `<span class="${/ down from /.test(t) ? "ok" : ""}">${esc(t)}${note.more?.length && t.startsWith("You can no longer") ? ` <u title="${esc(`Also: ${note.more.join(", ")}`)}">and ${note.more.length} more</u>` : ""}</span>`).join("")}</p>` : "");
@@ -267,7 +283,7 @@
   }
 
   // ------------------------------------------------------------------ the frame
-  const view = () => { const s = st(); return s.tradeMarketOpen ? "market" : s.tradePocketOpen ? "pocket" : s.tradeOffersOpen ? "offers" : s.tradeTab === "finder" ? "finder" : "builder"; };
+  const view = () => { const s = st(); return D.views[s.tradeListOpen] ? s.tradeListOpen : s.tradeMarketOpen ? "market" : s.tradePocketOpen ? "pocket" : s.tradeOffersOpen ? "offers" : s.tradeTab === "finder" ? "finder" : "builder"; };
   const offers = () => st().data?.dashboardOffers?.offers || st().data?.offers?.offers || [];
   const seasonWords = () => `<span class="yrs"><button data-act="play" class="pb" aria-label="${D.play ? "Stop" : "Play the seasons"}" title="${D.play ? "Stop" : "Play the seasons"}">${D.play ? "❚❚" : "▶"}</button>${seasons().map((s, i) => `<button data-act="season" data-y="${i}" class="${i === D.y ? "on" : ""}">${shortSeason(s)}</button>`).join("")}</span>`;
 
@@ -310,24 +326,24 @@
     const fresh = now !== D.view;
     if (fresh) { D.views[D.view]?.leave?.(); D.view = now; stopPlay(); }
     room.dataset.view = now;
-    const count = {finder: (st().tradeTab === "finder" ? st().tradeResults : st().tradeWorkspaceDrafts?.finder?.results)?.length || 0, offers: offers().length, pocket: globalThis.TradePocket?.data?.deals?.length || 0};
+    const count = {finder: D.views.finder?.count?.() || 0, offers: offers().length, pocket: globalThis.TradePocket?.data?.deals?.length || 0};
     const tab = (id, name, n = 0) => `<button data-act="tab" data-tab="${id}" class="${now === id ? "on" : ""}" aria-pressed="${now === id}">${name}${n ? `<sup>${n}</sup>` : ""}</button>`;
-    set(room.querySelector(".tabs"), tab("builder", "Builder") + tab("finder", "Finder", count.finder) + tab("offers", "Offers", count.offers) + tab("pocket", "Pocketed", count.pocket) + (now === "market" ? tab("market", "Trade Market") : ""));
+    set(room.querySelector(".tabs"), tab("builder", "Builder") + tab("finder", "Finder", count.finder) + tab("offers", "Offers", count.offers) + tab("pocket", "Pocketed", count.pocket) + (D.views.block ? tab("block", "Block") + tab("wants", "Wants") : "") + (now === "market" ? tab("market", "Trade Market") : ""));
     const page = D.views[now];
     set(room.querySelector(".tms"), page?.head?.() || "");
-    const legacy = now === "finder" || now === "market";
+    const legacy = !page;
     room.classList.toggle("is-old", legacy);
     if (legacy) return drawOld();
     clearOld(now);
     page?.draw?.(room.querySelector(".main"), fresh);
     set(room.querySelector(".bot"), page?.foot?.() || "");
     paintPayroll(page?.legs?.() || []);
-    page?.after?.(fresh);
+    terms();
   }
   // Sets a node's markup only when it changed, so hover, focus and scroll stay.
   function set(node, html) { if (node && node._html !== html) { node._html = html; node.innerHTML = html; return true; } return false; }
 
-  // The Finder and the Trade Market: their own page, drawn and wired by app-trades.js in the frame's slot.
+  // The Trade Market: its own page, drawn and wired by app-trades.js in the frame's slot.
   function drawOld() {
     const scroll = [...D.host.querySelectorAll("[data-trade-scroll]")].map((n) => [n.dataset.tradeScroll, n.scrollTop, n.scrollLeft]);
     const held = document.activeElement?.dataset || {}, keep = [["assetId", "assetSide"], ["pickKey", "pickField"]].map(([a, b]) => (held[a] && held[b] ? [a, held[a], b, held[b]] : null)).find(Boolean);
@@ -359,9 +375,23 @@
     return box;
   }
 
+  // A pick's conditions (protection, swap right): the game's own editor for the pick in state.tradePickTermsFor, opened
+  // from its link in the Builder's deal or the Finder's list, and drawn again as its rules change.
+  function openTerms(id) { D.terms = st().tradePickTermsFor = id; paint(); }
+  function terms() {
+    const html = D.terms && st().tradePickTermsFor === D.terms ? call("tradePickTermsPopover") : "", open = D.host.querySelector(":scope > .tdk-pop[data-terms]");
+    if (!html) { D.terms = ""; open?.remove(); return; }
+    const box = open || Object.assign(document.createElement("div"), {className: "tdk-pop", slot: "pop"});
+    box.dataset.terms = "1"; box.innerHTML = html;
+    if (!open) D.host.append(box);
+    call("wireTradePickTermsPopover", box); call("wireTradePickTerms", box);
+  }
+
   async function goTo(tab) {
     const s = st();
     if (tab === "market") return;
+    if (tab === "block" || tab === "wants") return globalThis.TradeDesk.openList(tab);
+    s.tradeListOpen = "";
     if (tab === "pocket") { s.tradeOffersOpen = false; return globalThis.TradePocket?.open?.(); }
     if (tab === "offers") return openOffers();
     s.tradeMarketOpen = false; s.tradePocketOpen = false; s.tradeOffersOpen = false;
@@ -376,7 +406,7 @@
     if (!s.data.dashboardOffers) s.data.dashboardOffers = await call("action", "user_trade_offers", call("savePayload"));
     globalThis.CardBoard?.updateOfferCount(offers().length);
     if (s.modal?.kind === "tradeRoom" && D.host?.isConnected) {
-      s.tradeOffersOpen = true; s.tradeMarketOpen = false; s.tradePocketOpen = false;
+      s.tradeListOpen = ""; s.tradeOffersOpen = true; s.tradeMarketOpen = false; s.tradePocketOpen = false;
       s.modal.offers = offers();
       call("renderTradeRoom");
     } else {
@@ -411,13 +441,13 @@
   }
   // Escape and the arrow keys, before the window's own (which would close the whole room).
   document.addEventListener?.("keydown", (event) => {
-    if (!D.host?.isConnected || !on() || document.querySelector(".command-overlay, .askbox, dialog[open]") || D.host.querySelector(".tdk-pop")) return;
+    if (!D.host?.isConnected || !on() || document.body.classList.contains("team-page-over") || document.querySelector(".command-overlay, .askbox, dialog[open]") || D.host.querySelector(".tdk-pop")) return;
     if (/^(input|select|textarea)$/i.test(event.composedPath()[0]?.tagName || "") && event.key !== "Escape") return;
     if (D.views[view()]?.key?.(event)) { event.preventDefault(); event.stopImmediatePropagation(); }
   }, true);
 
-  globalThis.TradeDesk = {D, on, shell, mount, repaint, redraw, openOffers, inbox, layer, season, stopPlay, paintPayroll,
-    kit: {capNote, call, st, esc, num, one, signed, clamp, ord, me, label, idOf, calm, fail, handle, EASE, teamColor, logo, face, ink, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, pickLine, legsOf, builderLegs, flow, teamsIn, forecast, fit, readsOf, freeze, lockerRead, payload, numbersMarkup, change, set, offers, seasonWords, M}};
+  globalThis.TradeDesk = {D, on, shell, mount, repaint, redraw, openOffers, openTerms, inbox, layer, season, stopPlay, paintPayroll,
+    kit: {capNote, call, st, esc, num, one, signed, clamp, ord, me, label, idOf, calm, fail, handle, EASE, teamColor, logo, face, ink, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, optionYears, role, ties, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, plainPick, pickLine, legsOf, builderLegs, flow, teamsIn, forecast, fit, readsOf, freeze, lockerRead, payload, numbersMarkup, change, set, offers, seasonWords, M}};
 
   const version = document.querySelector?.('script[src*="trade-desk.js"]')?.src.split("?")[1] || "";
   fetch(`/trade-desk.css${version ? `?${version}` : ""}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error("no styles")))).then((css) => {

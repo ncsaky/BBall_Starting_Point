@@ -61,6 +61,7 @@ function wantsEverywhere(fn) {
 
 function showWantsNow() {
   wantsEverywhere(surface=>redrawWants(surface,surface._wantsAssets));
+  globalThis.TradeDesk?.redraw?.();   // the Wants tab of the Trade Room
 }
 
 // What the other screens that carry your wants (the assets list, the Trade Room's strip) should show.
@@ -187,15 +188,20 @@ function wantPreset(kind, payload) {
   return base;
 }
 
-async function openWantEditor(index=null) {
+// The want to edit, on the newest saved list. The Trade Room's Wants tab draws its own form from it.
+async function prepareWantEditor(index=null) {
   const save=state.currentSave;
   // A remove or a move still waiting to be sent goes first (review, Dec 15: the editor read the old list).
   if(wantsSaver.latest){clearTimeout(wantsSaver.timer);runWantsSave();}
   if(wantsSaver.running)await wantsSaver.running.catch(()=>{});
   const payload=await readTeamWants(userTeam());
-  if(!payload || save!==state.currentSave)return;
-  state.wantEditor={payload,index,draft:structuredClone(index===null?wantPreset('player',payload):payload.entries[index])};
-  renderWantEditor();
+  if(!payload || save!==state.currentSave)return false;
+  state.wantEditor={save,payload,index,draft:structuredClone(index===null?wantPreset('player',payload):payload.entries[index])};
+  return true;
+}
+
+async function openWantEditor(index=null) {
+  if(await prepareWantEditor(index))renderWantEditor();
 }
 
 function renderWantEditor() {

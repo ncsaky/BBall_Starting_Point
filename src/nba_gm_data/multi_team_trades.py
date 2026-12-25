@@ -161,6 +161,7 @@ def apply_multi_team_trade_to_state(save, candidate, date, *, canonical, config=
     # Morale and chemistry (trade_morale), worked out on the league before the trade and stored with it.
     from .trade_morale import apply_trade_morale, compute_trade_morale, trade_moves
     morale_effect = compute_trade_morale(active, working, trade_moves(active, fresh['proposal']))
+    tx.hard_cap_combiners(working, active, fresh['proposal'], date, config)
     for edge in fresh['proposal']['transfers']:
         for asset in edge['assets']:
             dest, aid = edge['to_team_id'], asset['id']

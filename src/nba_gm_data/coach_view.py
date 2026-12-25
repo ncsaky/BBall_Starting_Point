@@ -37,9 +37,14 @@ TILT_SCALE = 15.0
 MINIMUM_STINT = 5
 
 
+def history_left(season_year: int, canonical_year: int) -> float:
+    """The share of the real minutes history still counted: whole in the first season, gone four seasons on."""
+    return max(0.0, min(1.0, 1 - .25 * (season_year - canonical_year)))
+
+
 def priority_weights(season_year: int, canonical_year: int) -> tuple[float, float, float]:
     """MIXED_WEIGHTS while the real minutes history is whole, moving to OVERALL_WEIGHTS over four seasons."""
-    left = max(0.0, min(1.0, 1 - .25 * (season_year - canonical_year)))
+    left = history_left(season_year, canonical_year)
     return tuple(left * mixed + (1 - left) * overall for mixed, overall in zip(MIXED_WEIGHTS, OVERALL_WEIGHTS))
 
 

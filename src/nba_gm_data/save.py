@@ -53,6 +53,9 @@ from .narrative import (
 from .schema import CANONICAL_SEASON, CANONICAL_START_DATE, CoachRating, DevelopmentEvent, to_plain
 from .resource_paths import game_resource_root
 from .schedule_matchups import season_matchups
+from . import draft_recap
+from . import scout_calls
+from . import training_focus
 from .sim import (SAVE_ENGINE_FALLBACK, build_sim_indices, espn_team_id_map, invalidate_sim_cache, load_sim_context,
                   load_sim_reference, new_save_game_engine, save_game_engine, sim_game_with_context)
 from .spatial import invalidate_spatial_cache, team_spatial_profile
@@ -60,12 +63,12 @@ from .coach_review import set_season_expectations
 from .franchise_ties import (ICON_KEEP_MAX_AGE, ICON_KEEP_MINUTES, LOYAL_KEEP_BONUS, departure, departure_clause,
                              franchise_tie, record_season, remember_origin, tests_market_before_returning)
 from .staff import (
-    COACHING_SLOTS, COORDINATOR_SLOTS, ROLE_LABELS, STAFF_SLOTS, apply_head_coach_reputation,
-    coordinator_meets_keep_bar, current_staff_slot, fire_staff_from_save, hire_staff_from_save,
+    COACHING_SLOTS, NEUTRAL_STAFF_RATING, SLOT_SKILLS, ROLE_LABELS, STAFF_SLOTS, apply_head_coach_reputation,
+    current_staff_slot, fire_staff_from_save, hire_staff_from_save,
     initialize_staff_season_changes, initialize_save_staff_slots, interim_staff, is_interim_staff,
     negotiate_staff_hire, offseason_coaching_recommendations, remember_opening_coaching_staff,
     simulate_ai_staff_changes, staff_action_permissions, staff_budget_for_team, staff_budget_salary,
-    staff_contract, staff_grade,
+    staff_contract, staff_grade, shown_grade, shown_scale, judged_grade,
 )
 from .coach_cards import league_grade_spreads
 from .staff_lifecycle import roll_staff_lifecycle, staff_win_expectations
@@ -189,6 +192,7 @@ def _create_league_save(
     # PLAYERS-AS-PEOPLE: the minutes each player expects for his level (player_people), refreshed monthly.
     from .player_people import expected_minutes_by_player
     people_expected = expected_minutes_by_player(canonical)
+    bench_shares: dict[str, float] = {}
     save = {
         "version": SAVE_VERSION,
         "meta": {
@@ -241,7 +245,8 @@ def _create_league_save(
         "league_exit_player_ids": [],
         "league_exit_records": [],
         "roster_cutdown_baselines": initial_roster_cutdown_baselines(canonical),
-        "staff_slots": initialize_save_staff_slots(canonical, seed),
+        "staff_slots": initialize_save_staff_slots(canonical, seed, bench_shares),
+        "bench_budget_share": bench_shares,
         "staff_preseason_expectations": {CANONICAL_SEASON: staff_win_expectations(canonical.get("team_strategic_states", []))},
         "former_staff": [],
         "pending_staff_negotiations": [],
@@ -1460,7 +1465,8 @@ def ensure_league_save_defaults(save: dict[str, Any], canonical: dict[str, Any] 
         save.setdefault("development_events", [])
         save.setdefault("applied_development_months", [])
         if not save.get("staff_slots"):
-            save["staff_slots"] = initialize_save_staff_slots(canonical, int(save.get("meta", {}).get("seed") or 1))
+            save["staff_slots"] = initialize_save_staff_slots(canonical, int(save.get("meta", {}).get("seed") or 1),
+                                                             save.setdefault("bench_budget_share", {}))
         if not save.get("startup_free_agents") and not save.get("free_agent_player_ids"):
             seed_startup_free_agents(canonical, save, int(save.get("meta", {}).get("seed") or 1))
         if needs_repair:
@@ -1557,6 +1563,11 @@ def prune_rotation_recommendations(save: dict[str, Any], canonical: dict[str, An
     for team_id in touched_teams:
         save.setdefault("rotation_snapshots", {}).pop(team_id, None)
     return removed
+
+
+def note_scout_calls(active: dict[str, Any], save: dict[str, Any], day: str) -> None:
+    """PASS86: your scouting lead's call, the day it comes due. Writes only save["scout_calls"]."""
+    scout_calls.make_due(active, save, day)
 
 
 def set_save_date_phase(save: dict[str, Any], date_value: str) -> None:
@@ -1743,6 +1754,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
             if slot["player_id"] in roster_overrides:
                 slot["team_id"] = roster_overrides[slot["player_id"]]
     pick_overrides = save.get("draft_pick_overrides", {})
+    from . import frozen_picks
+    canonical["apron_frozen_picks"] = frozen_picks.statuses(save.get("second_apron_seasons"))
     for pick in canonical.get("draft_picks", []):
         pick["_allocation_initial_owner_team_id"] = pick.get("current_owner_team_id")
     for pick in canonical.get("draft_picks", []):
@@ -1753,6 +1766,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
             if override == "used_draft_pick":
                 pick["status"] = "used_draft_pick"
         apply_saved_draft_order_to_pick(pick, save)
+        frozen_picks.mark(pick, canonical["apron_frozen_picks"])
         if str((save.get("meta") or {}).get("game_mode") or "") == "fantasy_draft":
             from .fantasy_draft import strip_fantasy_pick_conditions
 
@@ -2179,7 +2193,7 @@ class _AdvanceRuntimeState:
         "version", "meta", "roster_overrides", "contract_overrides",
         "free_agent_player_ids", "generated_players", "generated_traits",
         "incoming_rookies", "generated_health_profiles", "retired_player_ids",
-        "generated_draft_picks", "draft_pick_overrides", "draft_orders",
+        "generated_draft_picks", "draft_pick_overrides", "draft_orders", "second_apron_seasons",
         "draft_state", "pending_draft_selections", "pick_obligations",
         "locked_pick_assets", "contract_protection", "development_trait_totals",
         "development_events", "rotation_recommendations",
@@ -2346,6 +2360,7 @@ def advance_save(
     prepared_save: dict[str, Any] | None = None,
     persist: bool = True,
     stop_before_postseason_games: bool = False,
+    playoff_games_follow: bool = False,
     pause_at_champion: bool = False,
     drop_unshown_first_day: bool = False,
 ) -> dict[str, Any]:
@@ -2511,9 +2526,14 @@ def advance_save(
     if persist and (target > from_date or save.get("state", {}).get("phase") in {"play_in", "playoffs"}):
         # A watched sim says what it is doing after its last day (pass 3, 2026-12-14): writing the save, then building
         # the page's numbers. Stop and the end of a sim showed the same "Stopping..." for the seconds these take.
-        emit_progress(save, "saving")
+        # Not before the playoff games are played (the caller plays them next): the button said "Updating Home…, saved
+        # through" the old date for the whole sim, with no Stop on it (pass 9.1). A sim that stops where the playoffs
+        # start plays nothing after this write, so it still says so.
+        if not playoff_games_follow:
+            emit_progress(save, "saving")
         write_save(save_path, save)
-        emit_progress(save, "saved")
+        if not playoff_games_follow:
+            emit_progress(save, "saved")
     simulated_after = len(save.get("schedule_state", {}).get("simulated_game_ids", []))
     return {
         "status": "stopped" if stopped else "advanced",
@@ -2535,7 +2555,9 @@ def process_development_months(active: dict[str, Any], save: dict[str, Any], cur
     for month in development_months_between(current, target):
         if month in save.get("applied_development_months", []):
             continue
-        month_events = list(advance_development(active, month, seed=seed).get("events", []))
+        players = {p["id"]: p for p in active.get("players", [])} if save.get("training_focus") else {}
+        month_events = list(advance_development(
+            active, month, seed=seed, projects=training_focus.monthly_projects(save, players)).get("events", []))
         events.extend(month_events)
         save.setdefault("development_events", []).extend(month_events)
         save.setdefault("applied_development_months", []).append(month)
@@ -2634,6 +2656,7 @@ def advance_lifecycle_to(
             apply_save_rotation_projection(active, save)
         from .team_planning import refresh_team_plans
         refresh_team_plans(active, save, day)
+        note_scout_calls(active, save, day)
         processed.update(str(g["externalGameId"]) for g in todays_games)
         pending_games = [g for g in pending_games if str(g["externalGameId"]) not in processed]
         cursor = day
@@ -3001,6 +3024,8 @@ def advance_save_day(
         if refresh_roles(runtime_canonical, save, target):
             apply_save_rotation_projection(runtime_canonical, save)
     set_save_date_phase(save, target)
+    if scout_calls.waiting(save, target):
+        note_scout_calls(runtime_canonical or canonical_with_save(canonical, save), save, target)
     expire_user_trade_offers_after_deadline(save, target)
     roster_overrides_before = dict(save.get("roster_overrides") or {})
     # A snapshot to compare against below. copy_plain gives the same copy as deepcopy in C; by season ten this
@@ -4505,9 +4530,9 @@ def league_event_kind_matches(event: dict[str, Any], kind: str) -> bool:
     event_kind = str(event.get("kind") or "").strip().lower()
     groups = {
         "transactions": {"trade", "trade_demand", "free_agent_signing", "free_agency_signing", "extension", "staff_hire", "staff_fire",
-                         "option_decision"},
+                         "option_decision", "second_apron"},
         "all_transactions": {"trade", "trade_demand", "free_agent_signing", "free_agency_signing", "extension", "staff_hire", "staff_fire",
-                             "option_decision"},
+                             "option_decision", "second_apron"},
         "trades": {"trade"},
         "trade_demands": {"trade_demand"},
         "extensions": {"extension"},
@@ -4642,7 +4667,7 @@ def enrich_staff_event_details(save: dict[str, Any], event: dict[str, Any], deta
     if staff:
         details.setdefault("staff_id", staff.get("id"))
         details.setdefault("staff_name", staff.get("name"))
-        details.setdefault("staff_grade", round(staff_grade(staff), 2))
+        details.setdefault("staff_grade", round(shown_grade(staff), 2))
     return details
 
 
@@ -4722,7 +4747,7 @@ def staff_event_is_major(details: dict[str, Any]) -> bool:
     action = str(details.get("action") or "")
     if slot == "head_coach" and action == "fire":
         return True
-    return float(details.get("staff_grade") or details.get("candidate_grade") or details.get("fired_staff_grade") or 0.0) > MAJOR_STAFF_GRADE_THRESHOLD
+    return float(details.get("staff_grade") or details.get("candidate_grade") or details.get("fired_staff_grade") or 0.0) > shown_scale(MAJOR_STAFF_GRADE_THRESHOLD)
 
 
 def injury_event_is_major(details: dict[str, Any]) -> bool:
@@ -4772,6 +4797,8 @@ def initialize_postseason(canonical: dict[str, Any], save: dict[str, Any], save_
         return save["playoff_state"]
     from .trade_tax import record_season_payrolls
     record_season_payrolls(save, canonical)  # each team's final payroll, for repeat-taxpayer rates (trade step 4)
+    from .frozen_picks import record_season
+    record_season(save, canonical)
     picture = playoff_picture(canonical, save_path, prepared_save=save)["picture"]
     if not include_play_in:
         series = legacy_first_round_series(canonical, picture)
@@ -5082,6 +5109,8 @@ def run_draft_lottery_state(canonical: dict[str, Any], save: dict[str, Any], yea
     materialize_nested_inputs(nested_context)
     resolve_pick_obligations_for_year(save, order, str(year))
     refresh_draft_order_from_save(order, save)
+    from .frozen_picks import move_to_end
+    move_to_end(order, save.get("second_apron_seasons"), str(year))
     materialize_draft_order_pick_assets(canonical, save, order)
     save.setdefault("draft_orders", {})[str(year)] = order
     add_news(save, "draft_lottery", f"{year} draft order generated.", date_value=date_value)
@@ -5949,7 +5978,9 @@ def complete_offseason_and_rollover(
     # takes his one-year offer (interim rule until offer sheets arrive).
     from .offseason_decisions import restricted_summer_pass
     restricted_summer_pass(canonical, save, final=True)
+    note_draft_board(canonical, save, str(season_end_year(current_season)))
     draft_result = ensure_draft_processed(canonical, save, str(season_end_year(current_season)), seed)
+    record_draft_class(canonical, save, str(season_end_year(current_season)))
     awards = generate_league_awards(canonical, save, current_season, seed)
     from .season_slides import slideshow_store
     recap = ensure_year_end_recap_safely(canonical, save, save_path)
@@ -6096,7 +6127,9 @@ def quick_sim_current_season(root: str | Path, canonical: dict[str, Any] | Any, 
             break
     lottery = run_draft_lottery(canonical, save_path, year=str(end_year), seed=seed)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
+    note_draft_board(canonical, save, str(end_year))
     draft_result = ensure_draft_processed(canonical, save, str(end_year), seed)
+    record_draft_class(canonical, save, str(end_year))
     write_save(save_path, save)
     offseason_steps = []
     offseason_steps.append(advance_save(root, canonical, save_path, to_date=f"{end_year}-06-27", seed=seed))
@@ -6222,6 +6255,30 @@ def plan_list(active: dict[str, Any], save: dict[str, Any], team_id: str) -> lis
                      "left": left_note(gone) if gone else None,
                      # The five the game would start with this plan's players out (the same choice as Next game).
                      "five": plan_five(active, save, team_id, plan)})
+    return rows
+
+
+def postseason_team_logs(save: dict[str, Any], team_id: str, season_logs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """This team's play-in and playoff games in the shape of its season game logs, for "Last game". Playoff games are
+    kept in the playoff state, never in the season logs (those feed season stats). Only games dated after the season's
+    own last one count, so last year's playoffs never show in a new season."""
+    since = max((str(row.get("date") or "") for row in season_logs), default="")
+    if not since:
+        return []
+    results = {str(row.get("game_id")): row for row in
+               [*save.get("game_result_summaries", []), *save.get("game_results", [])] if row.get("game_id")}
+    rows = []
+    for game in (save.get("playoff_state") or {}).get("games") or []:
+        result = results.get(str(game.get("externalGameId")))
+        day = str(game.get("gameDate") or "")
+        if not result or day <= since or team_id not in (result.get("home_team_id"), result.get("away_team_id")):
+            continue
+        home = result.get("home_team_id") == team_id
+        points = int(result["home_score" if home else "away_score"])
+        other = int(result["away_score" if home else "home_score"])
+        rows.append({"game_id": str(result["game_id"]), "date": day, "team_id": team_id, "is_home": home,
+                     "opponent_team_id": result.get("away_team_id" if home else "home_team_id"),
+                     "points": points, "opponent_points": other, "result": "W" if points > other else "L"})
     return rows
 
 
@@ -6377,7 +6434,7 @@ def team_dashboard(
         [slot for slot in save.get("staff_slots", []) if slot.get("team_id") == team["id"]],
         key=lambda item: item.get("slot") or "",
     )
-    staff_budget_max = staff_budget_for_team(canonical, team["id"])
+    staff_budget_max = staff_budget_for_team(canonical, team["id"], save)
     staff_budget_spend = sum(staff_budget_salary(slot) for slot in team_staff_slots)
     dashboard = {
         "team": team,
@@ -6474,7 +6531,8 @@ def team_dashboard(
             }
             for player in roster
         ],
-        "last_games": sorted(logs, key=lambda item: item["date"], reverse=True)[:5],
+        "last_games": sorted([*logs, *postseason_team_logs(save, team["id"], logs)],
+                             key=lambda item: item["date"], reverse=True)[:5],
         "next_games": next_team_games(root, canonical, save, team["id"], limit=5),
         "health_summary": health_summary(health),
         "stats_context": stats_context,
@@ -6484,7 +6542,7 @@ def team_dashboard(
         "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team["id"])),
         "next_game_plan": next_game_summary(next_plan),
         "rotation_plan_list": plan_list(active, save, team["id"]) if team["id"] == (save.get("meta") or {}).get("user_team_id") else [],
-        "staff_slots": team_staff_slots,
+        "staff_slots": [{**slot, "grade": round(shown_grade(slot), 2)} for slot in team_staff_slots],
         # Where each job's grade sits among the league's staff (lowest, quarter, middle, three-quarter, highest): Home's staff cells.
         "staff_grade_spreads": league_grade_spreads(save.get("staff_slots", [])),
         "staff_action_permissions": staff_action_permissions(save, team["id"]),
@@ -8055,9 +8113,10 @@ def queue_ai_recommendations(
         set_season_expectations(canonical, save)   # COACHES-FREE-AGENTS: coaches are judged against these
     if save.get("general_managers"):
         # OWNER-JOB-REPUTATION: the owner's plan once a season, the meter each month, offers while out of work.
-        from .owner import monthly_review as owner_monthly_review, start_season as owner_start_season
+        from .owner import monthly_review as owner_monthly_review, offer_talk as owner_offer_talk, start_season as owner_start_season
         if phase == "regular_season":
             owner_start_season(canonical, save, active=canonical)
+            owner_offer_talk(canonical, save, through_date)
             if from_date[:7] != through_date[:7]:
                 owner_monthly_review(canonical, save, through_date)
                 from .general_managers import midseason_firings, update_hot_seats
@@ -9116,8 +9175,9 @@ def save_coach_ratings(canonical: dict[str, Any], save: dict[str, Any]) -> dict[
         if not slots:
             continue
         head = slots.get("head_coach", {})
-        off = slots.get("offensive_coordinator", {})
-        defense = slots.get("defensive_coordinator", {})
+        # ONE-COACH: the assistants add nothing of their own; the coordinator ratings stay at neutral.
+        off = {"skill_traits": {key: NEUTRAL_STAFF_RATING for key in SLOT_SKILLS["offensive_coordinator"]}}
+        defense = {"skill_traits": {key: NEUTRAL_STAFF_RATING for key in SLOT_SKILLS["defensive_coordinator"]}}
         development = slots.get("development_lead", {})
         scouting = slots.get("scouting_lead", {})
         values = {
@@ -9772,6 +9832,8 @@ def refresh_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, *, c
     """The simulation's role pass: computer teams' roles (reassess_ai_roles) and, on the same dates, the user's teams'
     coach views (coach_view), which are kept apart from the roles that price trades. Returns the teams to rebuild."""
     from .coach_view import refresh_coach_views
+    from .staff import settle_first_timers
+    settle_first_timers(save, stamp)
     viewed = refresh_coach_views(active, save, stamp, calendar=calendar)
     return viewed + reassess_ai_roles(active, save, stamp, calendar=calendar)
 
@@ -9813,6 +9875,10 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
     season_year = int(stamp[:4]) - (stamp[5:7] < "07")
     canonical_year = season_start_year(CANONICAL_SEASON)
     abbrevs = {team["id"]: team.get("abbrev") for team in active.get("teams", [])}
+    # The same weights as the user's coach (PASS82): they move to overall as the real minutes history fades, so late
+    # in a career draft-slot minutes, creation and stamina no longer put clearly worse players ahead.
+    from .coach_view import priority_weights
+    weights = priority_weights(season_year, canonical_year)
     for team, roster, signature in due:
         priors = {p["id"]: max(0, float(baselines.get(p["id"], display_minutes_projection(p)) or 0)) for p in roster}
         workloads = {
@@ -9829,7 +9895,8 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
         targets, selected = ai_role_targets(neutral, roster, priors, opening_workloads=workloads, newcomers=newcomers,
                                             star_workload=coach_star_workload(team_head_coach(save, team)),
                                             development=development,
-                                            rotation_depth=coach_rotation_depth(team_head_coach(save, team)))
+                                            rotation_depth=coach_rotation_depth(team_head_coach(save, team)),
+                                            priority_weights=weights)
         total = sum(priors.values())
         blended = {
             pid: target * .8 + (priors[pid] * 240 / total if total else target) * .2
@@ -9860,6 +9927,8 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
         entry = next_game_entry(save, team_id)
         if entry and entry.get("pins"):
             pinned[team_id] = {"game_id": str(entry["game_id"]), "pins": dict(entry["pins"])}
+            if entry.get("game_ids"):
+                pinned[team_id]["game_ids"] = list(entry["game_ids"])
     if pinned:
         canonical["_next_game_pins"] = pinned
     else:
@@ -10604,6 +10673,13 @@ def _people_unanswered(save: dict[str, Any]) -> list[tuple[str, str]]:
     return unanswered_requests(save)
 
 
+def _owner_talk_waiting(save: dict[str, Any]) -> bool:
+    if not save.get("owner_job"):
+        return False
+    from .owner import talk_waiting
+    return talk_waiting(save)
+
+
 def pending_counts(save: dict[str, Any]) -> dict[str, int]:
     from .trade_talks import group_key
     user_id = (save.get("meta") or {}).get("user_team_id")
@@ -10625,6 +10701,8 @@ def pending_counts(save: dict[str, Any]) -> dict[str, int]:
         "roster_minimum": int(bool((save.get("pending_roster_minimum") or {}).get("blocking"))),
         # PLAYERS-AS-PEOPLE slice 4: trade requests waiting for an answer (the sim stops for them).
         "trade_requests": len(_people_unanswered(save)),
+        # PASS 12: the owner's January talk, while it waits for an answer (the sim does not require one).
+        "owner_talk": int(_owner_talk_waiting(save)),
         "ai_actions": len([item for item in save.get("pending_ai_actions", []) if ai_action_is_visible(item)]),
     }
 
@@ -12366,7 +12444,8 @@ def build_year_in_review(canonical: dict[str, Any], save: dict[str, Any], team_i
             worst_trait, worst_delta = min(deltas.items(), key=lambda item: item[1])
         else:
             best_trait, best_delta, worst_trait, worst_delta = None, 0.0, None, 0.0
-        total = sum(deltas.values())
+        # Strength from a body focus (training_focus) is grade points of its own, not one of the rating points.
+        total = sum(value for key, value in deltas.items() if key != "strength")
         rows.append(
             {
                 "player_id": player["id"],
@@ -13723,6 +13802,27 @@ def ensure_draft_processed(canonical: dict[str, Any], save: dict[str, Any], draf
     return {"status": "processed_ai_draft", "selection_count": draft.get("selection_count", 0), "rookies_signed": signed_count}
 
 
+def note_draft_board(canonical: dict[str, Any], save: dict[str, Any], draft_year: str) -> None:
+    """PASS13: before a draft runs unwatched, keep your board's figures."""
+    from .owner import user_team
+    team_id = user_team(save)   # none between jobs
+    if not any(team.get("id") == team_id for team in (canonical or {}).get("teams") or []):
+        return
+    if str(draft_year) not in (save.get("draft_recaps") or {}):
+        draft_recap.remember_unwatched(canonical_with_save(canonical, save), save, team_id, str(draft_year))
+
+
+def record_draft_class(canonical: dict[str, Any], save: dict[str, Any], draft_year: str) -> None:
+    """PASS13: a draft that ran without you watching is still yours to look back on."""
+    from .owner import user_team
+    team_id = user_team(save)
+    if not team_id or str(draft_year) in (save.get("draft_recaps") or {}):
+        return
+    if any(str(row.get("draft_year")) == str(draft_year) and row.get("team_id") == team_id
+           for row in save.get("incoming_rookies", [])):
+        draft_recap.record(canonical_with_save(canonical, save), save, team_id, str(draft_year))
+
+
 def sign_unsigned_rookies(save: dict[str, Any], draft_year: str) -> int:
     signed = 0
     for rookie in save.get("incoming_rookies", []):
@@ -14928,14 +15028,14 @@ def ai_staff_retention_contract(
     slot = staff.get("slot")
     if not team_id or not slot:
         return None
-    grade = staff_grade(staff)
+    grade = judged_grade(staff)
     context = ai_staff_retention_context(canonical, save, staff, roster_ids_by_team=roster_ids_by_team)
     if not context["retain"]:
         return None
     market_contract = staff_contract(slot, grade, seed, f"{staff.get('id')}:retention")
     current_salary = staff_budget_salary(staff)
     ask = max(current_salary * 1.035, float(market_contract.get("annual_salary_millions") or current_salary) * 0.97)
-    budget = staff_budget_for_team(canonical, team_id)
+    budget = staff_budget_for_team(canonical, team_id, save)
     other_spend = sum(
         staff_budget_salary(other)
         for other in save.get("staff_slots", [])
@@ -14980,15 +15080,12 @@ def ai_staff_retention_context(
 ) -> dict[str, Any]:
     team_id = staff.get("team_id")
     slot = staff.get("slot")
-    grade = staff_grade(staff)
+    grade = judged_grade(staff)
     # The standalone summer review sets head-coach turnover; an expiry alone doesn't
-    # count as an extra firing. Coordinators are evaluated on the role, not team wins.
+    # count as an extra firing.
     # docs/agents/tasks/staff-turnover-evidence.md, sections 1, 2 and 5.
     if slot == "head_coach":
         return {"retain": True, "reason": "head coach kept after season review"}
-    if slot in COORDINATOR_SLOTS:
-        retained = coordinator_meets_keep_bar(staff)
-        return {"retain": retained, "reason": "stable staff fit" if retained else "staff contract allowed to expire"}
     underperforming = team_underperformed_staff_expectation(canonical, save, team_id)
     triggered_failure = staff_slot_failure_signal(
         canonical,

@@ -237,6 +237,7 @@ async function advance(payload, opts = {}) {
   if (globalThis.DayClock?.busy()) await globalThis.DayClock.whenIdle();
   if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return;
   state.simulationRunning = true;
+  state.playoffSimRun = (state.playoffSimRun || 0) + 1;
   state.simulationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   state.simulationStopRequested = false;
   state.simulationFinishing = null;
@@ -431,6 +432,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
     const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date, calls);
     if (firstRunLayout()) landHomeForStop(message);
     else showToast(message);
+    if (calls.some((row) => row.what === "owner")) showOwnerTalk();
   } else if (result.status === "stopped" || result.result?.status === "stopped") {
     const stoppedDate = result.result?.through_date || state.home?.save?.current_date;
     if (quiet) globalThis.maybeShowWantReminder?.();
@@ -546,6 +548,12 @@ function markYourSeries(root) {
   }
 }
 globalThis.markYourSeries = markYourSeries;
+// Which series your team is in and how they stand (finished or not): a change means the next matchup may have too.
+function matchupSignature(series) {
+  const mine = typeof state !== "undefined" ? state.home?.save?.user_team?.id : "";
+  return (series || []).filter((item) => !String(item.id).startsWith("preview:") && (item.team_ids || []).includes(mine))
+    .map((item) => `${item.id}:${item.status === "completed"}`).sort().join();
+}
 function bracketTeamRow(root, selector, teamId) {
   const scope = root.querySelector(selector);
   return scope && [...scope.querySelectorAll(".series-team[data-team-id]")].find(row => row.dataset.teamId === String(teamId));
@@ -794,14 +802,31 @@ async function displaySimulationProgress(event) {
       const seeds = {...locked,7:pi.seed_7_team_id,8:pi.seed_8_team_id};
       for (const [high,low] of [[1,8],[4,5],[3,6],[2,7]]) series.push({id:`preview:${conference}:${high}`,conference,round:'first_round',team_ids:[seeds[high],seeds[low]],pending_seed:seeds[low]?null:String(low),wins:{}});
     }
+    // PASS15: a series keeps its line until another of its games is played; the sim's end asks for the new one.
+    const said = new Map((state.data.playoffs?.series || []).map(s => [s.id, s]));
+    series = series.map(s => { const old = said.get(s.id); return old?.surprise && (old.game_ids || []).length === (s.game_ids || []).length ? {...s, surprise: old.surprise} : s; });
     const room = {...state.data.playoffs, playoff_state:raw, status:raw.status, round:raw.round,
       champion:raw.champion_team_id ? teamRef(raw.champion_team_id) : null,
       series:series.map(s=>({...s,teams:s.team_ids.map(id=>id?teamRef(id):null),score:s.team_ids.map(id=>s.wins?.[id] || 0),winner:s.winner_team_id?teamRef(s.winner_team_id):null})),
       play_in:Object.fromEntries(Object.entries(raw.play_in || {}).map(([conf, pi])=>[conf,{...pi,teams:Object.fromEntries(Object.entries(pi.teams || {}).map(([seed,id])=>[seed,teamRef(id)])),games:(pi.games || []).map(id=>state.simulationGameCache.get(id)).filter(Boolean)}]))};
+    // The matchup under Home's bracket is asked for again once the sim ends (no requests during it). Once your series
+    // is over or your next one is set, one line from this event takes its place; scores of possible opponents move.
+    const stale = matchupSignature(state.data.playoffs?.series) !== matchupSignature(room.series)
+      || (raw.round === 'play_in' && [event.game?.home_team_id, event.game?.away_team_id].includes(state.home?.save?.user_team?.id));
     state.data.playoffs = room;
+    if (stale) {
+      const line = playoffMatchupLine(room);
+      if (line) {
+        state.playoffMatchup = {...state.playoffMatchup, save:state.currentSave, line};
+        drawPlayoffMatchup();
+      }
+    }
+    for (const score of document.querySelectorAll('[data-matchup-score]')) score.textContent = matchupSeriesScore(room, score.dataset.matchupScore);
     if (shell) {
       const left = shell.scrollLeft;
-      shell.innerHTML = playoffBracket(room.series,room.champion,room.play_in);
+      // In place (morph.js): thrown away and rebuilt, a hovered series lost its highlight and every logo blinked.
+      const markup = playoffBracket(room.series,room.champion,room.play_in);
+      if (globalThis.Morph) globalThis.Morph.update(shell, markup); else shell.innerHTML = markup;
       shell.scrollLeft = left;
       markYourSeries(shell);
       const piConference = event.game ? Object.entries(raw.play_in || {}).find(([,pi])=>(pi.games || []).includes(event.game.game_id)) : null;

@@ -125,6 +125,7 @@
     // The game's pending figure only says the roster is short (1 or 0); how many short comes from the roster itself.
     // PLAYERS-AS-PEOPLE: a trade request must be answered before the season goes on.
     if (Number(pending.trade_requests || 0) > 0) add("must", Number(pending.trade_requests) === 1 ? "Answer a trade request" : `Answer ${Number(pending.trade_requests)} trade requests`, "", {run: "locker-room"});
+    if (Number(pending.owner_talk || 0) > 0) add("open", "Answer the owner", "by Jan 25", {page: "home"});
     if (Number(pending.roster_minimum || 0) > 0) {
       const short = c.data.cutdown?.short;
       const need = Number(short?.minimum) - Number(short?.count);
@@ -334,7 +335,9 @@
       }
       const current = draft.current_selection?.selection;
       if (!current) return {main: main("Leave the draft", "", 'id="draftAdvanceStage" data-phase-command="draft-next"'), more: []};
-      const finish = side("Finish draft", 'id="draftAll" data-phase-command="draft-all"');
+      // Finish Draft also makes your remaining picks, so it says so while you have any (pass 10).
+      const mineLeft = draft.current_pick_is_user_owned || draft.next_user_selection;
+      const finish = side(mineLeft ? "Finish draft, auto-pick mine" : "Finish draft", 'id="draftAll" data-phase-command="draft-all"');
       if (draft.current_pick_is_user_owned) {
         const rows = typeof draftBoardRows === "function" ? draftBoardRows(draft.draft_board) : [];
         const picked = rows.find((row) => row.id === c.st.selectedDraftProspect);
@@ -343,10 +346,11 @@
           : {main: main("Choose a prospect", `pick ${Number(current.overall_pick)}`, 'data-pages-go="draft-room" data-progress-blocked', true), more: [finish]};
       }
       const one = `Sim pick ${Number(current.overall_pick)}`;
+      const trade = side("Trade for this pick", 'id="draftTradePick" data-phase-command="draft-trade"');
       const mine = draft.next_user_selection?.selection || draft.next_user_selection;
       return mine?.overall_pick
-        ? {main: main("Sim to my pick", `pick ${Number(mine.overall_pick)}`, 'id="draftToUser" data-phase-command="draft-user"'), more: [side(one, 'id="draftSimCurrent" data-phase-command="draft-one"'), finish]}
-        : {main: main(one, "", 'id="draftSimCurrent" data-phase-command="draft-one"'), more: [finish]};
+        ? {main: main("Sim to my pick", `pick ${Number(mine.overall_pick)}`, 'id="draftToUser" data-phase-command="draft-user"'), more: [trade, side(one, 'id="draftSimCurrent" data-phase-command="draft-one"'), finish]}
+        : {main: main(one, "", 'id="draftSimCurrent" data-phase-command="draft-one"'), more: [trade, finish]};
     }
 
     if (c.kind === "playoffs") return {main: main("Sim one game per series", next, 'data-advance="next-event"'), more: [side("Full series", 'data-advance="week"'), side("Finish playoffs", 'data-advance="month"')]};
@@ -508,11 +512,12 @@
       const reachable = go.run || go.card || (go.page && pageAvailable(go.page));
       const find = go.page && Array.isArray(go.find) && go.find.length ? ` data-progress-find="${esc(go.find.join(" "))}"` : "";
       const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"${find}` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
+      const long = String(job.label).length > 20 ? " is-long" : "";   // too long for one line beside its circle
       const inner = `<i class="progress-dot" aria-hidden="true"></i><b>${esc(job.label)}</b><span>${esc(job.detail)}</span>${MARK[job.kind] ? `<span class="progress-sr">${MARK[job.kind]}</span>` : ""}${reachable ? `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : "<em></em>"}`;
       const second = job.sub ? `<small class="progress-sub is-${job.sub.kind}"><i aria-hidden="true"></i>${esc(job.sub.text)}${MARK[job.sub.kind] ? `<span class="progress-sr">${MARK[job.sub.kind]}</span>` : ""}</small>` : "";
       return reachable
-        ? `<button type="button" class="progress-job is-${job.kind}"${attrs}>${inner}${second}</button>`
-        : `<div class="progress-job is-${job.kind}">${inner}${second}</div>`;
+        ? `<button type="button" class="progress-job is-${job.kind}${long}"${attrs}>${inner}${second}</button>`
+        : `<div class="progress-job is-${job.kind}${long}">${inner}${second}</div>`;
     }).join("");
     return `<h3>To do</h3><div class="progress-todo">${rows}</div>`;
   }

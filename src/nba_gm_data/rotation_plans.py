@@ -105,11 +105,19 @@ def played_ids(save: dict[str, Any]) -> set[str]:
     return {str(game_id) for game_id in (save.get("schedule_state") or {}).get("simulated_game_ids") or []}
 
 
+def is_for_game(entry: dict[str, Any] | None, game_id: Any) -> bool:
+    """Whether a stored next-game change belongs to this game. A change made while the opponent was unknown
+    (playoff_wait) lists every first game that series could turn out to be."""
+    return bool(entry) and (str(entry.get("game_id")) == str(game_id) or str(game_id) in (entry.get("game_ids") or []))
+
+
 def next_game_entry(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
     """The GM's change for one game ({"game_id", "date", "plan", "pins"}), until that game is played or its day has
     passed without it (a playoff game a series never needed): then it is over, and nothing rewrites it into Healthy."""
     entry = team_store(save, team_id).get("next_game")
-    if not isinstance(entry, dict) or not entry.get("game_id") or str(entry["game_id"]) in played_ids(save):
+    if not isinstance(entry, dict) or not entry.get("game_id"):
+        return None
+    if played_ids(save).intersection([str(entry["game_id"]), *(entry.get("game_ids") or [])]):
         return None
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
     if today and entry.get("date") and str(entry["date"])[:10] < today:
@@ -217,7 +225,7 @@ def choose_plan(save: dict[str, Any], team_id: str, out_ids: set[str], roster_id
     then the one naming more players, then the older one."""
     candidates = applicable_plans(save, team_id, out_ids, roster_ids)
     entry = next_game_entry(save, team_id)
-    if entry and entry.get("plan") and (game_id is None or str(entry.get("game_id")) == str(game_id)):
+    if entry and entry.get("plan") and (game_id is None or is_for_game(entry, game_id)):
         if entry["plan"] == "healthy":
             return None
         picked = next((plan for plan in candidates if plan.get("id") == entry["plan"]), None)
@@ -275,8 +283,10 @@ def set_next_game(save: dict[str, Any], team_id: str, game: dict[str, Any], *, p
     """The GM's change for one game: his numbers (`pins`) and/or the plan to use. Empty: back to the usual choice."""
     store = team_store(save, team_id, create=True)
     entry = next_game_entry(save, team_id)
-    if not entry or str(entry.get("game_id")) != str(game["game_id"]):
+    if not is_for_game(entry, game["game_id"]):
         entry = {"game_id": str(game["game_id"]), "date": str(game["date"])[:10], "plan": None, "pins": {}}
+        if game.get("game_ids"):
+            entry["game_ids"] = list(game["game_ids"])
     if pins is not None:
         entry["pins"] = {str(pid): int(round(float(value))) for pid, value in pins.items()}
     if plan is not None:
@@ -295,7 +305,7 @@ def team_next_game(root: Any, active: dict[str, Any], save: dict[str, Any], team
     for game in next_team_games(root, active, save, team_id, limit=3, include_current=True):
         if str(game.get("game_id")) not in played:
             return game
-    return postseason_next_game(active, save, team_id)
+    return postseason_next_game(active, save, team_id) or waiting_next_game(active, save, team_id)
 
 
 def postseason_next_game(active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
@@ -360,6 +370,99 @@ def postseason_next_game(active: dict[str, Any], save: dict[str, Any], team_id: 
             "away_team": (teams.get(away) or {}).get("abbrev"), "home_team": (teams.get(home) or {}).get("abbrev"),
             "away_team_id": away, "home_team_id": home, "opponent_team_id": opponent,
             "opponent_team": (teams.get(opponent) or {}).get("abbrev"), "is_home": home == team_id}
+
+
+def playoff_wait(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """A team still in the playoffs whose next game is not set yet: {"round", "conference", "candidates"} (the teams it
+    could meet, one once known), or None (eliminated, champion, or it has a game)."""
+    from .save import game_loser_team_id, game_winner_team_id, next_playoff_round
+
+    state = save.get("playoff_state") or {}
+    if not state or state.get("status") == "completed":
+        return None
+
+    def wait(round_name: str, conference: str, candidates: list[Any]) -> dict[str, Any] | None:
+        found = [str(team) for team in dict.fromkeys(candidates) if team and str(team) != team_id]
+        return {"round": round_name, "conference": conference, "candidates": found} if found else None
+
+    if state.get("round") == "play_in":
+        results = {str(r.get("game_id")): r for r in [*save.get("game_result_summaries", []), *save.get("game_results", [])]}
+        for conference, payload in (state.get("play_in") or {}).items():
+            locked = (state.get("locked_seeds") or {}).get(conference) or {}
+            teams = payload.get("teams") or {}
+            prior = [results.get(str(game_id)) for game_id in payload.get("games") or []]
+            seven = payload.get("seed_7_team_id") or (game_winner_team_id(prior[0]) if prior and prior[0] else None)
+            eight = payload.get("seed_8_team_id")
+            seed = next((int(key) for key, team in locked.items() if team == team_id), None)
+            if seed is not None:
+                if seed > 2:
+                    return wait("first_round", conference, [locked.get(str(9 - seed))])
+                if seed == 2:
+                    return wait("first_round", conference, [seven] if seven else [teams.get("7"), teams.get("8")])
+                open_field = [team for key, team in teams.items() if team != seven]
+                return wait("first_round", conference, [eight] if eight else open_field)
+            if team_id not in teams.values():
+                continue
+            if team_id in (seven, eight):
+                return wait("first_round", conference, [locked.get("2" if team_id == seven else "1")])
+            if len(prior) >= 1 and prior[0] and game_loser_team_id(prior[0]) == team_id:
+                nine = game_winner_team_id(prior[1]) if len(prior) > 1 and prior[1] else None
+                return wait("play_in", conference, [nine] if nine else [teams.get("9"), teams.get("10")])
+            if len(prior) >= 2 and prior[1] and game_winner_team_id(prior[1]) == team_id:
+                loser = game_loser_team_id(prior[0]) if prior[0] else None
+                return wait("play_in", conference, [loser] if loser else [teams.get("7"), teams.get("8")])
+            return None
+        return None
+
+    current = [s for s in state.get("series", []) if s.get("round") == state.get("round")]
+    mine = next((s for s in current if team_id in (s.get("team_ids") or [])), None)
+    if not mine or mine.get("winner_team_id") != team_id or state.get("round") == "finals":
+        return None
+    advancing = next_playoff_round(state.get("round"))
+    conference = mine.get("conference")
+    if advancing == "finals":
+        others = [s for s in current if s.get("conference") != conference]
+    else:
+        side = sorted((s for s in current if s.get("conference") == conference),
+                      key=lambda s: s.get("bracket_slot", current.index(s)))
+        at = side.index(mine) ^ 1
+        others = side[at:at + 1]
+    candidates = [team for s in others
+                  for team in ([s["winner_team_id"]] if s.get("winner_team_id") else s.get("team_ids") or [])]
+    return wait(advancing, "Finals" if advancing == "finals" else conference, candidates)
+
+
+def waiting_next_game(active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The next game while the opponent is unknown (playoff_wait), so minutes can be set for it: no date, and every id
+    that game could be played under, so the numbers reach whichever one is scheduled."""
+    from .save import playoff_game_fixture, playoff_series_record
+
+    waiting = playoff_wait(save, team_id)
+    if not waiting:
+        return None
+    day = str((save.get("state") or {}).get("current_date") or "")[:10]
+    conference, round_name, candidates = waiting["conference"], waiting["round"], waiting["candidates"]
+    ids = []
+    for other in candidates:
+        if round_name == "play_in":
+            keys = [f"{conference}:8seed"]
+        else:
+            keys = [f"{playoff_series_record(conference, round_name, a, b)['id']}:g1"
+                    for a, b in ((team_id, other), (other, team_id))]
+        ids.extend(str(playoff_game_fixture(active, away, home, day, key)["externalGameId"])
+                   for key in keys for away, home in ((team_id, other), (other, team_id)))
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    only = candidates[0] if len(candidates) == 1 else None
+    return {"game_id": f"wait:{day[:4]}:{round_name}", "game_ids": ids, "date": "", "waiting": candidates,
+            "phase": round_name, "opponent_team_id": only, "opponent_team": (teams.get(only) or {}).get("abbrev"),
+            "is_home": None}
+
+
+def _five_of(active: dict[str, Any], save: dict[str, Any], team_id: str, game_date: str,
+             pool: list[dict[str, Any]]) -> list[str]:
+    five = five_without(active, save, team_id, health_on(active, save, team_id, game_date))
+    minutes = {item["player"]["id"]: float(item["minutes"]) for item in pool}
+    return as_the_game_starts(five, minutes) if five else []
 
 
 # ---- Players who have left ------------------------------------------------------------------------------------------
@@ -548,8 +651,20 @@ def plan_five(active: dict[str, Any], save: dict[str, Any], team_id: str, plan: 
     return as_the_game_starts(five, {pid: float(value) for pid, value in (plan.get("minutes") or {}).items()})
 
 
+def healthy_five(active: dict[str, Any], save: dict[str, Any], team_id: str, game_date: str) -> list[str]:
+    """Another team's starting five as of `game_date`, chosen the way pregame chooses an opponent's."""
+    from .sim import game_player_pool
+
+    team = next((item for item in active.get("teams", []) if item["id"] == team_id), None)
+    if not team:
+        return []
+    context = {"canonical": active, "indices": {}, "sim_cache": {}}
+    pool = game_player_pool(context, f"five:{game_date}", team, "sandbox-sim", game_date=game_date)
+    return _five_of(active, save, team_id, game_date, pool)
+
+
 def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: str,
-            game: dict[str, Any] | None = None) -> dict[str, Any] | None:
+            game: dict[str, Any] | None = None, *, opponent_five: bool = False) -> dict[str, Any] | None:
     """The team's plan for its next game before tip-off. None when no game is scheduled.
 
     {"game": {id, date, opponent, home, tonight}, "minutes": {pid: planned minutes (one decimal)},
@@ -570,8 +685,12 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     teams = {team["id"]: team for team in active.get("teams", [])}
     opponent_id = game.get("opponent_team_id")
     team, opponent = teams.get(team_id), teams.get(opponent_id)
-    if not team or not opponent:
+    waiting = game.get("waiting")
+    if not team or not (opponent or waiting):
         return None
+    if waiting:
+        game_date = str((save.get("state") or {}).get("current_date") or "")[:10]
+        opponent = None   # not known for certain: no matchup steps
     roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
     health = health_on(active, save, team_id, game_date)
     # The plan for this game's absences (the projection below picks the same one from the same health view).
@@ -600,7 +719,7 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     seed = int((save.get("meta") or {}).get("seed") or 1)
     coach_by_team = coaches_on_date(context, save_coach_ratings(active, save), game_date)
     pool = game_player_pool(context, game_id, team, "sandbox-sim", game_date=game_date)
-    other = game_player_pool(context, game_id, opponent, "sandbox-sim", game_date=game_date)
+    other = game_player_pool(context, game_id, opponent, "sandbox-sim", game_date=game_date) if opponent else []
     # A player whose injury ends before the game is back from it then: the coach eases him in like the game will.
     states = {state.get("player_id"): state for state in save.get("health_states", [])}
     pool = [_returning(item, states.get(item["player"]["id"]) or {}, game_date) for item in pool]
@@ -608,11 +727,13 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     # The game's own order (stage2.engine._prepare_pools, sim.sim_game_with_context): both teams' fill-ins lean for
     # the other's unadjusted pool; then the home team's matchup nudges read the away team's leaned pool, and the away
     # team's read the home team's pool after its nudges.
-    leaned, other_leaned = opponent_adjusted_pool(view, pool, other), opponent_adjusted_pool(view, other, pool)
+    leaned = opponent_adjusted_pool(view, pool, other) if opponent else pool
+    other_leaned = opponent_adjusted_pool(view, other, pool) if opponent else []
     step2 = {item["player"]["id"]: float(item["minutes"]) for item in leaned}
-    if not game.get("is_home"):
+    if opponent and not game.get("is_home"):
         other_leaned = matchup_adjusted_player_pool(view, other_leaned, leaned, coach_by_team.get(opponent_id), game_id, seed)
-    matched = matchup_adjusted_player_pool(view, leaned, other_leaned, coach_by_team.get(team_id), game_id, seed)
+    matched = (matchup_adjusted_player_pool(view, leaned, other_leaned, coach_by_team.get(team_id), game_id, seed)
+               if opponent else leaned)
     step3 = {item["player"]["id"]: float(item["minutes"]) for item in matched}
     ramped = return_ramped_player_pool(matched, coach_by_team.get(team_id))
     step4 = {item["player"]["id"]: float(item["minutes"]) for item in ramped}
@@ -620,7 +741,7 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     entry = next_game_entry(save, team_id)
     # A number for a player who has left is never shown or sent back (the game ignores it: pinned_pool).
     pins = ({pid: value for pid, value in (entry.get("pins") or {}).items() if pid in roster_ids}
-            if entry and str(entry.get("game_id")) == game_id else {})
+            if is_for_game(entry, game_id) else {})
     pinned = pinned_pool(ramped, pins)
     final = {item["player"]["id"]: float(item["minutes"]) for item in pinned}
     # Numbers that no longer fit (someone got hurt since) are dropped by the game as here: none of them is "yours".
@@ -646,8 +767,10 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     # Tonight's five: the game's own choice (save.starting_lineup_slots) with the health on the game's date.
     five = five_without(active, save, team_id, health)
     return {
-        "game": {"id": game_id, "date": game_date, "opponent": opponent.get("abbrev"), "home": bool(game.get("is_home")),
-                 "tonight": game_date == str((save.get("state") or {}).get("current_date") or "")[:10]},
+        "game": ({"id": game_id, "date": "", "opponent": None, "home": None, "tonight": False,
+                  "waiting": [(teams.get(other_id) or {}).get("abbrev") for other_id in waiting]} if waiting else
+                 {"id": game_id, "date": game_date, "opponent": opponent.get("abbrev"), "home": bool(game.get("is_home")),
+                  "tonight": game_date == str((save.get("state") or {}).get("current_date") or "")[:10]}),
         # Whole minutes adding up to 240, as the chart shows them; "exact" as the game holds them.
         "minutes": whole,
         "exact": {pid: round(value, 3) for pid, value in final.items()},
@@ -661,11 +784,14 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
         "factors": {pid: round(factor, 4) for pid, factor in factors.items()},
         "plan": ({"id": chosen["id"], "name": chosen["name"]} if chosen else None),
         "choices": [{"id": item["id"], "name": item["name"]} for item in choices],
-        "picked": (entry or {}).get("plan") if entry and str(entry.get("game_id")) == game_id else None,
+        "picked": (entry or {}).get("plan") if is_for_game(entry, game_id) else None,
         "parts": parts,
         "out": out,
         "limited": {pid: round(factor, 3) for pid, factor in factors.items() if round(float((parts.get(pid) or {}).get("returning", 0)))},
         # Rust is separate from the minutes: it lowers his play for a few games after a return (health.py "rust").
         "rust": {pid: round(_rust(states.get(pid) or {}), 1) for pid in final if _rust(states.get(pid) or {}) >= 1.0},
         "five": as_the_game_starts(five, final) if five else [],
+        # The other side's starting five, chosen the same way (the playoff bracket's next matchup).
+        **({"opponent_five": _five_of(active, save, opponent_id, game_date, other_leaned)}
+           if opponent_five and opponent else {}),
     }

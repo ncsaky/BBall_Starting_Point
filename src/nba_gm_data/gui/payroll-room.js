@@ -157,7 +157,7 @@
     return `<span class="prm-c prm-c-ext${e.apron_bound ? " is-bound" : ""}${e.waits ? " is-waits" : ""}" title="${esc(words)}">${most > 0 ? esc(money(most)) : "—"}</span>`;
   }
 
-  function rowMarkup(row, scale, drafted, planner, alt) {
+  function rowMarkup(row, scale, drafted, planner, alt, him) {
     const face = row.headshot_url || (typeof knownPlayerRow === "function" ? knownPlayerRow(row.player_id)?.headshot_url : "") || "";
     const z = zonesFor(row);
     const ends = row.kind === "free_agent" ? "your free agent" : `deal ends after ${short(row.ends)}`;
@@ -166,7 +166,7 @@
     const nameCell = planner
       ? `<button type="button" class="prm-name" data-prm-pick="${esc(row.player_id)}" title="${esc(`${name}. Plan his next deal`)}">${esc(lastName(row.name))}</button>`
       : `<span class="prm-name" title="${esc(name)}">${esc(lastName(row.name))}</span>`;
-    return `<div class="prm-row${alt ? " is-alt" : ""}" role="row" data-prm-row="${esc(row.player_id)}">
+    return `<div class="prm-row${alt ? " is-alt" : ""}${String(row.player_id) === String(him || "") ? " is-him" : ""}" role="row" data-prm-row="${esc(row.player_id)}">
       <span class="prm-c prm-c-name"><span class="prm-face">${face ? `<img src="${esc(face)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}</span>${nameCell}</span>
       ${extCell(row)}${birdCell(row)}
       <span class="prm-c prm-c-bar"><span class="prm-bar" role="img" tabindex="0" aria-label="${esc(label)}" data-prm-bar="${esc(row.player_id)}">${barMarkup(row, scale, drafted)}</span></span>
@@ -184,7 +184,7 @@
       + `first apron ${money(lines.first_apron)}, second apron ${money(lines.second_apron)}.`
       + (r.hard_cap ? ` Hard-capped at ${r.hard_cap.words} (${money(r.hard_cap.amount_millions)}) after ${r.hard_cap.trigger}.` : "");
     const plus = Math.abs(delta) > 0.05 ? ` <em>${delta > 0 ? "+" : "−"}${esc(money(Math.abs(delta)))}</em>` : "";
-    return `<div class="prm-season" role="row" title="${esc(tip)}"><b>${esc(short(r.season))}</b><span>${esc(money(r.payroll_millions))} signed${plus} · ${r.roster_count} players</span></div>`;
+    return `<div class="prm-season" role="row" title="${esc(tip)}"><b>${esc(short(r.season))}</b><span>${esc(money(r.payroll_millions))} signed${plus}, ${r.roster_count} players</span></div>`;
   }
 
   function planStrip(el) {
@@ -230,7 +230,7 @@
           <span class="prm-c prm-c-bar"><span class="prm-axis" aria-hidden="true">${ticks}</span></span></div>
         ${seasons.map((season) => {
           const group = rows.filter((r) => r.season === season);
-          return `${seasonRow(group, data)}${group.map((r, i) => rowMarkup(r, scale, drafted, Boolean(inst.opts.planner), i % 2 === 1)).join("")}`;
+          return `${seasonRow(group, data)}${group.map((r, i) => rowMarkup(r, scale, drafted, Boolean(inst.opts.planner), i % 2 === 1, inst.opts.playerId)).join("")}`;
         }).join("")}
       </div>
       <div class="prm-curve" data-prm-curve></div>

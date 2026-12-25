@@ -272,6 +272,10 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
     if kind == "free_agent":
         facts["market_numbers"] = market["numbers"]
         facts["not_today_reason"] = market["reason"]
+    from .talk_reasons import reason, staying_counts_less
+    facts["staying_counts_less"] = bool(own) and staying_counts_less(
+        active, save, player, team, preferred, float(context.get("context_score") or 70.0), open_market=kind == "free_agent")
+    facts["why"] = reason(save, facts, today, trust=False)
     return facts
 
 

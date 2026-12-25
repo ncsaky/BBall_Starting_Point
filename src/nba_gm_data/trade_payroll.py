@@ -4,7 +4,7 @@ The contract table rounds to tenths of millions. The transaction check uses
 unrounded salaries, and only the guaranteed part counts for matching.
 """
 from . import transactions as tx
-from .cap_ledger import AI_HARD_CAP_ROSTER_FILL, minimum_salary
+from .cap_ledger import AI_HARD_CAP_ROSTER_FILL, minimum_salary, years_of_service
 
 
 def builder_payroll(active: dict, team_id: str, players: list[dict]) -> dict:
@@ -23,12 +23,17 @@ def builder_payroll(active: dict, team_id: str, players: list[dict]) -> dict:
             "salary": tx.current_salary(contract),
             "credit": tx.package_matching_credit(active, [player]),
             "future": [tx.contract_salary_for_trade_season(contract, year) for year in future],
+            # A minimum contract comes in under its own exception, so it never needs salaries added together.
+            "minimum": (tx.current_salary(contract) or 0) <= minimum_salary(season, years_of_service(player, season)),
         }
     return {
         "season": season,
         "payroll": tx.team_current_salary_total(active, team_id),
         "tax": lines["tax_line"],
         "hard": lines["hard_cap"],
+        "second": lines["second_apron"],
+        "cap": lines["salary_cap"],
+        "slack": tx.APRON_SLACK,
         "triggered": float(triggered) if triggered else None,
         "minimum": rules.get("minimum_roster", 12),
         "maximum": None if human else rules.get("temporary_hard_maximum", 24),

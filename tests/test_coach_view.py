@@ -3,6 +3,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from nba_gm_data import app_actions, save as S
 from nba_gm_data.coach_view import (LEAN_POINTS, close_call_adjustments, coach_view_roles, refresh_coach_views,

@@ -5,8 +5,6 @@ from unittest.mock import patch
 from nba_gm_data.save import age_staff_contracts, apply_ai_staff_recommendations, queue_ai_recommendations
 from nba_gm_data.staff import (
     COACHING_SLOTS,
-    COORDINATOR_SLOTS,
-    coordinator_departure_target,
     current_staff_slot,
     head_coach_firing_chance,
     interim_staff,
@@ -65,17 +63,6 @@ class StaffTurnoverTests(unittest.TestCase):
             queue_ai_recommendations(self.canonical, self.save, "2027-01-31", "2027-02-01", 17)
         self.assertTrue(is_interim_staff(current_staff_slot(self.save, "team_bos", "head_coach")))
 
-    def test_summer_bench_review_counts_head_coach_retirement(self):
-        self.save["state"].update(current_date="2027-09-30", phase="training_camp")
-        self.save["team_records"] = {team: {"wins": 41, "losses": 41} for team in self.save["team_records"]}
-        head = current_staff_slot(self.save, "team_bos", "head_coach")
-        head["age"] = 79
-        with patch("nba_gm_data.staff.staff_turnover_draw", return_value=0.6):
-            recs = offseason_coaching_recommendations(self.canonical, self.save)
-        self.assertEqual({rec["slot"] for rec in recs}, set(COORDINATOR_SLOTS))
-        self.assertEqual({rec["team_id"] for rec in recs}, {"team_bos"})
-        self.assertEqual(head["age"], 79)
-
     def test_summer_reviews_do_not_require_a_losing_record_or_a_market_upgrade(self):
         self.save["state"].update(current_date="2027-09-30", phase="training_camp")
         for team in self.save["team_records"]:
@@ -110,32 +97,6 @@ class StaffTurnoverTests(unittest.TestCase):
         self.assertEqual(staff["id"], interim["id"])
         self.assertFalse(is_interim_staff(staff))
         self.assertEqual(staff["contract"]["guarantee_level"], "standard")
-
-    def test_bench_review_counts_earlier_turnover_under_a_new_head(self):
-        self.save["state"].update(current_date="2027-09-30", phase="training_camp")
-        self.save["team_records"] = {team: {"wins": 41, "losses": 41} for team in self.save["team_records"]}
-        current_staff_slot(self.save, "team_bos", "head_coach")["id"] = "new-head"
-        self.save["staff_firing_history"] = [
-            {"team_id": "team_bos", "slot": COORDINATOR_SLOTS[0], "season": "2026-27"},
-        ]
-        with patch("nba_gm_data.staff.staff_turnover_draw", return_value=0.6):
-            recs = offseason_coaching_recommendations(self.canonical, self.save)
-        self.assertEqual([(rec["team_id"], rec["slot"]) for rec in recs], [("team_bos", COORDINATOR_SLOTS[1])])
-        self.assertEqual(coordinator_departure_target(0.97, False), 2)
-        self.assertEqual(coordinator_departure_target(0.80, False), 1)
-        self.assertEqual(coordinator_departure_target(0.21, True), 1)
-
-    def test_neutral_coordinator_retains_at_expiry_after_a_losing_season(self):
-        slot = current_staff_slot(self.save, "team_bos", COORDINATOR_SLOTS[0])
-        slot["skill_traits"] = dict.fromkeys(slot["skill_traits"], 60.0)
-        slot["personality_traits"] = dict.fromkeys(slot["personality_traits"], 36.0)
-        slot["contract"]["years_remaining"] = 1
-        self.assertLess(staff_grade(slot), 60)
-        self.save["team_records"]["team_bos"] = {"wins": 20, "losses": 62}
-        age_staff_contracts(self.save, self.canonical)
-        renewed = current_staff_slot(self.save, "team_bos", COORDINATOR_SLOTS[0])
-        self.assertEqual(renewed["id"], slot["id"])
-        self.assertEqual(renewed["contract"]["years_remaining"], 2)
 
     def test_offseason_vacancy_hire_does_not_use_in_season_change(self):
         self.save["staff_slots"] = [s for s in self.save["staff_slots"] if s["slot"] == "head_coach"]

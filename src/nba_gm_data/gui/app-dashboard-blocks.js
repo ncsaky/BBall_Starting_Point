@@ -632,7 +632,7 @@ function summaryContractChart(rows, seasons, dash) {
 
 // room: outline the space left under the tax line and under the hard cap above each year's payroll (UI notes Dec 10), for
 // the team payroll charts; the trade and player charts leave it off.
-function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='',payrollByYear={},offer=false,className='',scaleMaximum=null,colorPlayerIds=[],markIds={},room=false}={}) {
+function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='',payrollByYear={},offer=false,className='',scaleMaximum=null,colorPlayerIds=[],markIds={},room=false,fitRoom=false}={}) {
   const horizon=[...seasons].slice(0,4);
   while(horizon.length<4) horizon.push(`Year ${horizon.length+1}`);
   const colorIds = [...new Set([...colorPlayerIds,...rows.map((row,index)=>String(row.id||row.player_id||index))])].sort();
@@ -668,9 +668,11 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
     // Two outlined blocks over the stack: the room up to the tax line inside the room up to the hard cap. The amount sits
     // in each when the block is tall enough to hold it; the full sentence is on hover.
     const roomBox=(kind,top,words,labelRoom)=>{
+      // fitRoom (the talks and signing charts): the label sits in the space clear of the next cap line, and CSS
+      // leaves it out when that space is shorter than the text.
       const space=top-payroll, height=pct(top)-pct(payroll);
       if(!room||highlightPlayerId||!(top>0)||!(space>0.05)||!(height>0)) return '';
-      return `<i class="salary-room is-${kind}" style="bottom:${pct(payroll)}%;height:${height}%" title="${escapeAttr(`${money(space)} under ${words} (${money(top)})`)}">${labelRoom>=5?`<span>${escapeHtml(money(space))}</span>`:''}</i>`;
+      return `<i class="salary-room is-${kind}" style="bottom:${pct(payroll)}%;height:${height}%" title="${escapeAttr(`${money(space)} under ${words} (${money(top)})`)}">${fitRoom?`<div class="salary-room-clear" style="height:${clampNumber(labelRoom/height*100,0,100)}%"><span>${escapeHtml(money(space))}</span></div>`:labelRoom>=5?`<span>${escapeHtml(money(space))}</span>`:''}</i>`;
     };
     const roomBoxes=roomBox('hard',hard,'the hard cap',pct(hard)-pct(Math.max(payroll,tax)))+roomBox('tax',tax,'the tax line',pct(tax)-pct(payroll));
     return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}">${roomBoxes}<div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${item.option?` is-option is-${item.option.who}-option`:''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}${item.option?`\n${contractOptionMeaning(item.option,item.salary)}`:''}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
@@ -1156,7 +1158,9 @@ async function openDraftPicksModal(viewed) {
 
 function draftPicksTable(picks) {
   const seasonStart = Number(String(state.home?.save?.season || "").match(/^(\d{4})/)?.[1]);
-  const first = seasonStart > 1900 ? seasonStart + 1 : Math.min(...picks.map((pick) => Number(pick.season)).filter((year) => year > 1900));
+  const known = picks.map((pick) => Number(pick.season)).filter((year) => year > 1900);
+  // After the June draft the seventh year out already exists: the window ends on the last pick there is.
+  const first = seasonStart > 1900 ? Math.max(seasonStart + 1, ...known.map((year) => year - 6)) : Math.min(...known);
   const years = Array.from({length: 7}, (_, index) => first + index);
   const cell = (year, round) => `<td><div>${picks.filter((pick) => Number(pick.season) === year && Number(pick.round) === round).map((pick) => draftAssetGlyph(pick)).join("") || "<span>—</span>"}</div></td>`;
   return `<table class="draft-picks-table"><thead><tr><th scope="col">Draft</th><th scope="col">Round 1</th><th scope="col">Round 2</th></tr></thead>
@@ -2558,6 +2562,7 @@ async function saveRotationMinutes(options = {}) {
   showToast("Rotation saved");
 }
 
+// Your series carries its mark in the markup: a redraw that only marked it afterwards showed it blinking off.
 function seriesCard(series) {
   const teams = series.teams || [];
   const scores = series.score || [];
@@ -2584,10 +2589,16 @@ function seriesCard(series) {
   const firstTeam = teams[0];
   const secondTeam = teams[1] || (series.pending_seed ? `Play-in #${series.pending_seed}` : "");
   return `
-    <${tag} class="series-card ${gameCount ? "series-card-button" : "series-card-empty"}" ${interaction} title="${escapeAttr(title)}">
+    <${tag} class="series-card ${gameCount ? "series-card-button" : "series-card-empty"}"${yourSeriesAttr(teams)} ${interaction} title="${escapeAttr(title)}">
       ${teamRow(firstTeam, scores[0])}
       ${teamRow(secondTeam, scores[1])}
     </${tag}>${series.rematch ? `<small class="series-rematch" title="${escapeAttr(series.rematch)}">${escapeHtml(series.rematch.replace(/^Rematch of /, "Rematch: "))}</small>` : ""}`;
+}
+
+function yourSeriesAttr(teams) {
+  const mine = typeof state !== "undefined" ? state.home?.save?.user_team : null;
+  const names = [mine?.id, mine?.team_id, mine?.abbrev].filter(Boolean).map(String);   // unplayed play-in rows hold abbreviations
+  return (teams || []).some((team) => names.includes(String(team?.id ?? team?.team_id ?? team))) ? ` data-yours="true"` : "";
 }
 
 function playoffBracket(series, champion, playIn = {}) {
@@ -2595,7 +2606,7 @@ function playoffBracket(series, champion, playIn = {}) {
   const east = bracketConferenceRounds("East", series);
   const final = bracketSeriesFromFeeders(series.find(item => item.round === "finals"), [west[2][0], east[2][0]], "finals-preview", "finals");
   return `
-    <div class="tournament-bracket">
+    <div class="tournament-bracket has-stories">
       ${bracketConference("West", series, playIn.West, west)}
       <div class="bracket-finals">
         <div class="bracket-conference-title">Finals</div>
@@ -2603,7 +2614,21 @@ function playoffBracket(series, champion, playIn = {}) {
         ${champion ? `<div class="bracket-champion">Champion: ${escapeHtml(teamLabel(champion))}</div>` : ""}
       </div>
       ${bracketConference("East", series, playIn.East, east)}
+      ${bracketStories(series)}
     </div>`;
+}
+
+// PASS15: the surprise lines (at most one a series), in room kept under the bracket so nothing moves when one arrives.
+// Yours first, then the latest round; four fit.
+function bracketStories(series) {
+  const rounds = ["first_round", "conference_semifinals", "conference_finals", "finals"];
+  const mine = (row) => (yourSeriesAttr(row.teams || []) ? 1 : 0);
+  const rows = series.filter((row) => row.surprise?.text)
+    .sort((a, b) => mine(b) - mine(a) || rounds.indexOf(b.round) - rounds.indexOf(a.round)).slice(0, 4);
+  return `<div class="bracket-stories">${rows.map((row) => {
+    const logo = teamLogoSrc(row.surprise.abbrev);
+    return `<p data-story="${escapeAttr(row.id || "")}">${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}<span>${escapeHtml(row.surprise.text)}</span></p>`;
+  }).join("")}</div>`;
 }
 
 function bracketSeriesFromFeeders(actual, feeders, id, round) {
@@ -2678,7 +2703,7 @@ function bracketPlayIn(conference, playIn, firstRound = []) {
   };
   const match = (index, label, away, home) => {
     const game = games[index];
-    if (!game) return `<div class="bracket-node" data-play-in-stage="${index}" style="grid-row:${index === 2 ? '1 / 3' : index === 1 ? '4 / 6' : '7 / 9'}"><div class="bracket-round-title">${label}</div><div class="series-card series-card-empty">${teamRow(away, "—")}${teamRow(home, "—")}</div></div>`;
+    if (!game) return `<div class="bracket-node" data-play-in-stage="${index}" style="grid-row:${index === 2 ? '1 / 3' : index === 1 ? '4 / 6' : '7 / 9'}"><div class="bracket-round-title">${label}</div><div class="series-card series-card-empty"${yourSeriesAttr([away, home])}>${teamRow(away, "—")}${teamRow(home, "—")}</div></div>`;
     const outcome = playoffGameOutcome(game);
     const rowOutcome = team => {
       const id = team?.id || team?.team_id;
@@ -2686,7 +2711,7 @@ function bracketPlayIn(conference, playIn, firstRound = []) {
       if (id === outcome.winnerId) return "series-team-winner";
       return index === 0 ? "series-team-advancing" : "series-team-loser";
     };
-    return `<div class="bracket-node" data-play-in-stage="${index}" style="grid-row:${index === 2 ? '1 / 3' : index === 1 ? '4 / 6' : '7 / 9'}"><div class="bracket-round-title">${label}</div><button type="button" class="series-card series-card-button" data-game-box="${escapeAttr(game.game_id)}">${teamRow(game.away_team, game.away_score ?? 0, rowOutcome(game.away_team))}${teamRow(game.home_team, game.home_score ?? 0, rowOutcome(game.home_team))}</button></div>`;
+    return `<div class="bracket-node" data-play-in-stage="${index}" style="grid-row:${index === 2 ? '1 / 3' : index === 1 ? '4 / 6' : '7 / 9'}"><div class="bracket-round-title">${label}</div><button type="button" class="series-card series-card-button"${yourSeriesAttr([game.away_team, game.home_team])} data-game-box="${escapeAttr(game.game_id)}">${teamRow(game.away_team, game.away_score ?? 0, rowOutcome(game.away_team))}${teamRow(game.home_team, game.home_score ?? 0, rowOutcome(game.home_team))}</button></div>`;
   };
   const finalNineTen = playoffGameOutcome(games[1])?.winner || "9/10 winner";
   const finalSevenEight = playoffGameOutcome(games[0])?.loser || "7/8 loser";
@@ -2702,8 +2727,8 @@ function bracketPlayIn(conference, playIn, firstRound = []) {
     <div class="bracket-round-title"${playIn.status === "not_recorded" ? ' title="This career has no recorded play-in results."' : ""}>Play-In${playIn.status === "not_recorded" ? " · Unrecorded" : ""}</div>
     <div class="bracket-node-stack">
       ${match(2, `Final · Winner ${toward} #8`, finalNineTen, finalSevenEight)}
-      ${match(1, "9 vs 10 · Winner ↑", teamLabel(teams["10"]), teamLabel(teams["9"]))}
-      ${match(0, `7 vs 8 · Winner ${toward} #7`, teamLabel(teams["8"]), teamLabel(teams["7"]))}
+      ${match(1, "9 vs 10 · Winner ↑", teams["10"], teams["9"])}
+      ${match(0, `7 vs 8 · Winner ${toward} #7`, teams["8"], teams["7"])}
       <svg class="play-in-feeder-links" viewBox="0 0 30 400" preserveAspectRatio="none" aria-hidden="true"><defs>${bracketArrowMarker(flowMarker)}</defs><path data-playin-flow="9-10-winner" marker-end="url(#${flowMarker})" d="M30 200 H18 V34 H30"/><path data-playin-flow="7-8-loser" marker-end="url(#${flowMarker})" d="M30 350 H6 V62 H30"/></svg>
       <span class="play-in-feeder-label winner">Winner</span>
       <span class="play-in-feeder-label loser">Loser</span>

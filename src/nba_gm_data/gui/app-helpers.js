@@ -31,6 +31,7 @@ function draftBoardRows(board) {
       floor: scout.floor ?? prospect.floor,
       ceiling: scout.ceiling ?? prospect.ceiling,
       scoutedPct: scout.scouted_pct ?? prospect.scouted_pct,
+      called: Boolean(entry.called),
       style: entry.style || prospect.style || null,   // playstyle labels now and at his peak (prospect-comps.js)
       volatility: prospect.volatility,
       developmentCurve: prospect.development_curve,
@@ -42,6 +43,7 @@ function draftBoardRows(board) {
       status: entry.draft_status || "available",
       selectedPick: entry.selected_pick,
       selectedTeam: entry.selected_team,
+      leadCall: entry.lead_call || null,
     };
   });
 }

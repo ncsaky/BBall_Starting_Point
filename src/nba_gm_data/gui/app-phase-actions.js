@@ -21,7 +21,7 @@ function staffRetentionDashboardWorkspace() {
     <div class="phase-staff-retention-layout">
       <section class="phase-focus-panel staff-retention-current">
         <h3>${escapeHtml(staff.name || windowRow.staff_name || "Staff member")}</h3>
-        <p class="phase-prospect-name">Grade ${plainNumber(room.staff_grade)}</p>
+        <p class="phase-prospect-name">Grade ${room.staff?.grade_range ? staffGradeText(room.staff) : plainNumber(room.staff_grade)}</p>
         ${plans ? CoachDesk.compareButton(staff.id || windowRow.staff_id) : ""}
         <div class="staff-retention-effects">
           ${(room.effect_rows || []).map((effect) => `<div><strong>${escapeHtml(effect.label || effect.name || "Impact")}</strong>${effectRatingBar(effect.value ?? effect.rating)}</div>`).join("")}
@@ -39,8 +39,8 @@ function staffRetentionDashboardWorkspace() {
       <section class="phase-board-panel staff-retention-market">
         ${sectionHead("Available Replacements", rowLabel(windowRow.slot || "staff"))}
         ${candidates.length ? table(["Name","Grade","Contract",""],candidates,candidate=>[
-          html(`<button type="button" data-retention-candidate="${escapeAttr(candidate.id)}">${escapeHtml(candidate.name || "Candidate")}</button>`),
-          html(`<span class="staff-grade-cell"><i><b style="${performanceBarStyle(Number(candidate.grade||0))}"></b></i>${draftMetric(candidate.grade)}</span>`),
+          html(`<button type="button" data-retention-candidate="${escapeAttr(candidate.id)}">${escapeHtml(candidate.name || "Candidate")}</button>${candidate.first_time_head_coach ? `<small class="retention-first-time">${escapeHtml(candidate.background || "First-time head coach")}</small>` : ""}`),
+          html(`<span class="staff-grade-cell"><i><b style="${performanceBarStyle(Number(candidate.grade||0))}"></b></i>${candidate.grade_range ? staffGradeText(candidate) : draftMetric(candidate.grade)}</span>`),
           `${money(candidate.asking_salary_millions)} × ${candidate.asking_years || 1}`,
           html(`<span class="retention-actions">${plans ? `<button type="button" data-coach-compare="${escapeAttr(candidate.id)}">His plan</button>` : ""}<button type="button" data-retention-hire="${escapeAttr(candidate.id)}">Hire</button></span>`)
         ],"retention-market") : `<div class="empty">No replacements are currently available.</div>`}
@@ -187,6 +187,17 @@ function wireDashboardPhaseWorkspace(kind, root = els.content) {
       state.draftSummaryView = { top: summaryScroll?.scrollTop || 0, focus: `[data-draft-summary-sort="${key}"]` };
       renderDashboard();
     }));
+    root.querySelectorAll("[data-draft-class]").forEach((button) => button.addEventListener("click", () => {
+      state.draftClassTab = button.dataset.draftClass || "";
+      renderDashboard();
+    }));
+    root.querySelectorAll("[data-draft-class-sort]").forEach((button) => button.addEventListener("click", () => {
+      const key = button.dataset.draftClassSort || "pick";
+      const current = state.draftClassSort || { key: "pick", direction: "asc" };
+      const lowFirst = ["pick", "name", "league_rank", "scout_rank", "paid", "where"].includes(key);
+      state.draftClassSort = { key, direction: current.key === key ? (current.direction === "asc" ? "desc" : "asc") : (lowFirst ? "asc" : "desc") };
+      renderDashboard();
+    }));
     requestAnimationFrame(alignDraftOrder);
   }
   if (kind === "free_agency") {
@@ -290,7 +301,7 @@ async function retentionCandidateCard(candidateId) {
   // depth) and the "in close calls" lines. The market row's asking contract stays on top of it.
   const staff = {...candidate, ...info.staff};
   await openPlayerCardOnClipboard({key: `coach:${candidate.id}`, title: `${staffName(candidate)} · Coach Card`, kind: "coach",
-    body: coachProfileCardMarkup(staff, portraitId, {...info, staff}, {candidate: true, context: "Candidate"})});
+    body: coachProfileCardMarkup(staff, portraitId, {...info, staff}, {candidate: true, context: "Candidate", strip: true})});
 }
 
 let retentionHiring = false;   // from the question until the hire is saved: a second click sends nothing

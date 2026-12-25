@@ -119,12 +119,24 @@ test('the header keeps every way out of the page, and the minutes buttons', () =
   assert.ok(html.indexOf('yt-tk') < html.indexOf('depth-body'), 'title, plans and boxes stay put above the part that scrolls');
 });
 
-test('without team-floor.js, and on another team\'s page, the earlier chart is drawn', () => {
+test('team-floor.js draws the page when it is loaded, before the chart that hands it the pieces', () => {
   const js = read('home-depth.js');
-  assert.match(js, /const floor = \(\) => !foreign && globalThis\.TeamFloor \? globalThis\.TeamFloor : null;/);
+  assert.match(js, /const floor = \(\) => globalThis\.TeamFloor \|\| null;/);
   const index = read('index.html');
   assert.ok(index.indexOf('/team-floor.js') < index.indexOf('/home-depth.js'));
   assert.match(index, /\/team-floor\.css\?v=/);
+});
+
+test('another team\'s page uses the same cards and table, with none of your tools', () => {
+  const {scope} = page();
+  const roster = scope.rosterRows();
+  scope.HomeDepth.setForeign({rows: roster, title: 'Roster', team: 'MIA'});
+  const html = scope.HomeDepth.markup(roster, false);
+  assert.match(html, /class="depth yt"/);
+  assert.match(html, /<h2>Roster<\/h2>/);
+  for (const hook of ['data-depth-ahead', 'data-depth-scout', 'data-depth-payroll', 'data-depth-minutes="save"', 'data-coach-desk', 'data-fx-open', 'data-depth-view-go="fit"', 'data-depth-view-go="moves"', 'data-depth-view-go="coaching"']) assert.ok(!html.includes(hook), hook);
+  assert.match(html, /data-team-sort="name"/);
+  assert.doesNotMatch(html, /type="range"(?![^>]*disabled)/, 'their minutes cannot be moved');
 });
 
 test('the page never cuts a name with dots, and reduced motion is respected', () => {

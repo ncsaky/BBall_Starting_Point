@@ -327,7 +327,7 @@ test('Home in season: Today is the front page; your players are on the depth cha
   assert.ok(layout.full.strip, 'Home is a sideways strip');
   assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'prospects']);
   assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team'], 'each screen is one column of the strip, named for the jump');
-  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.52], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells); Home does not snap to them');
+  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 2.36], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells); Home does not snap to them');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
   assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth']);
   assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team']);

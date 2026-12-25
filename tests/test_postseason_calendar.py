@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from nba_gm_data import app_actions as aa, history_store as hs, save as sv
+from nba_gm_data.simulation_progress import progress_listener
 
 
 class PostseasonCalendarTests(unittest.TestCase):
@@ -217,8 +218,12 @@ class PostseasonCalendarTests(unittest.TestCase):
                  patch.object(sv, "write_save", side_effect=write), \
                  patch.object(sv, "refresh_roster_cutdowns"), \
                  patch.object(aa, "dashboard_snapshot_payload", side_effect=snapshot):
-                first = aa.advance_action(Path("."), self.canonical, path, {"days":31})
+                events = []
+                with progress_listener(events.append):
+                    first = aa.advance_action(Path("."), self.canonical, path, {"days":31})
                 self.assertEqual(first["status"], "postseason")
+                # A sim that stops where the playoffs start is over once written: the button's last step (pass 9.1).
+                self.assertEqual([e["kind"] for e in events if e["kind"] in ("saving", "saved")], ["saving", "saved"])
                 self.assertEqual(stored["state"]["current_date"], "2027-04-13")
                 self.assertEqual(stored["playoff_state"]["games"], [])
                 again = aa.advance_action(Path("."), self.canonical, path, {"next_event":True, "postseason_confirmed":"2026-04-13"})

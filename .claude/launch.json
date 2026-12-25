@@ -26,6 +26,186 @@
         "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/scripts/work_server.sh"
       ],
       "port": 8781
+    },
+    {
+      "name": "offer-proto",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/offer-proto-1215",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/offer-proto-1215/output/offer-proto/saves",
+        "--port",
+        "8795"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/offer-proto-1215/src"
+      },
+      "port": 8795
+    },
+    {
+      "name": "pass6",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass6-1215",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass6-1215/output/p6-preview/saves",
+        "--port",
+        "8797"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass6-1215/src"
+      },
+      "port": 8797
+    },
+    {
+      "name": "pass61",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/output/p61-preview/saves",
+        "--port",
+        "8810"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/src"
+      },
+      "port": 8810
+    },
+    {
+      "name": "pass61-check",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/output/p61-check/saves",
+        "--port",
+        "8809"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/src"
+      },
+      "port": 8809
+    },
+    {
+      "name": "pass62",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/output/p61-preview/saves",
+        "--port",
+        "8811"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass61-1215/src"
+      },
+      "port": 8811
+    },
+    {
+      "name": "pass7",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass7-locker-room",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass7-locker-room/output/pass7/saves",
+        "--port",
+        "8821"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass7-locker-room/src"
+      },
+      "port": 8821
+    },
+    {
+      "name": "pass81-coach",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass81-coach",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass81-coach/output/pass81-preview",
+        "--port",
+        "8826"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/pass81-coach/src"
+      },
+      "port": 8826
+    },
+    {
+      "name": "pass9-home",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/eloquent-cohen-7fc361",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/eloquent-cohen-7fc361/output/pass9/review",
+        "--port",
+        "8835"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/eloquent-cohen-7fc361/src"
+      },
+      "port": 8835
+    },
+    {
+      "name": "day-all",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/day-trade",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/day-trade/output/day-play",
+        "--port",
+        "8846"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/day-trade/src"
+      },
+      "port": 8846
+    },
+    {
+      "name": "look-all",
+      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "nba_gm_data.app_server",
+        "--root",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/small-ui-1211-11ed5e",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/small-ui-1211-11ed5e/output/look-play",
+        "--port",
+        "8856"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/small-ui-1211-11ed5e/src"
+      },
+      "port": 8856
     }
   ]
 }

@@ -46,6 +46,23 @@ function tradeRoomModalBody() {
     <div id="tradeBody" class="tr-body"></div>`;
 }
 
+// Whether two or more outgoing salaries must be added together to take back what comes in: each arrival (minimum
+// contracts aside) has to fit inside one outgoing salary, which may cover several of them (transactions.py).
+function combinesSalaries(outgoing, incoming, slack = 0, cover = salary => salary) {
+  const room = outgoing.map(a => a.trade_pay?.credit || 0).filter(n => n > 0).map(cover);
+  if (room.length < 2) return false;
+  const items = incoming.filter(a => !a.trade_pay?.minimum).map(a => a.trade_pay?.salary || 0).sort((a, b) => b - a);
+  const place = (i, spare) => i === items.length || room.some((free, k) => {
+    const over = Math.max(0, items[i] - Math.max(0, free));
+    if (over > spare + 1) return false;
+    room[k] = free - items[i];
+    const placed = place(i + 1, spare - over);
+    room[k] = free;
+    return placed;
+  });
+  return !place(0, slack);
+}
+
 // Use the transaction check's dollar amounts throughout. Only the display uses
 // millions. A partial guarantee reduces matching credit, not the payroll sent.
 function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
@@ -89,7 +106,13 @@ function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
     const need = Math.max(1, (back - (facts?.plus ?? 5000000)) / (facts?.multiplier ?? 1.25) - credit);
     return {...result("bad", `Takes back ${gap(back - limit)} too much`), fix: `${team} must send ${gap(need)} more`};
   }
-  if (after > hard && after > payroll + 250000) return result("bad", `${gap(after - hard)} over the hard cap`);
+  if (facts?.second != null && after > facts.second && combinesSalaries(outgoing, incoming, facts.slack)) {
+    const need = Math.max(0, back - facts.slack);
+    return {...result("bad", "Over the second apron"),
+      fix: `${team} can't add salaries together: send one player who makes at least ${money(millions(need))}, or get ${money(millions(after - facts.second))} under`};
+  }
+  if (after > hard && after > payroll + 250000) return {...result("bad", `${gap(after - hard)} over the hard cap`),
+    fix: `${team} can't take back more than it sends up here: send ${gap(after - payroll - 250000)} more, or finish ${gap(after - hard)} lower`};
   if (triggered != null && after > triggered + 1 && after > payroll + 1) return result("bad", `${gap(after - triggered)} over the hard cap`);
   const reserve = facts?.reserve;
   if (reserve) {
@@ -106,7 +129,11 @@ function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
   }
   if (players != null && moved < 0 && rosterAfter < (facts?.minimum ?? 12)) return result("bad", `Roster drops to ${rosterAfter}`);
   if (facts?.maximum != null && moved > 0 && rosterAfter > facts.maximum) return result("bad", `Roster rises to ${rosterAfter}`);
-  return result("good", after <= tax ? "Under the tax" : back ? "Salaries match" : "Salary works");
+  // Legal, and it adds salaries together: the team is hard capped at the second apron from then on. Said before the offer.
+  const caps = facts?.second != null && facts.cap != null && after > facts.cap && after <= facts.second
+    && combinesSalaries(outgoing, incoming, 0, salary => Math.max(facts.floor, salary * facts.multiplier + facts.plus));
+  return {...result("good", after <= tax ? "Under the tax" : back ? "Salaries match" : "Salary works"),
+    ...(caps ? {warn: `Combining salaries hard caps ${team} at ${money(millions(facts.second))} this season`} : {})};
 }
 
 // Salary picture in the payroll-chart language: before and after bars on one 0-based scale, dashed tax (gold) and
@@ -125,6 +152,7 @@ function tradeSalaryGauge(flow, {bars = true} = {}) {
   return `<div class="tr-salary" title="${escapeAttr(detail)}">
     <div class="tr-salary-line"><span>Payroll</span><strong>${money(flow.payroll)}${flow.after !== null && (flow.out || flow.incoming) ? ` <em>→</em> ${money(flow.after)}` : ""}</strong>
       ${flow.out ? `<span class="tr-salary-out" title="This season's salary going out in this deal">Sends <b>${money(flow.out)}</b></span>` : ""}<span class="tr-salary-status${flow.tone ? ` is-${flow.tone}` : ""}" title="${escapeAttr(globalThis.ExceptionHelp?.salaryMatch(flow) || "")}">${mark ? `<b aria-hidden="true">${mark}</b>` : ""}${escapeHtml(flow.status || room)}</span>${globalThis.Manual?.hint("salary-match") || ""}</div>
+    ${flow.fix || flow.warn ? `<p class="tr-salary-note${flow.fix ? " is-bad" : " is-warn"}">${escapeHtml(flow.fix || flow.warn)}</p>` : ""}
     ${bars ? `<div class="tr-salary-bars" role="img" aria-label="${escapeAttr(detail)}">
       <div class="tr-salary-bar is-before"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.out ? `<i class="tr-out" style="width:${pct(flow.out)}" title="${escapeAttr(`Sends ${money(flow.out)}`)}"></i>` : ""}</div>
       <div class="tr-salary-bar is-after"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.incoming ? `<i class="tr-in" style="width:${pct(flow.incoming)}" title="${escapeAttr(`Takes back ${money(flow.incoming)}`)}"></i>` : ""}</div>
@@ -170,6 +198,7 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
     <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${selected.length || stakes ? tiles + gone : gone + tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
+    ${globalThis.ContractTalks?.favouriteWarningMarkup?.(selected, participants.map(item => item.selected), state.tradeCandidate) || ""}
   </section>`;
 }
 
@@ -249,6 +278,7 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
   state.tradeMarketOpen = Boolean(options.market);
   state.tradePocketOpen = Boolean(options.pocket);
   state.tradeOffersOpen = Boolean(options.offers);   // the Offers tab of trade-desk.js
+  state.tradeListOpen = options.list || "";   // its Block and Wants tabs (trade-desk-lists.js)
   // PASS61-DESK: a conversation opens here through TradeOffer.open (trade-offer.js: options.nego, its deal put in the
   // tiles by options.prepare once the rosters are in). It stays with the Builder until another deal is started here.
   const keptNego = !options.nego && !options.targetTeam && !options.targetPlayerId && !options.targetPickId && state.tradeNego?.save === state.currentSave ? state.tradeNego : null;
@@ -405,6 +435,7 @@ async function loadTradeRoomAssets() {
 }
 
 async function switchTradeWorkspace(tab) {
+  if (state.tradeListOpen) { state.tradeListOpen = ""; if (tab === state.tradeTab) return renderTradeRoom(); }
   if (state.tradeOffersOpen) { state.tradeOffersOpen = false; if (tab === state.tradeTab) return renderTradeRoom(); }   // the Offers tab of trade-desk.js
   if (tab === state.tradeTab) return;
   const loadedPartner = state.tradePartner;
@@ -460,6 +491,24 @@ async function setTradeWorkspaceTeam(team) {
   renderTradeRoom();
 }
 
+// The Finder searches with your assets (shop them) or another team's (get them). Your own pick is kept for coming back.
+async function setTradeFinderMode(acquire) {
+  if (acquire) {
+    state.tradeFinderShopSelection = [...state.selectedFrom];
+    state.tradeFinderTargetTeam = state.tradePartner;
+    state.selectedTo = [];
+    await loadTradeRoomAssets();
+  } else {
+    state.tradeFinderTargetTeam = null;
+    state.selectedFrom = [...(state.tradeFinderShopSelection || state.selectedFrom)];
+    state.selectedTo = [];
+  }
+  state.tradeResults = [];
+  state.tradeSearchCompleted = false;
+  pruneTradePickRules();
+  renderTradeRoom();
+}
+
 async function stepTradeWorkspaceTeam(direction) {
   const finderShop = state.tradeTab === "finder" && !state.tradeFinderTargetTeam;
   const teams = state.teams.filter(team => team.abbrev !== userTeam() && (state.tradeTab !== "builder" || !(state.tradeAdditionalTeams || []).includes(team.abbrev))).map(team => team.abbrev);
@@ -511,22 +560,7 @@ function wireTradeRoom() {
     renderTradeRoom();
   }));
   root.querySelector("[data-back-finder]")?.addEventListener("click", () => handle(switchTradeWorkspace("finder")));
-  root.querySelector("#tradeFinderMode")?.addEventListener("change", event => handle((async () => {
-    if (event.target.value === "acquire") {
-      state.tradeFinderShopSelection = [...state.selectedFrom];
-      state.tradeFinderTargetTeam = state.tradePartner;
-      state.selectedTo = [];
-      await loadTradeRoomAssets();
-    } else {
-      state.tradeFinderTargetTeam = null;
-      state.selectedFrom = [...(state.tradeFinderShopSelection || state.selectedFrom)];
-      state.selectedTo = [];
-    }
-    state.tradeResults = [];
-    state.tradeSearchCompleted = false;
-    pruneTradePickRules();
-    renderTradeRoom();
-  })()));
+  root.querySelector("#tradeFinderMode")?.addEventListener("change", event => handle(setTradeFinderMode(event.target.value === "acquire")));
   root.querySelector(".tabs")?.addEventListener("click", (event) => {
     if (event.target.closest("button[data-trade-pocket]")) return globalThis.TradePocket?.open?.();
     const button = event.target.closest("button[data-trade-tab]");
@@ -1046,7 +1080,7 @@ function tradePickRuleSummary(pickId) {
 }
 function tradePickTermsPopover() {
   const pickId = state.tradePickTermsFor;
-  if (!pickId || state.tradeTab === "finder" || !globalThis.TradePickTerms) return "";
+  if (!pickId || (state.tradeTab === "finder" && !globalThis.TradeDesk?.on?.()) || !globalThis.TradePickTerms) return "";
   const rows = tradePickParticipants();
   const owner = rows.find(row => (row.selected || []).some(asset => asset.kind === "pick" && asset.id === pickId));
   const pick = owner?.selected.find(asset => asset.id === pickId);
@@ -2224,7 +2258,11 @@ function tradeFitRefresh() {
 function tradeLockerPaint(aside, lines) {
   aside?.querySelector(".tr-locker")?.remove();
   if (!aside || !lines?.length) return;
-  const html = `<section class="tr-locker" aria-label="Locker room"><h4>Locker room</h4><ul>${lines.map(line => `<li${line.tone === "calm" ? ' class="is-calm"' : ""}>${escapeHtml(line.text)}</li>`).join("")}</ul></section>`;
+  // PASS14: why buyers offer less sits above the room's reaction: it is about the price, not the room.
+  const price = lines.filter(line => line.tone === "price").map(line => `<p class="tr-price-why">${escapeHtml(line.text)}</p>`).join("");
+  const room = lines.filter(line => line.tone !== "price");
+  const list = room.length ? `<h4>Locker room</h4><ul>${room.map(line => `<li${line.tone === "calm" ? ' class="is-calm"' : ""}>${escapeHtml(line.text)}</li>`).join("")}</ul>` : "";
+  const html = `<section class="tr-locker" aria-label="${room.length ? "Locker room" : "Price"}">${price}${list}</section>`;
   const actions = aside.querySelector(".tr-verdict-actions");
   if (actions) actions.insertAdjacentHTML("beforebegin", html); else aside.insertAdjacentHTML("beforeend", html);
 }

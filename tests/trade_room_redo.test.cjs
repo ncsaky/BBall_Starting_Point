@@ -30,7 +30,7 @@ function context(extra = {}) {
     ...extra,
   };
   vm.createContext(ctx);
-  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradePeopleRun', 'tradeMarginOf', 'tradeMarginMark', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
+  vm.runInContext(['combinesSalaries', 'tradeSalaryFlow', 'tradeReadout', 'tradePeopleRun', 'tradeMarginOf', 'tradeMarginMark', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
   // The shared contract helpers (app-dashboard-blocks.js) the tiles read contracts with.
   vm.runInContext(app.slice(app.indexOf('function contractLabel('), app.indexOf('function playerHeadshotMarkup(')), ctx);
   return ctx;
@@ -43,8 +43,10 @@ test('the salary picture uses the engine numbers: $7.5M floor, 125% of outgoing 
   assert.match(engine, /"salary_floor": 7500000/);
   assert.match(engine, /"incoming_multiplier": 1\.25/);
   assert.match(engine, /plus = min\(float\(salary_config\.get\("incoming_plus", 7_500_000\)\), 5_000_000\)/);
-  assert.match(engine, /incoming_salary > floor and incoming_salary > credit \* multiplier \+ plus and after > tax_line/);
-  assert.match(engine, /after_total > hard_cap and after_total > current_total \+ 250_000/);
+  assert.match(engine, /incoming_salary > floor and incoming_salary > credit \* multiplier \+ plus and matching_applies\(after, active_season\)/);
+  assert.match(engine, /return payroll_after > cap_lines_for_season\(season\)\["tax_line"\]/);
+  assert.match(engine, /if adds_past_apron\(current_total, after_total, active_season\):/);
+  assert.match(engine, /after > cap_lines_for_season\(season\)\["hard_cap"\] and after > current \+ 250_000/);
   assert.match(engine, /if after < minimum and after < current:/);
   assert.match(engine, /"minimum_roster": 12/);
   const ctx = context();
@@ -129,4 +131,29 @@ test('the builder keeps every tool: partner arrows, add team, final offer, ask, 
   const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/trade-room.css'), 'utf8');
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(css, /box-shadow: inset 0 -3px var\(--tr-ink\) !important/); // one thick dark header line
+});
+
+test('over the second apron the Trade Room refuses two salaries for one bigger one', () => {
+  const pay = (salary, minimum = false) => ({trade_pay: {salary, credit: salary, minimum, future: []}});
+  const man = salary => ({kind: 'player', ...pay(salary)});
+  const facts = {season: '2026-27', payroll: 230e6, tax: 200e6, hard: 221e6, second: 221e6, slack: 250000,
+    floor: 7500000, multiplier: 1.25, plus: 5000000, future: []};
+  const ctx = context();
+  const flow = (sends, receives) => ctx.tradeSalaryFlow('GSW', {trade_payroll: facts, players: Array(15).fill({})}, sends, receives);
+  const two = flow([man(12e6), man(12e6)], [man(23e6)]);
+  assert.equal(two.status, 'Over the second apron');
+  assert.match(two.fix, /can't add salaries together/);
+  assert.match(two.fix, /at least .* or get .* under/);
+  assert.equal(flow([man(12e6), man(12e6)], [man(12e6)]).tone, 'good');
+  assert.equal(flow([man(24e6)], [man(12e6), man(11e6)]).tone, 'good');
+});
+
+test('a trade that would hard cap you says so before you offer it', () => {
+  const facts = {season: '2026-27', payroll: 215e6, tax: 200e6, hard: 221.7e6, second: 221.7e6, cap: 165e6, slack: 250000,
+    floor: 7500000, multiplier: 1.25, plus: 5000000, future: []};
+  const ctx = context();
+  const man = salary => ({kind: 'player', id: `p${salary}`, trade_pay: {salary, credit: salary, minimum: false, future: []}});
+  const flow = (sends, receives) => ctx.tradeSalaryFlow('GSW', {trade_payroll: facts, players: Array(15).fill({})}, sends, receives);
+  assert.match(flow([man(12e6), man(13e6)], [man(24e6)]).warn, /hard caps GSW at/);
+  assert.equal(flow([man(24e6)], [man(12e6), man(11e6)]).warn, undefined);
 });

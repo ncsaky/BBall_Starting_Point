@@ -319,7 +319,7 @@ test('in the offseason the front page leads with the payroll and the roster, and
   assert.ok(html.indexOf('Tyrese Haliburton') < html.indexOf('Ty Jerome'), 'largest first');
   assert.match(html, /Can be extended[\s\S]*Derrick White[\s\S]*2 years left/);
   assert.doesNotMatch(html, /Last game|Scores <small>|Against expectation/, 'nothing about games that are not being played');
-  assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[\n\s+screen\("today", 1, card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
+  assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[[\s\S]*?screen\("today", 1, card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
 });
 
 // OFFER-PROTO-1215: before visiting anybody, each eligible player says where talks would stand today.
@@ -365,7 +365,7 @@ test('the extension list says who will talk, from a read-only look-up asked once
   front.markup();
   assert.equal(asked.length, 2, 'a new day asks again');
   const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
-  const action = server.slice(server.indexOf('def extension_board_action('), server.indexOf('def contract_talks_catch_up('));
+  const action = server.slice(server.indexOf('def extension_stance('), server.indexOf('def contract_talks_catch_up('));
   // A talks record not begun is read from what a new record would open with (asked out, his wait flag), never stored.
   assert.match(action, /contract_talks\._asked_out\(save, pid\)/, 'asked out, as a new record reads it');
   assert.match(action, /candidate\.get\("waits_for_free_agency"\)/, "the candidate's own wait flag");
@@ -483,4 +483,22 @@ test('a last-game name never ends cut short: it is fitted again when the window 
   // The last name alone comes before any smaller size, and a smaller size stops at 88% of the small size.
   assert.match(front, /name\.textContent = parts\.slice\(1\)\.join\(" "\)/);
   assert.match(front, /Math\.max\(\.88,/);
+});
+
+// PASS86: the scouting call is one quiet item on a busy deadline list.
+test('a scouting call stays in the first three storylines for 14 days, then falls with the rest', () => {
+  const busy = (today) => {
+    const state = season();
+    state.home.save.current_date = today;
+    state.home.scout_calls = [{date: '2027-02-01', lead_id: 'l1', lead_name: 'Terry Vance', draft_year: '2027', prospects: [{prospect_id: 'a', name: 'First Name'}, {prospect_id: 'b', name: 'Second Name'}]}];
+    state.home.league_events.events = Array.from({length: 24}, (_, n) => ({id: `h${n}`, date: today, kind: 'honor', details: {kind: 'POTW', player_id: `p${n}`, team_id: 'team_min', conference: 'West', points: 30, wins: 3, losses: 1}, activity_groups: [{subjects: [{id: `p${n}`, name: `Player ${n}`}]}]}));
+    const html = load(state).markup();
+    return [...html.matchAll(/class="front-story[ "][^>]*data-key="([^"]+)"/g)].map((match) => match[1]);
+  };
+  for (const day of ['2027-02-01', '2027-02-03', '2027-02-15']) {
+    const at = busy(day).indexOf('call:2027-02-01:l1');
+    assert.ok(at >= 0 && at < 3, `${day}: ${at}`);
+  }
+  const later = busy('2027-02-16').indexOf('call:2027-02-01:l1');
+  assert.ok(later < 0 || later >= 3, `after two weeks it falls: ${later}`);
 });

@@ -39,8 +39,8 @@ test('six cells in staff-cell form, best league rank first by default; the other
   assert.equal((html.match(/<button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="/g) || []).length, 6, 'each cell opens the scouting report');
   assert.match(html, /<div class="front is-solo hstaff hpros">/, 'the staff panel\'s own shell, so the two columns share their styles');
   assert.match(html, /<span class="hstaff-photo"><span class="hstaff-face"><img src="https:\/\/faces\.test\/p2\.png"/);
-  assert.match(html, /PG · 20 · Kansas/);
-  assert.match(html, /<em class="">#1<\/em>/, 'the figure is the league rank under the League sort');
+  assert.match(html, /<span class="hpros-pos">PG<\/span><span class="hpros-age">20<\/span><span class="hpros-school">Kansas<\/span>/);
+  assert.match(html, /<em class="">#1<\/em><em class="is-ours">#3<\/em>/, 'the league rank and your scouts\' rank each have a column');
 });
 
 test('every cell carries the boards\' spread and your scouts\' four numbers, "—" where the fog hides them', () => {
@@ -52,10 +52,10 @@ test('every cell carries the boards\' spread and your scouts\' four numbers, "�
   assert.match(html, /<small>Today<\/small><b>—<\/b>/, 'a prospect with no scouting read shows dashes');
 });
 
-test('six sort pills share the table\'s sort wiring; the active one carries the arrow, a click on a rating starts high-to-low', () => {
+test('every column heading shares the table\'s sort wiring; the active one carries the arrow, a click on a rating starts high-to-low', () => {
   const html = load({key: 'now', direction: 'desc'}).homeProspectsPanel(rows);
   assert.deepEqual([...html.matchAll(/data-season-prospect-sort="(\w+)" aria-pressed="(\w+)"/g)].map((match) => `${match[1]}:${match[2]}`),
-    ['rank:false', 'yours:false', 'now:true', 'potential:false', 'floor:false', 'ceiling:false']);
+    ['rank:false', 'yours:false', 'name:false', 'position:false', 'age:false', 'from:false', 'style:false', 'now:true', 'potential:false', 'floor:false', 'ceiling:false', 'range:false', 'scouted:false']);
   assert.match(html, /Today<i class="season-prospect-sort-arrow" aria-hidden="true">▼<\/i>/);
   assert.deepEqual(namesOf(html), ['Delta Four', 'Bravo Two', 'Hotel Eight', 'Charlie Three', 'Alpha One', 'Echo Five'], 'highest Today first; the one with no scouting read would be last');
   assert.match(html, /<span class="is-sorted"><small>Today<\/small>/, 'the sorted number is marked in every cell');
@@ -67,8 +67,8 @@ test('Yours sorts by your scouts\' board and shows their rank as the figure, in 
   assert.match(html, /<em class="is-ours">#1<\/em>/);
 });
 
-test('an unknown stored sort (the old table\'s name or scouted share) falls back to the league board', () => {
-  const html = load({key: 'scouted', direction: 'desc'}).homeProspectsPanel(rows);
+test('an unknown stored sort (a column it no longer has) falls back to the league board', () => {
+  const html = load({key: 'bogus', direction: 'desc'}).homeProspectsPanel(rows);
   assert.match(html, /data-season-prospect-sort="rank" aria-pressed="true"/);
 });
 
@@ -84,7 +84,7 @@ test('Roster draws the cells where the table was; the picks button opens its pop
   assert.match(read('app-clipboard.js'), /const home = Boolean\(options\.clipboard && globalThis\.CardPages\?\.enabled\?\.\(\)\);\s*target\.innerHTML = home \? homeProspectsPanel\(rows\)/);
   assert.match(read('app-clipboard.js'), /root\.querySelectorAll\("\[data-hpros-picks\]"\)[\s\S]*openDraftPicksModal\(\)/);
   assert.match(read('app-dashboard-blocks.js'), /flyFrom: "\.pages-draft-picks, \[data-hpros-picks\]"/);
-  assert.match(read('card-pages.js'), /side\(\.26, card\("prospects", \{bare: true, expanded: true, fill: true\}\)\)/);
+  assert.match(read('card-pages.js'), /side\(\.9, card\("prospects", \{bare: true, expanded: true, fill: true\}\)\)/);
   assert.doesNotMatch(read('card-pages.js'), /screen\("office"/, 'there is no Office screen');
 });
 

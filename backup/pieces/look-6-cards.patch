@@ -1,0 +1,678 @@
+diff --git a/src/nba_gm_data/gui/app-phase-actions.js b/src/nba_gm_data/gui/app-phase-actions.js
+index 882bfd8b..9595ad49 100644
+--- a/src/nba_gm_data/gui/app-phase-actions.js
++++ b/src/nba_gm_data/gui/app-phase-actions.js
+@@ -301,7 +301,7 @@ async function retentionCandidateCard(candidateId) {
+   // depth) and the "in close calls" lines. The market row's asking contract stays on top of it.
+   const staff = {...candidate, ...info.staff};
+   await openPlayerCardOnClipboard({key: `coach:${candidate.id}`, title: `${staffName(candidate)} · Coach Card`, kind: "coach",
+-    body: coachProfileCardMarkup(staff, portraitId, {...info, staff}, {candidate: true, context: "Candidate"})});
++    body: coachProfileCardMarkup(staff, portraitId, {...info, staff}, {candidate: true, context: "Candidate", strip: true})});
+ }
+ 
+ let retentionHiring = false;   // from the question until the hire is saved: a second click sends nothing
+diff --git a/src/nba_gm_data/gui/app-player-card.js b/src/nba_gm_data/gui/app-player-card.js
+index faff798d..23f24e90 100644
+--- a/src/nba_gm_data/gui/app-player-card.js
++++ b/src/nba_gm_data/gui/app-player-card.js
+@@ -1074,6 +1074,7 @@ document.addEventListener('click',event=>{
+ 
+ // A coach card is as tall as its longer column: a head coach has two more working-style rows than the others.
+ function coachCardHeight(card) {
++  if (card?.querySelector?.(".coach-profile-card.is-strip")) return coachStripHeight(card);
+   // Each panel: its trait rows past the usual three, plus the "in close calls" lines under them.
+   const extra = [...(card?.querySelectorAll?.(".coach-profile-traits") || [])].map(panel =>
+     Math.max(0, (panel.querySelector("div")?.children.length || 0) - 3) * 26 + panel.querySelectorAll(".coach-profile-record").length * 30);
+@@ -1084,6 +1085,16 @@ function coachCardHeight(card) {
+     + (card?.querySelector?.(".coach-projects") ? 40 + Math.max(1, projects) * 30 : 0);   // 30 of it is the symbol key
+ }
+ 
++// The card with the sideways strip is as tall as its tallest panel, not all of them one under another.
++function coachStripHeight(card) {
++  if (card.querySelector(".coach-profile-card.is-rival")) return 190;
++  const traits = [...card.querySelectorAll(".coach-profile-traits")].map(panel =>
++    (panel.querySelector("div")?.children.length || 0) * 34 + panel.querySelectorAll(".coach-profile-record").length * 44);
++  const calls = card.querySelector(".coach-calls")?.querySelectorAll("[data-house-row]").length || 0;
++  const projects = card.querySelector(".coach-projects")?.querySelectorAll('[role="row"]').length || 0;
++  return 250 + Math.max(170, ...traits, calls * 30, projects * 34);
++}
++
+ function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
+   const saveId = String(state.currentSave || "");
+   return (state.clipboardPlayerCards || []).filter(entry => entry.saveId === saveId && (!cardId || entry.id === cardId)).map(entry => {
+@@ -1147,11 +1158,11 @@ function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
+       title:entry.title,
+       card,
+       // Round 7 ("make it wholesale larger", no scrolling): player cards are 2100 x 1270 (round 8: larger again, ratings on one line) and shown at 65%, not 70%.
+-      width:isExtensionCard ? (sizeRevision >= 8 && entry.width ? entry.width : 1530) : sizeRevision >= 6 && entry.width ? entry.width : isFantasyCard ? 1120 : entry.kind === "coach" ? 900 : 2100,
++      width:isExtensionCard ? (sizeRevision >= 8 && entry.width ? entry.width : 1530) : sizeRevision >= 6 && entry.width ? entry.width : isFantasyCard ? 1120 : entry.kind === "coach" ? 1180 : 2100,
+       height:entry.kind === "coach" ? coachCardHeight(card) : sizeRevision >= 6 && entry.height ? entry.height : isFantasyCard ? 700 : 1270,
+       initialScale:isExtensionCard ? .626166 : isFantasyCard || entry.kind === "coach" ? 1 : .65,
+       minScale:isExtensionCard ? .5 : undefined,
+-      sizeRevision:isExtensionCard ? 9 : 6,
++      sizeRevision:isExtensionCard ? 9 : entry.kind === "coach" ? 7 : 6,
+       galleryVisible:false,
+       iconKind:entry.kind,
+     };
+@@ -1182,7 +1193,7 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
+   if (!entry && kind === "extension") entry = state.clipboardPlayerCards.find(item => item.saveId === saveId && item.key === `dashboard:${context?.selectedPlayerId}`);
+   if (!entry) {
+     state.clipboardPlayerCardSequence += 1;
+-    entry = {id:`player-card-${state.clipboardPlayerCardSequence}`, saveId, key, title, body, kind, width:kind === "coach" ? 900 : kind === "fantasy" ? 1120 : kind === "extension" || kind === "signing" ? 1530 : 2100, height:kind === "coach" ? 282 : kind === "fantasy" ? 700 : kind === "extension" || kind === "signing" ? 900 : 1270, sizeRevision:kind === "extension" || kind === "signing" ? 9 : 6};
++    entry = {id:`player-card-${state.clipboardPlayerCardSequence}`, saveId, key, title, body, kind, width:kind === "coach" ? 1180 : kind === "fantasy" ? 1120 : kind === "extension" || kind === "signing" ? 1530 : 2100, height:kind === "coach" ? 282 : kind === "fantasy" ? 700 : kind === "extension" || kind === "signing" ? 900 : 1270, sizeRevision:kind === "extension" || kind === "signing" ? 9 : 6};
+     state.clipboardPlayerCards.push(entry);
+   } else {
+     const extensionSizeUpdate = kind === "extension" && (Number(entry.sizeRevision) || 0) < 9
+diff --git a/src/nba_gm_data/gui/app-season-cards.js b/src/nba_gm_data/gui/app-season-cards.js
+index 68f6af7c..37599097 100644
+--- a/src/nba_gm_data/gui/app-season-cards.js
++++ b/src/nba_gm_data/gui/app-season-cards.js
+@@ -1453,10 +1453,17 @@ function seasonProspectsCard(options = {}) {
+ const HOME_PROSPECT_SORTS = Object.freeze([
+   ["rank", "League", "Where the 30 teams' boards put him, best first"],
+   ["yours", "Yours", "Your scouts' own board, best first"],
++  ["name", "Name", "By name"],
++  ["position", "Pos", "By position"],
++  ["age", "Age", "By age"],
++  ["from", "School or club", "By school or club"],
++  ["style", "Type", "His likely playstyle at his peak"],
+   ["now", "Today", "Your scouts' estimate of his overall today"],
+   ["potential", "Peak", "The overall your scouts expect him to reach"],
+   ["floor", "Floor", "Your scouts' overall for him if he develops poorly"],
+   ["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"],
++  ["range", "Boards", "Where the teams' boards have him: every team, the middle half, the consensus and your scouts"],
++  ["scouted", "Scouted", "How much of him your scouts have seen"],
+ ]);
+ // Today, Peak, Floor, Ceiling: the game's one order for the outlook fields (UI notes Dec 10).
+ const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak"], ["floor", "Floor"], ["ceiling", "Ceiling"]]);
+@@ -1464,8 +1471,10 @@ const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak
+ function homeProspectsPanel(rows) {
+   const stored = state.dashboardProspectSort || {};
+   const sort = HOME_PROSPECT_SORTS.some(([key]) => key === stored.key) ? stored : {key: "rank", direction: "asc"};
+-  const top = sortSeasonProspectRows(rows || [], sort).slice(0, 6);
+-  // One rank scale for the six, so one cell's spread reads against another's.
++  // As many rows as the window has room for (user's screen: about twenty), never fewer than six.
++  const room = typeof window !== "undefined" && window.innerHeight ? Math.floor((window.innerHeight - 320) / 30) : 0;
++  const top = sortSeasonProspectRows(rows || [], sort).slice(0, Math.max(6, Math.min(30, room)));
++  // One rank scale for the rows shown, so one row's spread reads against another's.
+   const marks = top.flatMap((row) => [row.consensusWorst, row.draftRangeHigh, row.consensusRank, row.rank]).map(Number).filter(Number.isFinite);
+   const maxRank = Math.max(10, Math.ceil(Math.max(1, ...marks) / 5) * 5);
+   const place = (value) => clampNumber((Number(value) - 1) / Math.max(1, maxRank - 1) * 100, 0, 100).toFixed(1);
+@@ -1478,7 +1487,6 @@ function homeProspectsPanel(rows) {
+     const consensus = rank(row.consensusRank), ours = rank(row.rank);
+     const low = rank(row.draftRangeLow), high = rank(row.draftRangeHigh);
+     const best = rank(row.consensusBest) ?? low, worst = rank(row.consensusWorst) ?? high;
+-    const shown = sort.key === "yours" ? ours : consensus ?? ours;
+     const move = Number(row.rankChange);
+     const title = [
+       consensus != null ? `League consensus: #${consensus}` : "",
+@@ -1504,12 +1512,13 @@ function homeProspectsPanel(rows) {
+     const scouted = scoutedValue == null || scoutedValue === "" || !Number.isFinite(Number(scoutedValue)) ? null : clampNumber(Number(scoutedValue), 0, 100);
+     const scoutedPair = `<span class="hpros-scouted" title="${escapeAttr(scouted == null ? "Not scouted yet" : `Your scouts have seen ${scouted.toFixed(0)}% of what they need to know about him`)}"><small>Scouted</small><b>${scouted == null ? "—" : `${scouted.toFixed(0)}%`}</b></span>`;
+     const face = String(row?.prospect?.headshot_url || row?.headshot_url || "").trim();
+-    const where = [row.position, row.age === "" || row.age == null ? "" : row.age, row.sourceTeam].filter(Boolean).join(" · ");
++    const text = (value) => (value === "" || value == null ? "—" : escapeHtml(value));
+     return `<li><button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="${escapeAttr(row.id)}" aria-label="Open scouting report for ${escapeAttr(row.name || "prospect")}">
++      <span class="hstaff-grade"><em class="">${consensus == null ? "—" : `#${consensus}`}</em><em class="is-ours">${ours == null ? "—" : `#${ours}`}</em></span>
+       <span class="hstaff-photo"><span class="hstaff-face">${face ? `<img src="${escapeAttr(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span></span>
+-      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small>${globalThis.ProspectComps?.cellLine?.(row) || ""}</span>
+-      <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}${scoutedPair}</span>
+-      <span class="hpros-stats">${stats}</span></button></li>`;
++      <b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b>
++      <span class="hpros-pos">${text(row.position)}</span><span class="hpros-age">${text(row.age)}</span><span class="hpros-school">${text(row.sourceTeam)}</span><span class="hpros-type">${globalThis.ProspectComps?.cellLine?.(row) || "—"}</span>
++      <span class="hpros-stats">${stats}</span>${range}${scoutedPair}</button></li>`;
+   }).join("");
+   // The symbols key, one line like the staff key's, so the two columns end at the same height and their cells line up
+   // row for row. No colour scale under it (user, 2026-12-10: "not necessary").
+@@ -1690,7 +1699,38 @@ function staffActionAttributes(slot, action, permissions) {
+   return permission[`can_${action}`] === false ? `disabled title="${escapeAttr(permission[`${action}_reason`] || "Available next season.")}"` : "";
+ }
+ 
+-function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = false, permissions, order = 0} = {}) {
++// Where a grade sits among the league's people in that job: one drawing for Home's Staff and for Hire and fire.
++// The line always reaches every box, band and dot drawn on it; a coach not yet proven has a band and no dot.
++function staffGradeScale(values) {
++  const marks = values.filter((value) => value !== null && value !== undefined && value !== "").map(Number).filter(Number.isFinite);
++  const low = Math.max(0, Math.floor((Math.min(...marks, 100) - 3) / 5) * 5), high = Math.min(100, Math.ceil((Math.max(...marks, 0) + 3) / 5) * 5);
++  return (value) => Math.max(0, Math.min(1, (Number(value) - low) / Math.max(1, high - low))) * 100;
++}
++
++function staffRangeMarkup(spread, place, {grade, band, label, title}) {
++  const at = (value) => place(value).toFixed(1);
++  const span = (name, from, to) => `<i class="${name}" style="left:${at(from)}%;width:${(place(to) - place(from)).toFixed(1)}%"></i>`;
++  const ends = [spread[0], spread[4], ...(band || [grade])].map(Number);
++  return `<span class="hstaff-range"${label ? ` role="img" aria-label="${escapeAttr(label)}"` : ""} title="${escapeAttr(title)}">`
++    + span("hstaff-whisker", Math.min(...ends), Math.max(...ends)) + span("hstaff-box", spread[1], spread[3])
++    + `<i class="hstaff-median" style="left:${at(spread[2])}%"></i>`
++    + (band ? span("staff-own-range", band[0], band[1]) : `<b class="hstaff-dot" style="${performanceBarStyle(Number(grade || 0))};left:${at(grade)}%"></b>`)
++    + `</span>`;
++}
++
++const staffSpread = (row, spreads) => {
++  const spread = spreads?.[String(row.slot || row.role || "")];
++  return Array.isArray(spread) && spread.length === 5 ? spread : null;
++};
++
++function staffGradeChart(row, spreads, place) {
++  const spread = staffSpread(row, spreads);
++  if (!spread || !place) return "";
++  return staffRangeMarkup(spread, place, {grade: staffGrade(row), band: row.grade_range,
++    title: `The league's ${staffRoleLabel(row.slot || row.role).toLowerCase()}s grade ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}; the middle half ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`});
++}
++
++function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = false, permissions, order = 0, spreads = null, scale = null} = {}) {
+   const name = staffName(row);
+   const role = staffRoleLabel(row.slot || row.role);
+   const grade = Number(staffGrade(row) || 0);
+@@ -1704,7 +1744,7 @@ function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = fal
+   return `<div class="season-staff-row${candidate ? " season-staff-candidate-row" : ""}" ${sortData}>
+     <button type="button" class="season-staff-person" ${personAction} ${candidate && actionAttributes ? actionAttributes : `title="${escapeAttr(name)}"`} aria-label="${candidate ? "Negotiate with" : "Open coach card for"} ${escapeAttr(name)}">${staffPortraitMarkup(row, portraitId, "season-staff-portrait")}<span><strong title="${escapeAttr(name)}">${escapeHtml(name)}</strong></span></button>
+     <span class="season-staff-role">${escapeHtml(candidate && row.first_time_head_coach ? row.background || "First-time head coach" : role)}</span>
+-    <span class="season-staff-grade" aria-label="Grade ${staffGradeText(row)}"><em>${staffGradeText(row)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
++    <span class="season-staff-grade" aria-label="Grade ${staffGradeText(row)}"><em>${staffGradeText(row)}</em>${staffGradeChart(row, spreads, scale) || `<i><b style="${performanceBarStyle(grade)}"></b></i>`}</span>
+     <span class="season-staff-contract"><strong>${escapeHtml(contract)}</strong></span>
+     ${actions ? `<button type="button" class="season-staff-action" ${actionAttributes} ${candidate ? `data-staff-id="${escapeAttr(row.id)}"` : `data-fire-slot="${escapeAttr(row.slot || row.role)}"`}>${candidate ? "Negotiate" : "Fire"}</button>` : ""}
+   </div>`;
+@@ -1714,7 +1754,7 @@ function staffPayrollLine(dash, available = null) {
+   const payroll = staffBudgetSummary(staffRows(dash), dash);
+   const label = payroll.max > 0 ? `${money(payroll.used)}/${money(payroll.max)}` : money(payroll.used);
+   return `<div class="season-staff-summary" aria-label="Coaching staff overview">
+-      <span><strong>STAFF PAYROLL: ${escapeHtml(label)}${available === null ? "" : ` · ${signedMoney(available)} available`}</strong></span>
++      <span><strong>Payroll ${escapeHtml(label.replace("/", " of "))}${available === null ? "" : ` · ${signedMoney(available)} available`}</strong></span>
+     </div>`;
+ }
+ 
+@@ -1901,17 +1941,19 @@ function coachProfileCardMarkup(staff, portraitId, info = {}, options = {}) {
+   const firstTime = options.candidate && staff.first_time_head_coach;
+   const salary = options.candidate ? Number(staff.asking_salary_millions || staffAav(staff)) : staffAav(staff);
+   const years = options.candidate ? Number(staff.asking_years || staffYears(staff)) : staffYears(staff);
+-  return `<div class="coach-profile-card">
++  return `<div class="coach-profile-card${options.strip ? " is-strip" : ""}">
+     <section class="coach-profile-identity">
+       ${staffPortraitMarkup(staff, portraitId, "coach-profile-portrait")}
+       <div class="coach-profile-bio">${options.context ? `<p class="coach-profile-context">${escapeHtml(options.context)}</p>` : ""}<h2>${escapeHtml(staffName(staff))}</h2><p>${escapeHtml(firstTime ? [ "First-time head coach", staff.background].filter(Boolean).join(" · ") : role)}</p>${options.fireSlot ? `<button type="button" class="coach-profile-fire" data-coach-fire="${escapeAttr(options.fireSlot)}" data-coach-name="${escapeAttr(staffName(staff))}" ${options.fireAttributes || ""}>Fire</button>` : ""}</div>
+       <dl class="coach-profile-contract" aria-label="${options.candidate ? "Candidate asking contract" : "Coach contract"}"><dt>${options.candidate ? "Asking contract" : "Contract"}</dt><dd>${salary ? `${money(salary)} × ${years || "—"}` : "—"}</dd></dl>
+       <div class="coach-profile-overview" aria-label="Coach overview ratings">${coachRatingRow("Grade", staffGrade(staff), "grade", info, staff.grade_range)}${options.candidate ? (options.gradeChange == null || staff.grade_range ? "" : `<p class="coach-profile-grade-change"><strong>${options.gradeChange > 0 ? "+" : ""}${options.gradeChange.toFixed(1)}</strong> rating points vs current coach</p>`) : `${coachRatingRow("Morale", staff.morale, "morale", info)}${coachRatingRow("Job security", staff.job_security, "job_security", info)}`}</div>
+     </section>
++    <div class="coach-strip">
+     <div class="coach-profile-panels">
+       <section class="coach-profile-traits"><header>Coaching Traits</header><div>${coachTraitRows(staff.skill_traits || {}, info, staff.trait_ranges)}</div></section>
+       <section class="coach-profile-traits"><header>Working Style</header><div>${coachTraitRows(staff.personality_traits || {}, info, staff.trait_ranges)}</div>${(info.staff?.id === staff.id ? info.staff.record || staff.record : staff.record)?.map(line => `<p class="coach-profile-record">${escapeHtml(line)}</p>`).join("") || ""}</section>
+     </div>${info.staff?.id === staff.id ? scoutCallsMarkup(info.calls) + trainingProjectsMarkup(info.projects, staff.id) : ""}
++    </div>
+     <div class="pc4-legend pc4-legend-range coach-profile-key" aria-label="What the rating graphs show">
+       <span><i class="pc4-key whisker"></i>League range</span><span><i class="pc4-key box"></i>Middle half</span><span><i class="pc4-key median"></i>Median</span><span><i class="pc4-key avg"></i>Role average</span><span><i class="pc4-key dot"></i>This coach</span>
+     </div>
+@@ -1930,7 +1972,7 @@ async function dashboardCoachCard(staffId) {
+   const slot = String(staff.slot || staff.role || "");
+   const own = typeof userTeam === "function" && teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam()) === userTeam();
+   const options = own && slot ? {fireSlot:slot, fireAttributes:staffActionAttributes(slot, "fire", state.data.dashboard?.staff_action_permissions)} : {};
+-  await openPlayerCardOnClipboard({key:`coach:${staff.id}`, title:`${staffName(info.staff)} · Coach Card`, kind:"coach", body:coachProfileCardMarkup(info.staff, portraitId, info, options)});
++  await openPlayerCardOnClipboard({key:`coach:${staff.id}`, title:`${staffName(info.staff)} · Coach Card`, kind:"coach", body:coachProfileCardMarkup(info.staff, portraitId, info, {...options, strip:true})});
+ }
+ 
+ function staffRoleLabel(role) {
+@@ -1946,6 +1988,8 @@ function staffRoleLabel(role) {
+ // the person's grade drawn as where it sits among the league's people in that job (the middle half of them, the
+ // median, the lowest and the highest; user, 2026-12-08, night). A cell opens the coach's card; Hire and fire opens
+ // the staff room as a pop-up.
++const HOME_STAFF_SORTS = Object.freeze([["name", "Name"], ["role", "Role"], ["grade", "Grade"], ["contract", "Contract"]]);
++
+ function homeStaffPanel(dash) {
+   const roles = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"];
+   const rows = [...staffRows(dash)].sort((a, b) => {
+@@ -1956,31 +2000,33 @@ function homeStaffPanel(dash) {
+   const payroll = staffBudgetSummary(rows, dash);
+   const spreads = dash.staff_grade_spreads || {};
+   // One scale for every cell, so a coach's range and a scouting lead's can be read against each other.
+-  const marks = [...rows.map((row) => Number(staffGrade(row))), ...Object.values(spreads).flat()].filter(Number.isFinite);
+-  const low = Math.max(0, Math.floor((Math.min(...marks, 100) - 3) / 5) * 5), high = Math.min(100, Math.ceil((Math.max(...marks, 0) + 3) / 5) * 5);
+-  const place = (value) => (Math.max(0, Math.min(1, (Number(value) - low) / Math.max(1, high - low))) * 100).toFixed(1);
+-  const body = rows.map((row) => {
++  const place = staffGradeScale([...rows.map(staffGrade), ...Object.values(spreads).flat()]);
++  const sort = HOME_STAFF_SORTS.some(([key]) => key === state.homeStaffSort?.key) ? state.homeStaffSort : {key: "role", direction: "asc"};
++  const roleRank = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
++  const value = (row) => sort.key === "name" ? staffName(row) : sort.key === "grade" ? Number(staffGrade(row) || 0) : sort.key === "contract" ? Number(staffAav(row) || 0) : roleRank(row);
++  const sign = sort.direction === "desc" ? -1 : 1;
++  const ordered = [...rows].sort((a, b) => sign * (sort.key === "name" ? value(a).localeCompare(value(b)) : value(a) - value(b)) || roleRank(a) - roleRank(b));
++  const heads = HOME_STAFF_SORTS.map(([key, label]) => `<button type="button" data-hstaff-sort="${key}" aria-pressed="${sort.key === key}">${label}${sort.key === key ? `<i class="season-prospect-sort-arrow" aria-hidden="true">${sort.direction === "desc" ? "▼" : "▲"}</i>` : ""}</button>`).join("");
++  const body = ordered.map((row) => {
+     const slot = String(row.slot || row.role || "");
+     const name = staffName(row), role = staffRoleLabel(slot);
+     const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
+-    const spread = Array.isArray(spreads[slot]) && spreads[slot].length === 5 ? spreads[slot] : null;
++    const spread = staffSpread(row, spreads);
+     const range = spread
+-      ? `<span class="hstaff-range" role="img" aria-label="${escapeAttr(`Grade ${grade.toFixed(0)}. The middle half of the league's ${role.toLowerCase()}s: ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`)}" title="${escapeAttr(`The middle half of the league's ${role.toLowerCase()}s grade ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}; the middle one ${spread[2].toFixed(0)}; every one ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}`)}">`
+-        + `<i class="hstaff-whisker" style="left:${place(spread[0])}%;width:${(place(spread[4]) - place(spread[0])).toFixed(1)}%"></i>`
+-        + `<i class="hstaff-box" style="left:${place(spread[1])}%;width:${(place(spread[3]) - place(spread[1])).toFixed(1)}%"></i>`
+-        + `<i class="hstaff-median" style="left:${place(spread[2])}%"></i>`
+-        + `<b class="hstaff-dot" style="${performanceBarStyle(grade)};left:${place(grade)}%"></b></span>`
++      ? staffRangeMarkup(spread, place, {grade, label: `Grade ${grade.toFixed(0)}. The middle half of the league's ${role.toLowerCase()}s: ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`,
++        title: `The middle half of the league's ${role.toLowerCase()}s grade ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}; the middle one ${spread[2].toFixed(0)}; every one ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}`})
+       : `<span class="hstaff-range is-plain"><i class="hstaff-fill" style="${performanceBarStyle(grade)}"></i></span>`;
+-    return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
++    return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}" data-name="${escapeAttr(name)}" data-role="${roleRank(row)}" data-grade="${grade}" data-contract="${Number(salary || 0)}">
+       <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
+       <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(name)}</b><small class="hstaff-job">${escapeHtml(role)}</small></span>
+       <span class="hstaff-grade"><em style="${performanceBarStyle(grade)}">${staffGradeText(row)}</em>${range}</span>
+-      <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` · ${escapeHtml(years)} year${String(years) === "1" ? "" : "s"}` : ""}</span></button></li>`;
++      <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` × ${escapeHtml(years)}` : ""}</span></button></li>`;
+   }).join("");
+   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
+   return `<section class="season-command-panel season-home-staff-panel"><div class="front is-solo hstaff"><section class="front-block">
+     <h2><span>Staff</span><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
+     <p class="hstaff-pay">Payroll ${pay}</p>
++    <div class="hstaff-heads" role="group" aria-label="Sort staff by">${heads}</div>
+     <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol>${staffKeyMarkup()}</section></div></section>`;
+ }
+ 
+@@ -1988,7 +2034,7 @@ function homeStaffPanel(dash) {
+ // 2026-12-10: "not necessary"); the number and the dot still share the grade's colour.
+ function staffKeyMarkup() {
+   return `<div class="hstaff-key" role="group" aria-label="How to read a grade">
+-    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Him</span></div>
++    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Grade</span></div>
+   </div>`;
+ }
+ 
+diff --git a/src/nba_gm_data/gui/app-staff.js b/src/nba_gm_data/gui/app-staff.js
+index ad8de356..96a20140 100644
+--- a/src/nba_gm_data/gui/app-staff.js
++++ b/src/nba_gm_data/gui/app-staff.js
+@@ -8,12 +8,14 @@ function expandedStaffMarkup(report, slots, market, {popup = false} = {}) {
+   // The Hire and fire pop-up lists only who can be hired, under the money line (user, 2026-12-07); your own staff are
+   // fired from their coach cards on Home.
+   const available = report.budget?.available_millions ?? null;
++  const spreads = dash.staff_grade_spreads || {};
++  const scale = staffGradeScale([...Object.values(spreads).flat(), ...market.flatMap((row) => row.grade_range || [staffGrade(row)])]);
+   return `<div class="season-staff-management${popup ? " is-hiring-only" : ""}">
+     ${popup ? "" : `<section class="season-staff-current" aria-label="Current coaching staff">${seasonStaffCard(dash, false, {actions:true, available})}</section>`}
+     <section class="season-staff-market" aria-label="Available coaching staff">
+       ${popup ? staffPayrollLine(dash, available) : ""}
+       <header class="season-staff-market-head"><h3>Available Staff</h3><select id="staffSlot" aria-label="Filter available staff by role"><option value="">All roles</option>${["head_coach", "performance_lead", "development_lead", "scouting_lead"].map(slot => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${staffRoleLabel(slot)}</option>`).join("")}</select></header>
+-      <div class="season-staff-market-list" data-house-table="staff-market"><div class="season-staff-head" data-house-head>${houseHeader("staff-market", "name", "Staff Member")}${houseHeader("staff-market", "role", "Role", {title:"Sort by role, head coach first"})}${houseHeader("staff-market", "grade", "Grade")}${houseHeader("staff-market", "contract", "Asking Contract", {title:"Sort by asking salary per season"})}<span aria-hidden="true"></span></div>${market.map((row, order) => seasonStaffRowMarkup(row, portraits.get(staffIdentity(row)), {actions:true, candidate:true, permissions:report.staff_action_permissions, order})).join("") || '<div class="empty">No available staff for this role.</div>'}</div>
++      <div class="season-staff-market-list" data-house-table="staff-market"><div class="season-staff-head" data-house-head>${houseHeader("staff-market", "name", "Staff Member")}${houseHeader("staff-market", "role", "Role", {title:"Sort by role, head coach first"})}${houseHeader("staff-market", "grade", "Grade")}${houseHeader("staff-market", "contract", "Asking Contract", {title:"Sort by asking salary per season"})}<span aria-hidden="true"></span></div>${market.map((row, order) => seasonStaffRowMarkup(row, portraits.get(staffIdentity(row)), {actions:true, candidate:true, permissions:report.staff_action_permissions, order, spreads, scale})).join("") || '<div class="empty">No available staff for this role.</div>'}</div>
+     </section>
+   </div>`;
+ }
+diff --git a/src/nba_gm_data/gui/card-look.css b/src/nba_gm_data/gui/card-look.css
+new file mode 100644
+index 00000000..b8a3cfa2
+--- /dev/null
++++ b/src/nba_gm_data/gui/card-look.css
+@@ -0,0 +1,98 @@
++/* The coach's card and Home's staff and prospect lists in the chosen look (docs/UI_LOOK_STANDARD.md). A layer with
++   !important, like team-floor.css, so the older sheets' long rules do not reach these parts. */
++@layer card-look {
++:is(.season-home-staff-panel .hstaff, .hstaff.hpros, .coach-profile-card.is-strip) { --cl-font: "Inter Tight", var(--jf-font, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif); --cl-row: rgba(255,255,255,.07); --cl-group: rgba(255,255,255,.45); }
++
++/* ---- The two lists: one table each, one heading row, one line between rows. */
++:is(.season-command-panel.season-home-staff-panel, .season-command-panel.season-prospects-panel:has(> .hpros)) { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
++.hstaff .front-block { background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 10px 8px 8px !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
++.hstaff :is(h2, h2 > span, p, button, b, small, em, span) { font-family: var(--cl-font) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
++.hstaff .front-block > h2 { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-transform: none !important; border: 0 !important; background: none !important; }
++.hstaff .front-block > h2 > button { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; height: auto !important; min-height: 24px !important; color: #fff !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; cursor: pointer !important; }
++.hstaff .front-block > h2 > button:hover { text-decoration-thickness: 2px !important; }
++.hstaff .hstaff-pay { color: #d3d3d9 !important; font-size: 13px !important; }
++
++.hstaff :is(.hstaff-heads, .hpros-sorts) { flex: none !important; display: grid !important; align-items: end !important; column-gap: 3px !important; height: auto !important; margin: 0 !important; padding: 0 4px 4px !important; border-bottom: 1px solid var(--cl-group) !important; }
++.hstaff :is(.hstaff-heads, .hpros-sorts) > button { display: flex !important; align-items: center !important; justify-content: center !important; gap: 3px !important; height: auto !important; min-height: 20px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; color: #c4c4cc !important; font-size: 12px !important; font-weight: var(--gm-card-weight-bold) !important; white-space: nowrap !important; cursor: pointer !important; }
++.hstaff :is(.hstaff-heads, .hpros-sorts) > button:is(:hover, [aria-pressed="true"]) { color: #fff !important; }
++.hstaff :is(.hstaff-heads, .hpros-sorts) > button:hover { text-decoration: underline !important; text-underline-offset: 3px !important; }
++.hstaff .season-prospect-sort-arrow { font-size: 7px !important; font-style: normal !important; color: #fff !important; }
++.hstaff :is(button):focus-visible { outline: 2px solid #fff !important; outline-offset: -2px !important; }
++.hstaff .hstaff-cells { display: block !important; flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important; scrollbar-width: thin !important; margin: 0 !important; padding: 0 !important; }
++.hstaff .hstaff-cells > li { display: block !important; margin: 0 !important; border-bottom: 1px solid var(--cl-row) !important; }
++/* One line a person, the bench table's row height: each fact in its own column under its own heading. */
++.hstaff .hstaff-cell { display: grid !important; grid-template-rows: 30px !important; width: 100% !important; height: 30px !important; margin: 0 !important; padding: 0 4px !important; column-gap: 6px !important; row-gap: 0 !important; align-items: center !important; align-content: center !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; transform: none !important; }
++.hstaff .hstaff-cell:hover { background: #1b1b1d !important; }
++.hstaff .hstaff-grade, .hpros .hpros-stats, .season-home-staff-panel .hstaff-who { display: contents !important; }
++.hstaff .hstaff-cell :is(b, small, em, span) { grid-row: auto !important; grid-column: auto !important; white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; font-style: normal !important; font-size: 14px !important; line-height: 18px !important; text-align: center !important; }
++.hstaff .hstaff-cell .hstaff-name { font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-align: left !important; }
++.hstaff .hstaff-cell .hstaff-photo { display: block !important; align-self: end !important; width: 34px !important; height: 27px !important; overflow: hidden !important; }
++.hstaff .hstaff-cell .hstaff-face { display: block !important; width: 34px !important; height: 27px !important; }
++.hstaff .hstaff-cell .hstaff-grade > em { font-weight: var(--gm-card-weight-bold) !important; }
++.hstaff .hstaff-cell .hstaff-range { display: block !important; position: relative !important; height: 16px !important; }
++.hstaff .hstaff-cell .hstaff-range > :is(i, b) { line-height: 0 !important; }
++
++/* Staff: photo, name, role, grade and where it sits, contract. */
++.season-home-staff-panel .hstaff-heads, .season-home-staff-panel .hstaff-cell { grid-template-columns: 34px minmax(112px, 1fr) minmax(122px, .9fr) 30px minmax(70px, .9fr) 84px !important; }
++.season-home-staff-panel .hstaff-heads > [data-hstaff-sort="name"] { grid-column: 1 / 3 !important; justify-content: flex-start !important; }
++.season-home-staff-panel .hstaff-heads > [data-hstaff-sort="grade"] { grid-column: 4 / 6 !important; }
++.season-home-staff-panel .hstaff-cell .hstaff-job { color: #d3d3d9 !important; }
++.season-home-staff-panel .hstaff-cell .hstaff-deal { color: #fff !important; }
++
++/* Prospects: League, Yours, photo, Name, Pos, Age, School or club, Type, four ratings, the boards' range, Scouted. */
++.hpros .hpros-sorts, .hpros .hstaff-cell { grid-template-columns: 46px 36px 34px minmax(128px, 1fr) 42px 30px minmax(92px, .7fr) minmax(208px, 1fr) repeat(4, 40px) minmax(72px, .8fr) 52px !important; }
++.hpros .hpros-sorts > [data-season-prospect-sort="name"] { grid-column: 3 / 5 !important; justify-content: flex-start !important; }
++.hpros .hstaff-cell .is-ours { color: var(--gm-accent) !important; }
++.hpros .hstaff-cell :is(.hpros-pos, .hpros-age, .hpros-school, .hpros-type, .hpros-type small) { color: #d3d3d9 !important; font-weight: var(--gm-weight-regular) !important; }
++/* The headings name the numbers; the words stay for screen readers. */
++.hpros .hpros-stats > span > small, .hpros .hpros-scouted > small { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
++
++/* ---- The coach's card: a bar that never moves over one sideways strip. */
++.coach-profile-card.is-strip { display: flex !important; flex-direction: column !important; gap: 8px !important; height: 100% !important; min-height: 0 !important; padding: 8px !important; border: 0 !important; background: none !important; }
++.coach-profile-card.is-strip :is(h2, p, header, dt, dd, span, strong, button) { font-family: var(--cl-font) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
++.coach-profile-card.is-strip > .coach-profile-identity { flex: none !important; display: grid !important; grid-template-columns: 140px minmax(200px, 1fr) auto minmax(300px, 420px) !important; min-height: 136px !important; background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
++.coach-profile-card.is-strip .coach-profile-portrait { width: 140px !important; height: 134px !important; }
++.coach-profile-card.is-strip .coach-profile-bio h2 { font-size: 24px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
++.coach-profile-card.is-strip .coach-profile-bio p { font-size: 15px !important; color: #d3d3d9 !important; }
++.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire { background: none !important; border: 1px solid rgba(255,255,255,.55) !important; border-radius: 3px !important; color: #fff !important; min-height: 32px !important; padding: 0 16px !important; margin-top: 8px !important; font-size: 14px !important; cursor: pointer !important; }
++.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire:hover:not(:disabled) { background: rgba(255,255,255,.12) !important; }
++.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire:disabled { opacity: .5 !important; cursor: not-allowed !important; }
++.coach-profile-card.is-strip .coach-profile-contract { border-left: 1px solid var(--cl-group) !important; padding: 8px 22px !important; font-size: 17px !important; color: #fff !important; }
++.coach-profile-card.is-strip .coach-profile-contract dt { font-size: 12px !important; color: #c4c4cc !important; }
++.coach-profile-card.is-strip .coach-strip { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; gap: 8px !important; align-items: stretch !important; overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: thin !important; }
++.coach-profile-card.is-strip .coach-profile-panels { display: contents !important; }
++.coach-profile-card.is-strip .coach-strip :is(.coach-profile-traits, .coach-calls, .coach-projects) { flex: 1 0 390px !important; min-height: 0 !important; overflow-y: auto !important; margin: 0 !important; padding: 0 0 6px !important; background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; color: #fff !important; }
++.coach-profile-card.is-strip .coach-strip .coach-calls { flex-basis: 640px !important; flex-grow: 2 !important; }
++.coach-profile-card.is-strip .coach-strip .coach-projects { flex-basis: 480px !important; }
++.coach-profile-card.is-strip :is(.coach-profile-traits, .coach-calls, .coach-projects) > header { background: none !important; border: 0 !important; border-bottom: 1px solid var(--cl-group) !important; border-radius: 0 !important; padding: 8px 10px 6px !important; text-align: left !important; justify-content: flex-start !important; font-size: 17px !important; line-height: 22px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-transform: none !important; }
++.coach-profile-card.is-strip .coach-profile-traits > header + div { padding: 0 10px !important; }
++.coach-profile-card.is-strip .coach-profile-record, .coach-profile-card.is-strip :is(.coach-calls, .coach-projects) > p { padding: 8px 10px 0 !important; border: 0 !important; font-size: 14px !important; color: #d3d3d9 !important; }
++.coach-profile-card.is-strip .coach-profile-key { flex: none !important; font-size: 12px !important; color: #d3d3d9 !important; }
++
++/* ---- Hire and fire and the coach's card: the near-black window, 3px corners, thin inside line. */
++#modalRoot#modalRoot .modal-shell.modal-staff-room, .card-board-window:has(.coach-profile-card.is-strip) { background: rgb(9,9,11) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.6) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
++#modalRoot#modalRoot .modal-staff-room :is(.modal-head, .modal-body), .card-board-window:has(.coach-profile-card.is-strip) :is(.card-board-titlebar, .card-board-body) { background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
++/* The coach's name is on the card once; the window's title stays for screen readers. */
++.card-board-window:has(.coach-profile-card.is-strip) .card-board-move > span:not(.card-board-window-mark) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
++
++#modalRoot#modalRoot .modal-staff-room :is(h3, strong, em, span, button) { font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-summary strong { text-transform: none !important; font-size: 15px !important; font-weight: var(--gm-weight-regular) !important; color: #d3d3d9 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-market-head h3 { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-market-list { background: none !important; border: 0 !important; box-shadow: none !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-head { background: rgb(9,9,11) !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.45) !important; border-radius: 0 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-head button { font-size: 12px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-row { background: none !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.07) !important; border-radius: 0 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-row:hover { background: #1b1b1d !important; }
++/* Small actions are underlined words: Negotiate, and the role menu. */
++#modalRoot#modalRoot .modal-staff-room .season-staff-action, #modalRoot#modalRoot .modal-staff-room .season-staff-market-head .glass-select { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; color: #fff !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; min-width: 0 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-action:hover:not(:disabled), #modalRoot#modalRoot .modal-staff-room .season-staff-market-head .glass-select:hover { text-decoration-thickness: 2px !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-action:disabled { opacity: .5 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade { grid-template-columns: 62px 130px !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range { position: relative !important; display: block !important; width: 130px !important; height: 16px !important; overflow: visible !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > :is(i, b) { position: absolute !important; display: block !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; max-width: none !important; border-radius: 0; box-sizing: border-box !important; line-height: 0 !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-whisker { top: 7.5px !important; height: 1px !important; background: rgba(255,255,255,.55) !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-box { top: 3px !important; height: 10px !important; border: 1px solid rgba(154,208,249,.7) !important; border-radius: 2px !important; background: rgba(154,208,249,.28) !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-median { top: 2px !important; height: 12px !important; width: 2px !important; margin-left: -1px !important; background: #fff !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-dot { top: 3px !important; width: 10px !important; height: 10px !important; margin-left: -5px !important; border-radius: 50% !important; background: var(--bar-color, #f5c76a) !important; border: 1.5px solid #fff !important; }
++#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .staff-own-range { top: 5px !important; height: 6px !important; background: #f5c76a !important; }
++}
+diff --git a/src/nba_gm_data/gui/card-look.js b/src/nba_gm_data/gui/card-look.js
+new file mode 100644
+index 00000000..3ac082f1
+--- /dev/null
++++ b/src/nba_gm_data/gui/card-look.js
+@@ -0,0 +1,34 @@
++/* Sorting the staff list on Home, and the sideways strip on a coach's card (look: card-look.css). */
++(function () {
++  if (!globalThis.document?.addEventListener) return;
++  // The rows are moved, not redrawn, so whatever is wired to them stays wired.
++  function sortStaff(button) {
++    const key = button.dataset.hstaffSort, block = button.closest(".front-block"), list = block?.querySelector(".hstaff-cells");
++    if (!list) return;
++    const prior = state.homeStaffSort || {key: "role", direction: "asc"};
++    const direction = prior.key === key ? (prior.direction === "asc" ? "desc" : "asc") : (key === "grade" || key === "contract" ? "desc" : "asc");
++    state.homeStaffSort = {key, direction};
++    const sign = direction === "desc" ? -1 : 1;
++    const of = (item) => item.firstElementChild?.dataset || {};
++    [...list.children].sort((a, b) => sign * (key === "name" ? String(of(a).name).localeCompare(String(of(b).name)) : Number(of(a)[key]) - Number(of(b)[key]))
++      || Number(of(a).role) - Number(of(b).role)).forEach((item) => list.append(item));
++    block.querySelectorAll("[data-hstaff-sort]").forEach((head) => {
++      const on = head === button;
++      head.setAttribute("aria-pressed", String(on));
++      head.querySelector("i")?.remove();
++      if (on) head.insertAdjacentHTML("beforeend", `<i class="season-prospect-sort-arrow" aria-hidden="true">${direction === "desc" ? "▼" : "▲"}</i>`);
++    });
++  }
++  document.addEventListener("click", (event) => {
++    const button = event.target.closest?.("[data-hstaff-sort]");
++    if (button) sortStaff(button);
++  });
++  // An ordinary mouse wheel moves the strip sideways, unless the panel under it still has its own way to go.
++  document.addEventListener("wheel", (event) => {
++    const strip = event.target.closest?.(".coach-profile-card.is-strip .coach-strip");
++    if (!strip || Math.abs(event.deltaX) > Math.abs(event.deltaY) || strip.scrollWidth <= strip.clientWidth) return;
++    const before = strip.scrollLeft;
++    strip.scrollLeft += event.deltaY;
++    if (strip.scrollLeft !== before) event.preventDefault();
++  }, {passive: false});
++})();
+diff --git a/src/nba_gm_data/gui/card-pages.js b/src/nba_gm_data/gui/card-pages.js
+index a6d059fd..df723c46 100644
+--- a/src/nba_gm_data/gui/card-pages.js
++++ b/src/nba_gm_data/gui/card-pages.js
+@@ -172,10 +172,10 @@
+       screen("today", 1, card("front", {bare: true, fill: true})),
+       // Roster: the depth chart at a page's width, then two columns of cells beside it: your staff, and the best of the
+       // coming draft class (user, 2026-12-09: "a column next to the staff").
+-      screen("team", 1.52, rowOf({fill: true},
++      screen("team", 2.36, rowOf({fill: true},
+         side(1, card("depth", {bare: true, fill: true})),
+-        ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []),
+-        ...(has("prospects") ? [side(.26, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
++        ...(has("home-staff") ? [side(.46, card("home-staff", {bare: true, fill: true}))] : []),
++        ...(has("prospects") ? [side(.9, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
+       // The League screen (the storylines) is gone: they took the rotation's place on Today (user, 2026-12-10).
+     ];
+     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index d17d668a..435ef336 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -40,6 +40,7 @@
+     <link rel="stylesheet" href="/trade-desk-frame.css?v=desk1">
+     <link rel="stylesheet" href="/team-floor.css?v=floor6">
+     <link rel="stylesheet" href="/frame-look.css?v=night2" />
++    <link rel="stylesheet" href="/card-look.css?v=night10" />
+     <link rel="stylesheet" href="/player-compare.css?v=uin1211162023" />
+     <link rel="stylesheet" href="/player-banner.css?v=honors1212-87g" />
+     <link rel="stylesheet" href="/prospect-comps.css?v=day1" />
+@@ -208,7 +209,7 @@
+     <script src="/card-visuals.js?v=polish-d28" defer></script>
+     <script src="/rotation-hold.js?v=pass3-r3" defer></script>
+     <script src="/card-board.js?v=p5-gstate" defer></script>
+-    <script src="/card-pages.js?v=day2" defer></script>
++    <script src="/card-pages.js?v=cards4" defer></script>
+     <script src="/progress.js?v=pass12-1" defer></script>
+     <script src="/sound.js?v=desk1" defer></script>
+     <script src="/music.js?v=polish-d28" defer></script>
+@@ -224,7 +225,7 @@
+     <script src="/coach-desk.js?v=p81-2-p84s" defer></script>
+     <script src="/team-floor.js?v=floor2" defer></script>
+     <script src="/home-depth.js?v=night5" defer></script>
+-    <script src="/team-page.js?v=night5" defer></script>
++    <script src="/team-page.js?v=cards4" defer></script>
+     <script src="/team-identity.js?v=day5" defer></script>
+     <script src="/home-motion.js?v=pass3-c12" defer></script>
+     <script src="/home-desk.js?v=day2" defer></script>
+@@ -263,14 +264,15 @@
+     <script src="/app-sim-watch.js?v=day3" defer></script>
+     <script src="/app-shell.js?v=notes1208d1-p2" defer></script>
+     <script src="/players-table.js?v=pass1-1213c-p3" defer></script>
+-    <script src="/app-season-cards.js?v=day1" defer></script>
++    <script src="/app-season-cards.js?v=cards4" defer></script>
++    <script src="/card-look.js?v=night2" defer></script>
+     <script src="/app-phase-pages.js?v=pass9-2" defer></script>
+     <script src="/app-draft-offseason.js?v=day1" defer></script>
+     <script src="/draft-room.js?v=day1" defer></script>
+     <script src="/lottery-event.js?v=followups-1" defer></script>
+     <script src="/app-free-agency.js?v=pass16-4" defer></script>
+     <script src="/app-cutdown.js?v=pass4-k1" defer></script>
+-    <script src="/app-phase-actions.js?v=notes1211-day1" defer></script>
++    <script src="/app-phase-actions.js?v=cards1" defer></script>
+     <script src="/app-trades.js?v=day3" defer></script>
+     <script src="/trade-talks.js?v=desk1" defer></script>
+     <script src="/trade-offer.js?v=desk1" defer></script>
+@@ -281,14 +283,14 @@
+     <script src="/trade-desk-offers.js?v=desk1" defer></script>
+     <script src="/trade-desk-build.js?v=desk1" defer></script>
+     <script src="/app-clipboard.js?v=day2" defer></script>
+-    <script src="/app-player-card.js?v=day3" defer></script>
++    <script src="/app-player-card.js?v=cards4" defer></script>
+     <script src="/player-compare.js?v=compare-pick-1206" defer></script>
+     <script src="/card-versus.js?v=strip2" defer></script>
+     <script src="/option-page.js?v=talk-dock-5" defer></script><script src="/talk-dock.js?v=notes1207h-3" defer></script>
+     <script src="/exception-help.js?v=trade-fit-1" defer></script>
+     <script src="/manual-content.js?v=man-5" defer></script>
+     <script src="/manual.js?v=man-6" defer></script>
+-    <script src="/app-staff.js?v=day1" defer></script>
++    <script src="/app-staff.js?v=cards3" defer></script>
+     <script src="/scout-upgrades.js?v=scout-2" defer></script>
+     <script src="/app-league-modals.js?v=desk1" defer></script>
+     <script src="/game-night.js?v=gn-20-trapped" defer></script>
+diff --git a/src/nba_gm_data/gui/team-page.js b/src/nba_gm_data/gui/team-page.js
+index 4fa4d546..dadc2eb0 100644
+--- a/src/nba_gm_data/gui/team-page.js
++++ b/src/nba_gm_data/gui/team-page.js
+@@ -177,6 +177,25 @@
+     return `<section class="front-block tp-staff-block"><h2><span>Staff</span></h2><ol class="tp-staff-list">${items || `<li class="front-none">No staff loaded.</li>`}</ol></section>`;
+   }
+ 
++  // Another team's coach: a card from what this page already shows (name, job, grade, contract), with nothing to press.
++  async function rivalCoachCard(staffId) {
++    const dash = shown?.payload?.dashboard || {};
++    const rows = staffRows(dash);
++    const staff = rows.find((row, index) => staffIdentity(row, index) === String(staffId || ""));
++    if (!staff) return;
++    const spread = dash.staff_grade_spreads?.[String(staff.slot || staff.role || "")] || state.data.dashboard?.staff_grade_spreads?.[String(staff.slot || staff.role || "")];
++    const info = Array.isArray(spread) ? {spreads: {grade: spread}, peer_values: {grade: spread}} : {};
++    const pay = staffAav(staff), years = staffYears(staff);
++    const body = `<div class="coach-profile-card is-strip is-rival">
++      <section class="coach-profile-identity">
++        ${staffPortraitMarkup(staff, coachPortraitAssignments(rows).get(staffIdentity(staff)), "coach-profile-portrait")}
++        <div class="coach-profile-bio"><h2>${esc(staffName(staff))}</h2><p>${esc(staffRoleLabel(staff.slot || staff.role))}</p></div>
++        <dl class="coach-profile-contract" aria-label="Coach contract"><dt>Contract</dt><dd>${pay ? `${esc(money(pay))} × ${esc(years || "—")}` : "—"}</dd></dl>
++        <div class="coach-profile-overview" aria-label="Coach overview ratings">${coachRatingRow("Grade", staffGrade(staff), "grade", info, staff.grade_range)}</div>
++      </section></div>`;
++    await openPlayerCardOnClipboard({key: `coach:${staff.id || staffId}`, title: `${staffName(staff)} · Coach Card`, kind: "coach", body});
++  }
++
+   function draw(abbrev, payload) {
+     const el = rootEl();
+     if (!el) return;
+@@ -196,7 +215,6 @@
+         </div>
+       </div>`;
+     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);
+-    if (typeof wireDashboardStaffCards === "function") wireDashboardStaffCards(el);
+   }
+   // A sort redraws the roster alone, where the page is scrolled to.
+   function drawRoster(rows) {
+@@ -283,6 +301,8 @@
+     if (!target?.closest) return;
+     if (target.closest(`#${ROOT_ID} [data-dashboard-player-card], #${ROOT_ID} [data-dashboard-staff-card]`)) setTimeout(stepAside, 0);
+     if (target.closest("[data-tp-close]")) { close(); return; }
++    const coach = target.closest(`#${ROOT_ID} [data-dashboard-staff-card]`);
++    if (coach) { rivalCoachCard(coach.dataset.dashboardStaffCard); return; }
+     const tab = target.closest(`#${ROOT_ID} [data-tp-tab]`);
+     if (tab && shown) {
+       rightTab = tab.dataset.tpTab;
+diff --git a/tests/prospect_cells.test.cjs b/tests/prospect_cells.test.cjs
+index 2c4ca564..52516185 100644
+--- a/tests/prospect_cells.test.cjs
++++ b/tests/prospect_cells.test.cjs
+@@ -39,8 +39,8 @@ test('six cells in staff-cell form, best league rank first by default; the other
+   assert.equal((html.match(/<button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="/g) || []).length, 6, 'each cell opens the scouting report');
+   assert.match(html, /<div class="front is-solo hstaff hpros">/, 'the staff panel\'s own shell, so the two columns share their styles');
+   assert.match(html, /<span class="hstaff-photo"><span class="hstaff-face"><img src="https:\/\/faces\.test\/p2\.png"/);
+-  assert.match(html, /PG · 20 · Kansas/);
+-  assert.match(html, /<em class="">#1<\/em>/, 'the figure is the league rank under the League sort');
++  assert.match(html, /<span class="hpros-pos">PG<\/span><span class="hpros-age">20<\/span><span class="hpros-school">Kansas<\/span>/);
++  assert.match(html, /<em class="">#1<\/em><em class="is-ours">#3<\/em>/, 'the league rank and your scouts\' rank each have a column');
+ });
+ 
+ test('every cell carries the boards\' spread and your scouts\' four numbers, "—" where the fog hides them', () => {
+@@ -52,10 +52,10 @@ test('every cell carries the boards\' spread and your scouts\' four numbers, "
+   assert.match(html, /<small>Today<\/small><b>—<\/b>/, 'a prospect with no scouting read shows dashes');
+ });
+ 
+-test('six sort pills share the table\'s sort wiring; the active one carries the arrow, a click on a rating starts high-to-low', () => {
++test('every column heading shares the table\'s sort wiring; the active one carries the arrow, a click on a rating starts high-to-low', () => {
+   const html = load({key: 'now', direction: 'desc'}).homeProspectsPanel(rows);
+   assert.deepEqual([...html.matchAll(/data-season-prospect-sort="(\w+)" aria-pressed="(\w+)"/g)].map((match) => `${match[1]}:${match[2]}`),
+-    ['rank:false', 'yours:false', 'now:true', 'potential:false', 'floor:false', 'ceiling:false']);
++    ['rank:false', 'yours:false', 'name:false', 'position:false', 'age:false', 'from:false', 'style:false', 'now:true', 'potential:false', 'floor:false', 'ceiling:false', 'range:false', 'scouted:false']);
+   assert.match(html, /Today<i class="season-prospect-sort-arrow" aria-hidden="true">▼<\/i>/);
+   assert.deepEqual(namesOf(html), ['Delta Four', 'Bravo Two', 'Hotel Eight', 'Charlie Three', 'Alpha One', 'Echo Five'], 'highest Today first; the one with no scouting read would be last');
+   assert.match(html, /<span class="is-sorted"><small>Today<\/small>/, 'the sorted number is marked in every cell');
+@@ -67,8 +67,8 @@ test('Yours sorts by your scouts\' board and shows their rank as the figure, in
+   assert.match(html, /<em class="is-ours">#1<\/em>/);
+ });
+ 
+-test('an unknown stored sort (the old table\'s name or scouted share) falls back to the league board', () => {
+-  const html = load({key: 'scouted', direction: 'desc'}).homeProspectsPanel(rows);
++test('an unknown stored sort (a column it no longer has) falls back to the league board', () => {
++  const html = load({key: 'bogus', direction: 'desc'}).homeProspectsPanel(rows);
+   assert.match(html, /data-season-prospect-sort="rank" aria-pressed="true"/);
+ });
+ 
+@@ -84,7 +84,7 @@ test('Roster draws the cells where the table was; the picks button opens its pop
+   assert.match(read('app-clipboard.js'), /const home = Boolean\(options\.clipboard && globalThis\.CardPages\?\.enabled\?\.\(\)\);\s*target\.innerHTML = home \? homeProspectsPanel\(rows\)/);
+   assert.match(read('app-clipboard.js'), /root\.querySelectorAll\("\[data-hpros-picks\]"\)[\s\S]*openDraftPicksModal\(\)/);
+   assert.match(read('app-dashboard-blocks.js'), /flyFrom: "\.pages-draft-picks, \[data-hpros-picks\]"/);
+-  assert.match(read('card-pages.js'), /side\(\.26, card\("prospects", \{bare: true, expanded: true, fill: true\}\)\)/);
++  assert.match(read('card-pages.js'), /side\(\.9, card\("prospects", \{bare: true, expanded: true, fill: true\}\)\)/);
+   assert.doesNotMatch(read('card-pages.js'), /screen\("office"/, 'there is no Office screen');
+ });
+ 
+diff --git a/tests/seasonal_clipboard.test.cjs b/tests/seasonal_clipboard.test.cjs
+index 681e925d..54056790 100644
+--- a/tests/seasonal_clipboard.test.cjs
++++ b/tests/seasonal_clipboard.test.cjs
+@@ -461,7 +461,7 @@ test('coaching staff card keeps payroll only and displays compact single-line co
+   loadHouseTables(scope);
+   vm.runInContext(cardSource,scope);
+   const markup = scope.seasonStaffCard({});
+-  assert.match(markup,/STAFF PAYROLL/);
++  assert.match(markup,/Payroll /);
+   assert.doesNotMatch(markup,/FILLED ROLES|AVERAGE GRADE|>01<|>02</);
+   assert.match(markup,/<strong>\$12\.0M × 1<\/strong>/);
+   assert.match(markup,/<strong>\$5\.0M × 3<\/strong>/);
+diff --git a/tests/sidebar_pages.test.cjs b/tests/sidebar_pages.test.cjs
+index a4023fd6..64c19579 100644
+--- a/tests/sidebar_pages.test.cjs
++++ b/tests/sidebar_pages.test.cjs
+@@ -327,7 +327,7 @@ test('Home in season: Today is the front page; your players are on the depth cha
+   assert.ok(layout.full.strip, 'Home is a sideways strip');
+   assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'prospects']);
+   assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team'], 'each screen is one column of the strip, named for the jump');
+-  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.52], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells); Home does not snap to them');
++  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 2.36], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells); Home does not snap to them');
+   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
+   assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth']);
+   assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team']);
+diff --git a/tests/ui_notes_1211.test.cjs b/tests/ui_notes_1211.test.cjs
+index c2dcf9e5..ae7efb01 100644
+--- a/tests/ui_notes_1211.test.cjs
++++ b/tests/ui_notes_1211.test.cjs
+@@ -155,6 +155,6 @@ test('the year-end look-ahead slide: pick of the field, payroll bar and the leag
+ 
+ test('index.html bumps the cache tag for every file this batch changed', () => {
+   const index = read('index.html');
+-  for (const tag of [/app-draft-offseason\.js\?v=[\w-]+"/, /app-phase-actions\.js\?v=notes1211/, /app-phase-pages\.js\?v=(?:notes1211|pass9)/]) assert.match(index, tag);
++  for (const tag of [/app-draft-offseason\.js\?v=[\w-]+"/, /app-phase-actions\.js\?v=(?:notes1211|cards1)/, /app-phase-pages\.js\?v=(?:notes1211|pass9)/]) assert.match(index, tag);
+   assert.ok(app.includes('function prospectOutlookStrip('), 'the app source has the outlook strip');
+ });
+diff --git a/tests/ui_notes_1211_more.test.cjs b/tests/ui_notes_1211_more.test.cjs
+index 7e4865d7..992d13c8 100644
+--- a/tests/ui_notes_1211_more.test.cjs
++++ b/tests/ui_notes_1211_more.test.cjs
+@@ -62,12 +62,10 @@ test('minutes: Discard and Set minutes keep one line, and the bar fits while cha
+   assert.match(css, /\.depth-head:has\(> \.depth-pending:not\(\[hidden\]\)\) > \.depth-rule \{ gap: var\(--gm-space-2\); \}/);
+ });
+ 
+-test('note 2: the scouted figure ends the rank line, so the four numbers keep theirs', () => {
++test('note 2: the scouted figure has its own column after the boards\' range', () => {
+   const js = read('app-season-cards.js');
+-  assert.match(js, /\$\{range\}\$\{scoutedPair\}<\/span>\n\s*<span class="hpros-stats">\$\{stats\}<\/span>/);
+-  const css = read('home-pass.css');
+-  assert.match(css, /\.hpros \.hstaff-grade \{ grid-template-columns: 48px minmax\(0, 1fr\) auto; \}/);
+-  assert.match(css, /\.hpros \.hstaff-grade > \.hpros-scouted \{[^}]*white-space: nowrap;/);
++  assert.match(js, /<span class="hpros-stats">\$\{stats\}<\/span>\$\{range\}\$\{scoutedPair\}<\/button>/);
++  assert.match(read('card-look.css'), /minmax\(72px, \.8fr\) 52px !important/);
+ });
+ 
+ test('note 10: the outlook is Now, Peak, Floor, Ceiling with each heading centred over its number', () => {

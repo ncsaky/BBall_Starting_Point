@@ -21,6 +21,9 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import draft_recap
+from . import scout_calls
+from . import training_focus
 from .contract_ai import (
     apply_contract_to_save,
     extension_candidates_report,
@@ -48,7 +51,7 @@ from .fantasy_draft import (
 from .ingest import apply_birthdate_overrides, apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
 from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
-from .simulation_progress import simulation_stop_requested
+from .simulation_progress import emit_progress, simulation_stop_requested
 from .sim_watch import INJURY_STOP_CHOICES, injury_stops, talk_stops
 from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
@@ -139,6 +142,8 @@ from .staff import (
     resolve_staff_retention_re_sign,
     staff_budget_snapshot,
     staff_grade,
+    shown_grade,
+    veil_payload,
     staff_market_report,
     staff_retention_snapshot,
     staff_team_report,
@@ -385,11 +390,13 @@ BETWEEN_JOBS_BLOCKED = {
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
     "two_way_convert", "two_way_qualifying_offer", "camp_invite", "camp_to_two_way", "submit_roster",
     "fill_roster_minimum", "respond_user_trade_offer", "draft_apply_current", "renounce_cap_hold", "apply_contract",
-    "sign_and_trade_quote", "make_trade_offer",
+    "sign_and_trade_quote", "make_trade_offer", "draft_accept_offer", "set_training_focus",
 }
 
 MUTATING_ACTIONS = {
+    "set_training_focus",
     "owner_choose_plan",
+    "owner_talk",
     "job_offer_answer",
     "job_skip_ahead",
     "advance_save",
@@ -402,6 +409,7 @@ MUTATING_ACTIONS = {
     "apply_trade",
     "apply_trade_candidate",
     "draft_apply_current",
+    "draft_accept_offer",
     "draft_reveal_lottery",
     "draft_sim_all",
     "draft_sim_to_user",
@@ -508,6 +516,8 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "camp_to_two_way",
                 "submit_roster",
                 "fill_roster_minimum",
+                "scout_calls",
+                "set_training_focus",
                 "sign_and_trade_options",
                 "sign_and_trade_quote",
                 "sign_and_trade_submit",
@@ -522,6 +532,8 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "draft_board",
                 "draft_room",
                 "draft_apply_current",
+                "draft_offers",
+                "draft_accept_offer",
                 "draft_sim_current",
                 "draft_sim_to_user",
                 "draft_sim_all",
@@ -532,6 +544,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "fantasy_draft_sim_all",
                 "fantasy_draft_watchlist",
                 "playoff_room",
+                "playoff_matchup",
                 "playoff_leaders",
                 "playoff_injuries",
                 "simulate_playoff_all",
@@ -762,7 +775,17 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
     }
 
 
+# Answers that are big and can hold no coach, so they are not searched for one. tests/test_coach_market.py checks that.
+NO_STAFF_ACTIONS = frozenset({"player_finder"})
+
+
 def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    # An unproven coach's exact ratings never leave the server (PASS83-COACH-MARKET).
+    result = _dispatch_save_action(action, payload, root, canonical, save_path)
+    return result if action in NO_STAFF_ACTIONS else veil_payload(result)
+
+
+def _dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     if action in MUTATING_ACTIONS:
         gate_save = ensure_league_save_defaults(load_save(save_path), canonical)
         if action in BETWEEN_JOBS_BLOCKED and (gate_save.get("meta") or {}).get("out_of_work"):
@@ -826,7 +849,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "trade_forecast":        # the Trade Room's team numbers, league rank and minutes after a deal
         from .trade_forecast import trade_forecast_payload
         context = dashboard_read_context(canonical, save_path)
-        return trade_forecast_payload(canonical, context, transaction_read_active(context), payload)
+        league = transaction_read_active(context)
+        found = trade_forecast_payload(canonical, context, league, payload)
+        from .trade_forecast import trade_cap_note
+        return {**found, "cap_note": cap_note_or_none(lambda: trade_cap_note(league, context["save"], payload))}
     if action == "trade_locker_note":     # PASS7: what the room is likely to make of the trade (trade room side panel)
         return trade_locker_note_payload(canonical, save_path, payload)
     if action == "home_storylines":
@@ -841,6 +867,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return owner_job_payload(canonical, save_path)
     if action == "owner_choose_plan":
         return owner_choose_plan_action(canonical, save_path, payload)
+    if action == "owner_talk":
+        return owner_talk_action(canonical, save_path, payload)
     if action == "job_offer_answer":
         return job_offer_answer_action(canonical, save_path, payload)
     if action == "job_skip_ahead":
@@ -879,7 +907,20 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             coach = staff_candidate_by_id(canonical, context['save'], str(payload.get('staff_id') or '')) or None
         if coach is None:
             raise AppActionError('That coach is no longer available.')
-        return coach_card_details(coach, staff)
+        details = coach_card_details(coach, staff)
+        if str(coach.get('slot') or coach.get('role_preference') or coach.get('role') or '') == 'scouting_lead':
+            active = transaction_read_active(context)
+            team = resolve_team(active, user_team_abbrev(canonical, save_path))
+            calls = scout_calls.card(active, context['save'], team['id'], coach, save_path)
+            if calls:
+                details['calls'] = calls
+        if str(coach.get('slot') or '') == 'development_lead':
+            active = transaction_read_active(context)
+            team = resolve_team(active, user_team_abbrev(canonical, save_path))
+            mine = training_focus.team_lead(context['save'], team['id'])
+            if mine and mine.get('id') == coach.get('id'):   # your own lead, not a candidate or a rival's
+                details['projects'] = training_focus.card(active, context['save'], team['id'])
+        return details
     if action == "league_events":
         return league_events_view(
             canonical,
@@ -1058,6 +1099,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return staff_room_payload(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)), slot=payload.get("slot"), limit=payload.get("limit"))
     if action == "staff_retention_room":
         return staff_retention_room_payload(canonical, save_path, payload.get("window_id"))
+    if action == "scout_calls":
+        return scout_calls_action(canonical, save_path, payload)
+    if action == "set_training_focus":
+        return set_training_focus_action(canonical, save_path, payload)
     if action == "negotiate_staff":
         return negotiate_staff_action(canonical, save_path, payload)
     if action == "hire_staff":
@@ -1079,11 +1124,11 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         seed = int(payload.get("seed") or 1)
         existing_state = context["save"].get("draft_state") or {}
         phase = str((context["save"].get("state") or {}).get("phase") or "")
-        if phase == "draft" and not (
+        if phase == "draft" and (not (
             existing_state.get("year") == year
             and existing_state.get("status") in {"in_progress", "completed"}
             and existing_state.get("draft")
-        ):
+        ) or draft_owners_changed(context["save"])):
             from .play import ensure_live_draft_state
 
             ensure_live_draft_state(canonical, save_path, year, seed)
@@ -1114,6 +1159,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return draft_lottery_event_action(canonical, save_path, payload)
     if action == "draft_apply_current":
         return draft_apply_current_action(canonical, save_path, payload)
+    if action == "draft_offers":
+        return draft_offers_action(canonical, save_path, payload)
+    if action == "draft_accept_offer":
+        return draft_accept_offer_action(canonical, save_path, payload)
     if action == "draft_sim_current":
         return draft_sim_current_action(canonical, save_path, payload)
     if action == "draft_sim_to_user":
@@ -1122,6 +1171,9 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return draft_sim_action(canonical, save_path, payload, mode="all")
     if action == "playoff_room":
         return playoff_room_payload(canonical, save_path)
+    if action == "playoff_matchup":
+        # Its own request, after the bracket is drawn: five pools take longer to work out than the whole bracket.
+        return {"matchup": playoff_matchup(canonical, ensure_league_save_defaults(load_save(save_path), canonical))}
     if action == "playoff_injuries":
         return playoff_injuries_payload(canonical, save_path)
     if action == "playoff_leaders":
@@ -1198,7 +1250,24 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             )
             if terms:
                 candidate = attach_compiled_rules(candidate,terms,rules,int(payload.get('seed') or 1))
-        return private_trade_check(active, save, candidate, user_team_id, today)
+        from .play import draft_standing_offer
+        standing = draft_standing_offer(active, save, candidate)
+        result = private_trade_check(active, save, standing or candidate, user_team_id, today)
+        # PASS16: what this trade would stop you doing, with the check that already runs (none while editing).
+        if (result.get("legality") or {}).get("status") == "legal":
+            from .cap_consequences import for_trade
+            found = cap_note_or_none(lambda: for_trade(active, save, str(user_team_id), result))
+            if found:
+                result = {**result, "cap_note": found}
+        read = result.get("private_read")
+        if standing and read:   # their offer as it stands: the assistant GM does not second-guess a yes already given
+            from .trade_offers import BAND_WORDS
+            for row in (read, *read["teams"]):
+                row.update(band="yes", word=BAND_WORDS["yes"], line="This is their offer for the pick on the clock.")
+            for evaluation in result.get("evaluations") or []:
+                if evaluation.get("read"):
+                    evaluation["read"] = {key: read[key] for key in ("band", "word", "line")}
+        return result
     if action == "apply_trade_candidate":
         return apply_trade_candidate_action(canonical, save_path, payload)
     if action == "trade_market":
@@ -1769,10 +1838,10 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
                     staff = assets.get("fired_staff") if log.get("transaction_type") == "staff_fire" else assets.get("staff")
                     if not staff or not (str(staff.get("id")) == str(details.get("staff_id")) or staff.get("name") == name or str(staff.get("name") or "?") in str(event.get("headline") or "")):
                         continue
-                    subjects = [{"kind": "staff", "id": staff.get("id"), "name": staff.get("name"), "headshot_url": staff.get("headshot_url"), "role": str(staff.get("slot") or staff.get("role_preference") or "Staff").replace("_", " "), "grade": round(staff_grade(staff), 1), "team": team_label(tid or (log.get("teams") or [None])[0])}]
+                    subjects = [{"kind": "staff", "id": staff.get("id"), "name": staff.get("name"), "headshot_url": staff.get("headshot_url"), "role": str(staff.get("slot") or staff.get("role_preference") or "Staff").replace("_", " "), "grade": round(shown_grade(staff), 1), "team": team_label(tid or (log.get("teams") or [None])[0])}]
                     replacement = assets.get("interim_staff") or assets.get("previous_staff")
                     if replacement:
-                        subjects[0]["replacement"] = {"name": replacement.get("name"), "grade": round(staff_grade(replacement), 1), "label": "Interim replacement" if assets.get("interim_staff") else "Previous staff member"}
+                        subjects[0]["replacement"] = {"name": replacement.get("name"), "grade": round(shown_grade(replacement), 1), "label": "Interim replacement" if assets.get("interim_staff") else "Previous staff member"}
                     break
             groups = [{"team": team_label(tid), "team_name": teams.get(str(tid), {}).get("name") or team_label(tid), "subjects": subjects}]
         event["activity_groups"] = groups
@@ -1806,6 +1875,16 @@ def extension_window_marks(today: str) -> dict[str, list[str]]:
     return {"closes": closes, "opens": opens}
 
 
+def scout_call_news(canonical: dict[str, Any], save_path: Path, prepared_save: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Your scouting lead's calls for the coming class, for Home's storylines. Yours only."""
+    save = prepared_save if prepared_save is not None else load_save(save_path)
+    if not save.get("scout_calls"):
+        return []
+    abbrev = str((save.get("meta") or {}).get("user_team_abbrev") or "").upper()
+    team = next((t for t in canonical.get("teams", []) if str(t.get("abbrev")).upper() == abbrev), None)
+    return scout_calls.news(save, team["id"]) if team else []
+
+
 def home_payload(
     root: Path,
     canonical: dict[str, Any],
@@ -1828,6 +1907,7 @@ def home_payload(
             "pending_counts": dict(status.get("pending_counts") or {}),
         },
         "league_events": league_activity_payload(canonical, save_path, prepared_save, prepared_active=prepared_active),
+        "scout_calls": scout_call_news(canonical, save_path, prepared_save),
         "game_settings": current_game_settings(canonical, save_path, prepared_save=prepared_save),
         "day_clock": day_clock_payload(root, canonical, save_path, prepared_save),
     }
@@ -2352,7 +2432,10 @@ def draft_asset_pick_payload(active: dict[str, Any], pick: dict[str, Any], phase
         protection = ""
     if condition.lower().strip(". ") in no_conditions:
         condition = ""
-    if pick.get("_obligation_locked") and not condition:
+    if pick.get("_apron_frozen"):
+        from .frozen_picks import LABELS
+        condition = LABELS[pick["_apron_frozen"]]
+    elif pick.get("_obligation_locked") and not condition:
         notes = []
         for obligation in pick.get("_obligations", []):
             if not obligation.get("_fallback_lock"):
@@ -2383,6 +2466,7 @@ def draft_asset_pick_payload(active: dict[str, Any], pick: dict[str, Any], phase
         "has_conditions": bool(condition or protection or pick.get("_obligation_locked")),
         "terms_editable": not bool(pick_rule_lock_reason(pick)),
         "terms_lock_reason": pick_rule_lock_reason(pick),
+        **({"frozen": True} if pick.get("_apron_frozen") == "frozen" else {}),
         "trade_value": round(pick_asset_value(pick, phase), 2),
     }
 
@@ -2394,6 +2478,11 @@ def shooting_line(totals: dict[str, Any]) -> dict[str, Any]:
     return {"fg_pct": round(made / tries * 100, 1) if tries else None,
             "fg3_pct": round(threes / three_tries * 100, 1) if three_tries else None,
             "ts_pct": round(points / (2.0 * load) * 100, 1) if load else None}
+
+
+def season_minutes(totals: dict[str, Any]) -> float:
+    """Minutes a game this season for a player in a trade list, an offer or a found deal."""
+    return round(float((totals or {}).get("minutes") or 0.0) / max(1, int((totals or {}).get("games") or 0)), 1)
 
 
 def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: str) -> dict[str, Any]:
@@ -2448,7 +2537,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "rpg": round(float(totals.get("rebounds") or 0.0) / games, 1) if totals else 0.0,
                 "apg": round(float(totals.get("assists") or 0.0) / games, 1) if totals else 0.0,
                 "gp": int(totals.get("games") or 0),
-                "season_mpg": round(float(totals.get("minutes") or 0.0) / games, 1) if totals else 0.0,
+                "season_mpg": season_minutes(totals),
                 **shooting_line(totals),
                 "team_games": team_games,
                 "health": health_label(health.get(player["id"]), current_date),
@@ -2598,7 +2687,10 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
         if len(league_block) >= 60:
             break
     from .trade_wants import wants_payload
-    draft_assets = draft_assets_display(active, [*picks, *swaps], team["id"])
+    # A frozen pick can't be traded, but it is still the team's pick: its own lists show it, marked.
+    frozen = [{**row, "is_additional": False} for row in extended_picks
+              if row.get("frozen") and row.get("current_owner_team_id") == team["id"]]
+    draft_assets = draft_assets_display(active, [*picks, *swaps, *frozen], team["id"])
     extended_draft_assets = draft_assets_display(active, extended_picks, team["id"])
     # Shared pick conditions in a few words: what this team holds, and what the user's team would get for it.
     user_team_id = save.get("meta", {}).get("user_team_id")
@@ -2700,6 +2792,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         'inputs_profile': profile,
         'upside_unlocked': upside_unlocked,
         'upside_remaining': round(max(0, min(5, growth / 22 * 5)), 1) if upside_unlocked else None,
+        'scout_call': scout_calls.for_prospect(save, team['id'], prospect_id),
         'board_rank': boards.get('consensus_rank') or prospect.get('rank'),
         'rank_range': ({'low': boards['consensus_middle'][0], 'high': boards['consensus_middle'][1]} if boards else prospect.get('rank_range') or {}),
         'draft_boards': boards,
@@ -3022,6 +3115,11 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
                         f"Back from injury · minutes limited to about {rust['minutes_limit_pct']}% "
                         f"for {games} more game{'s' if games != 1 else ''}")
             result["inputs_profile"] = inputs_profile
+    user_team_id = (save.get("meta") or {}).get("user_team_id")
+    if player_team_id and player_team_id == user_team_id:
+        training = training_focus.player_line(active, save, user_team_id, player_id)
+        if training:
+            result["training"] = training
     context["player_cards"][player_id] = result
     return result
 
@@ -3514,7 +3612,28 @@ def trade_locker_note_payload(canonical: dict[str, Any], save_path: Path, payloa
     if not moves or not any(players_by_id[pid].get("team_id") in humans for pid in moves):
         return {"lines": []}
     effect = compute_trade_morale(active, save, moves)
-    return {"lines": locker_room.trade_note(active, save, effect)}
+    return {"lines": trade_price_lines(active, moves, humans) + locker_room.trade_note(active, save, effect)}
+
+
+def trade_price_lines(active: dict[str, Any], moves: dict[str, str], humans: set[str]) -> list[dict[str, str]]:
+    """PASS14: why the other side offers less for one of your outgoing players who has asked out in public. Only where
+    that buyer's own valuation really takes it off (transactions.asked_out_price_cut); a private request is never in
+    the marks it reads."""
+    from .transactions import asked_out_price_cut, with_transaction_context
+    players = {str(p.get("id")): p for p in active.get("players", [])}
+    mine = {pid for pid in moves if (players.get(pid) or {}).get("team_id") in humans}
+    if not any(pid in (active.get("people_asked_out") or {}) for pid in mine):
+        return []
+    priced = with_transaction_context(active)
+    lines = []
+    for buyer in sorted({moves[pid] for pid in mine}):
+        incoming = [{"kind": "player", "id": pid} for pid, to in moves.items() if to == buyer]
+        for pid, mark in asked_out_price_cut(priced, incoming, buyer).items():
+            if pid in mine:
+                why = "is holding out" if mark == "toxic" else "has asked out"
+                name = str(players[pid].get("name") or "He")
+                lines.append({"kind": "asked_out", "text": f"Buyers offer less for {name}: he {why}.", "tone": "price"})
+    return lines
 
 
 def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -3933,7 +4052,8 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path, *,
                     for team_id, seat in sorted((managers.get("hot_seats") or {}).items())
                     if team_id not in humans and (gm_people.get(seat.get("person_id") or "") or {}).get("name")]
 
-    return {"date": today, "talks": talks, "shopped": shopped, "streaks": streaks, "injuries": injuries, "hot_seats": hot_seats,
+    from .owner import talk_story
+    return {"date": today, "owner_talk": talk_story(save), "talks": talks, "shopped": shopped, "streaks": streaks, "injuries": injuries, "hot_seats": hot_seats,
             "gm_changes": gm_changes, "gm_hot_seats": gm_hot_seats,
             "rivalries": home_rivalries(canonical, save_path, save, today, context)}
 
@@ -4135,7 +4255,7 @@ def weekly_efficiency_events(active: dict[str, Any], save: dict[str, Any], save_
     staff_logs = [r for r in save.get("transaction_logs", []) if r.get("transaction_type") in {"staff_fire", "staff_hire"} and team_id in r.get("teams", []) and str(r.get("date") or "") <= today]
     consumed = set()
     def coach(staff, label):
-        return {"name": staff.get("name", "Unknown coach"), "grade": round(staff_grade(staff), 1), "label": label, "role": str(staff.get("slot") or staff.get("role_preference") or "coach").replace("_", " ")}
+        return {"name": staff.get("name", "Unknown coach"), "grade": round(shown_grade(staff), 1), "label": label, "role": str(staff.get("slot") or staff.get("role_preference") or "coach").replace("_", " ")}
     for log in staff_logs:
         if log.get("id") in consumed:
             continue
@@ -4693,6 +4813,14 @@ def coach_desk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         return {"status": "blocked", "reason": "You have no head coach."}
     current, yours = rotation_plans(active, save, team_id)
     theirs = current if coach is head else coach_desk.plan_for(active, save, team_id, coach)
+    # Any other head coach can also be seen without your best player: both coaches plan the same short roster.
+    star = None if coach is head else coach_desk.best_player(active, team_id)
+    without = bool(star and payload.get("without"))
+    if without:
+        short = coach_desk.without_player(active, star["id"])
+        current = coach_desk.plan_for(short, save, team_id, head) if head else current
+        theirs = coach_desk.plan_for(short, save, team_id, coach)
+        roster.pop(star["id"], None)
     after, blocked = coach_desk.hand_over_minutes(active, save, team_id)
     override = (save.get("rotation_overrides") or {}).get(team_id) or {}
     locked = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(override)))
@@ -4705,7 +4833,9 @@ def coach_desk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         "coach": {"name": coach.get("name"), "current": coach is head},
         "current_name": (head or {}).get("name"),
         "players": players,
-        "reasons": coach_desk.reasons(active, save, team_id, coach, roster,
+        "best_player": star and star.get("name"),
+        "without": without,
+        "reasons": [] if without else coach_desk.reasons(active, save, team_id, coach, roster,
                                       {row["id"]: row[before] for row in players},
                                       {row["id"]: row["coach"] for row in players},
                                       None if coach is head else head),
@@ -5741,6 +5871,64 @@ def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id
     return {"room": room, "candidate": candidate, "save": save, "team": team, "today": today, "facts": facts}
 
 
+def extension_stance(save: dict[str, Any], team_id: str, candidate: dict[str, Any], pid: str, today: str) -> dict[str, Any]:
+    """Where an extension talk with him would stand today: {status, word, title} (Home's list; Keep's Talk button)."""
+    from . import contract_talks
+
+    row: dict[str, Any] = {}
+    try:
+        record = contract_talks.current_record(save, team_id, pid, today, "extension")
+        if record is None and not candidate.get("eligible"):
+            row.update(status="not_yet", word="Not yet",
+                       title=str(candidate.get("eligibility_reason") or EXTENSION_STATUS_REASONS.get(
+                           str(candidate.get("eligibility_status") or ""), "He is not eligible for an extension today.")))
+        elif record is None:
+            # What talks would open with today, from the same facts new_record reads (gather_facts copies the
+            # candidate's wait flag and checks asked-out; the full facts score his fit with every team, which the
+            # list does not need: review, Dec 15). Nothing is stored.
+            if contract_talks._asked_out(save, pid):
+                row.update(status="asked_out", word="Asked out", title=contract_talks.ASKED_OUT_TEXT)
+            elif candidate.get("waits_for_free_agency"):
+                row.update(status="waits", word="Waits for free agency", title=contract_talks.WAITS_TEXT)
+            else:
+                closes = candidate.get("extension_deadline") or contract_talks.season_end_date(today)
+                row.update(status="willing", word="Will talk",
+                           title=f"He will talk about an extension. His window closes {contract_talks.day_label(closes)}." if closes
+                           else "He will talk about an extension.")
+        else:
+            status, hold = record.get("status"), record.get("hold") or {}
+            # PASS 6: an offer of his that waits for you stays on Home after the sim's notice has gone.
+            standing = (contract_talks.standing_counter(record, int(record["counter_years"]), today)
+                        if status == "open" and record.get("counter_years") else None)
+            if standing:
+                until = str(standing.get("until") or today)[:10]
+                row.update(status="offer", word="Offer waits",
+                           title=("He made you an offer, good today only. Open his talks to answer." if until <= today
+                                  else f"He made you an offer, open through {contract_talks.day_label(until)}. "
+                                       "Open his talks to answer."))
+            elif status in {"open", "waiting"}:
+                row.update(status="talking", word="Talking", title="Waiting for his answer" if status == "waiting" else "Talks are under way")
+            elif status == "on-hold" and hold.get("reason") == "stepped_away":
+                row.update(status="on_hold", word="You stepped away", title="You can reopen talks any day.")
+            elif status == "on-hold" and str(hold.get("until") or "") > today:   # a hold lapses on its date (roster_status)
+                row.update(status="on_hold", word=f"On hold to {contract_talks.day_label(hold.get('until'))}",
+                           title=f"Talks are on hold. You can talk again on {contract_talks.day_label(hold.get('until'))}.")
+            elif status == "signed":
+                row.update(status="signed", word="Signed", title="He signed an extension.")
+            elif status == "over":
+                row.update(status="over", word="Talks over", title=contract_talks.ENDING_WORDS.get(
+                    str(record.get("ending") or ""), "He ended talks. He'll look at free agency."))
+            elif record.get("waits_for_free_agency"):
+                row.update(status="asked_out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "waits",
+                           word="Asked out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "Waits for free agency",
+                           title=str(record.get("waits_text") or contract_talks.WAITS_TEXT))
+            else:
+                row.update(status="willing", word="Will talk", title="He will talk about an extension.")
+    except Exception:     # one player's facts could not be read: say so, never guess
+        row.update(status="unknown", word="Unknown", title="His stance could not be read right now. Open his card to see it.")
+    return row
+
+
 def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     """OFFER-PROTO-1215: Home's "Can be extended" list, before visiting anybody: for each of the user's players with
     an extension window, where talks would stand if he were asked today. Read-only: a talks record not begun is read
@@ -5768,58 +5956,118 @@ def extension_board_action(canonical: dict[str, Any], save_path: Path) -> dict[s
         pid = str(candidate.get("player_id") or "")
         player = players.get(pid) or {}
         row: dict[str, Any] = {"player_id": pid, "name": candidate.get("name") or player.get("name")}
-        try:
-            record = contract_talks.current_record(save, str(team.get("id")), pid, today, "extension")
-            if record is None and not candidate.get("eligible"):
-                row.update(status="not_yet", word="Not yet",
-                           title=str(candidate.get("eligibility_reason") or EXTENSION_STATUS_REASONS.get(
-                               str(candidate.get("eligibility_status") or ""), "He is not eligible for an extension today.")))
-            elif record is None:
-                # What talks would open with today, from the same facts new_record reads (gather_facts copies the
-                # candidate's wait flag and checks asked-out; the full facts score his fit with every team, which the
-                # list does not need: review, Dec 15). Nothing is stored.
-                if contract_talks._asked_out(save, pid):
-                    row.update(status="asked_out", word="Asked out", title=contract_talks.ASKED_OUT_TEXT)
-                elif candidate.get("waits_for_free_agency"):
-                    row.update(status="waits", word="Waits for free agency", title=contract_talks.WAITS_TEXT)
-                else:
-                    closes = candidate.get("extension_deadline") or contract_talks.season_end_date(today)
-                    row.update(status="willing", word="Will talk",
-                               title=f"He will talk about an extension. His window closes {contract_talks.day_label(closes)}." if closes
-                               else "He will talk about an extension.")
-            else:
-                status, hold = record.get("status"), record.get("hold") or {}
-                # PASS 6: an offer of his that waits for you stays on Home after the sim's notice has gone.
-                standing = (contract_talks.standing_counter(record, int(record["counter_years"]), today)
-                            if status == "open" and record.get("counter_years") else None)
-                if standing:
-                    until = str(standing.get("until") or today)[:10]
-                    row.update(status="offer", word="Offer waits",
-                               title=("He made you an offer, good today only. Open his talks to answer." if until <= today
-                                      else f"He made you an offer, open through {contract_talks.day_label(until)}. "
-                                           "Open his talks to answer."))
-                elif status in {"open", "waiting"}:
-                    row.update(status="talking", word="Talking", title="Waiting for his answer" if status == "waiting" else "Talks are under way")
-                elif status == "on-hold" and hold.get("reason") == "stepped_away":
-                    row.update(status="on_hold", word="You stepped away", title="You can reopen talks any day.")
-                elif status == "on-hold" and str(hold.get("until") or "") > today:   # a hold lapses on its date (roster_status)
-                    row.update(status="on_hold", word=f"On hold to {contract_talks.day_label(hold.get('until'))}",
-                               title=f"Talks are on hold. You can talk again on {contract_talks.day_label(hold.get('until'))}.")
-                elif status == "signed":
-                    row.update(status="signed", word="Signed", title="He signed an extension.")
-                elif status == "over":
-                    row.update(status="over", word="Talks over", title=contract_talks.ENDING_WORDS.get(
-                        str(record.get("ending") or ""), "He ended talks. He'll look at free agency."))
-                elif record.get("waits_for_free_agency"):
-                    row.update(status="asked_out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "waits",
-                               word="Asked out" if record.get("waits_text") == contract_talks.ASKED_OUT_TEXT else "Waits for free agency",
-                               title=str(record.get("waits_text") or contract_talks.WAITS_TEXT))
-                else:
-                    row.update(status="willing", word="Will talk", title="He will talk about an extension.")
-        except Exception:     # one player's facts could not be read: say so, never guess
-            row.update(status="unknown", word="Unknown", title="His stance could not be read right now. Open his card to see it.")
+        row.update(extension_stance(save, str(team.get("id")), candidate, pid, today))
         rows.append(row)
     return {"date": today, "deadline": deadline, "rows": rows}
+
+
+# Stances in which no extension talk can be had today (a talk you stepped away from can be reopened).
+NO_TALK_TODAY = {"not_yet", "waits", "asked_out", "over", "signed", "on_hold"}
+
+
+def keep_talk_reasons(rows: list[dict[str, Any]], save: dict[str, Any], team_id: str,
+                      candidates: list[dict[str, Any]], today: str) -> None:
+    """Gives a row ``no_talk`` (why, in words) when its Talk button would lead to no talk today. Your free agents have
+    their signing page; with no extension room read at all, nothing is ruled out."""
+    by_id = {str(c.get("player_id")): c for c in candidates or []}
+    if not by_id:
+        return
+    for row in rows:
+        if row.get("free_agent"):
+            continue
+        stance = extension_stance(save, team_id, by_id.get(row["player_id"]) or {}, row["player_id"], today)
+        if stance.get("status") in NO_TALK_TODAY and stance.get("word") != "You stepped away":
+            row["no_talk"] = stance["title"]
+
+
+# Contract-window answers after which no extension will come: he can only stay by a new deal in the summer.
+NEVER_EXTENDS = {"original_contract_shorter_than_three_years", "rookie_option_declined", "no_salary_seasons_remaining",
+                 "manual_review_required", "not_extension_eligible"}
+
+
+def only_stays_by_summer_deal(save: dict[str, Any], team_id: str, candidate: dict[str, Any],
+                              contract: dict[str, Any] | None, player: dict[str, Any], today: str) -> bool:
+    """True when no extension talk can happen now or before his deal ends (the rules never allow one, or this is his
+    last season and its deadline has passed), or when he has made clear he won't extend. False: an extension is open
+    today or will be (the contract's window opens later, or another summer comes before the deal ends)."""
+    from . import contract_talks
+    from .contract_ai import extension_contract_window
+
+    player_id = str(player.get("id"))
+    record = contract_talks.current_record(save, team_id, player_id, today, "extension") or {}
+    if (record.get("status") == "over" or record.get("waits_for_free_agency") or candidate.get("waits_for_free_agency")
+            or contract_talks._asked_out(save, player_id)):
+        return True
+    if not contract:
+        return True
+    window = extension_contract_window(contract, player)
+    if window["eligibility_status"] in NEVER_EXTENDS:
+        return True
+    deadline = str(candidate.get("extension_deadline") or "")
+    return bool(window["eligible"]) and bool(deadline) and today > deadline and window["years_remaining"] < 2
+
+
+def summer_ask_millions(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], season: str) -> float:
+    """His opening ask as a free agent for a deal starting ``season``, by the free-agency room's own rules
+    (play.opening_market: the standing price with the opening margin outside the top 60, else the star and fitted
+    asks, which contract_ai.open_market_price_millions mirrors for a season ahead)."""
+    from .contract_ai import OPENING_ASK_MARGIN, open_market_price_millions, summer_role_price_millions
+
+    ask = summer_role_price_millions(active, save, player, season, margin=OPENING_ASK_MARGIN)
+    return float(ask if ask is not None else open_market_price_millions(active, player, season, save))
+
+
+def keep_price_ranges(priced: dict[str, Any], candidates: list[dict[str, Any]]):
+    """Pass 11: what keeping one of your players should cost, as a range and never the number.
+    - He can extend today, or will be able to before his deal ends: the range his talks hold or would open with
+      (contract_talks.new_record on the same facts, nothing stored), else the same width and his same place in it
+      around the room's extension price (``extension_market_millions``).
+    - His only way to stay is a new deal in the summer (``only_stays_by_summer_deal``): the same band around his
+      free-agent opening ask (``summer_ask_millions``), for the years a free agent of his age wants, never more than
+      the game's year limit for him."""
+    from . import contract_talks
+    from .play import free_agency_preferred_years
+
+    active, save, team = priced.get("active"), priced.get("save"), priced.get("team")
+    today = str(priced.get("date") or "")
+    rows = {str(c.get("player_id")): c for c in candidates or []}
+    index = {str(p.get("id")): p for p in (active or {}).get("players", [])}
+
+    def of(player_id: str, start_season: str, most: float) -> tuple[float, float, int, bool] | None:
+        player = index.get(player_id)
+        if not player or not save:
+            return None
+        candidate = rows.get(player_id) or {}
+        team_id = str(team.get("id"))
+        contract = next((c for c in active.get("contracts", []) if str(c.get("player_id")) == player_id), None)
+        summer = only_stays_by_summer_deal(save, team_id, candidate, contract, player, today)
+        longest = max(1, extension_safe_year_limit_for_app(player, start_season, 5))
+        market, years = 0.0, min(3, longest)
+        if not summer:
+            record = contract_talks.current_record(save, team_id, player_id, today, "extension")
+            if record is None and candidate.get("eligible"):
+                retire = extension_safe_year_limit_for_app(player, str(candidate.get("start_season") or ""), 5)
+                facts = contract_talks.gather_facts(active, save, candidate, team, today, retire_years=retire)
+                book = save.get(contract_talks.BOOK_KEY) or {}
+                attempt = int((book.get("attempts") or {}).get(f"{team_id}|{player_id}|{contract_talks.season_start_year(today)}") or 0) + 1
+                record = contract_talks.new_record(facts, today, attempt)
+            if record and record.get("ranges"):
+                length = str(record.get("preferred_years"))
+                length = length if length in record["ranges"] else sorted(record["ranges"])[0]
+                low, high = record["ranges"][length]
+                return round(low, 1), round(high, 1), int(length), bool(record.get("max_deal")) or low >= most - 0.05
+            market = float(candidate.get("extension_market_millions") or 0.0)
+        if not market:
+            try:
+                market = summer_ask_millions(active, save, player, start_season)
+            except (KeyError, ValueError, TypeError):
+                return None
+            years = min(longest, max(1, free_agency_preferred_years(player, market, save)))
+        position = contract_talks.range_position((save.get("meta") or {}).get("seed") or 1, player_id, team_id, today)
+        low, high = contract_talks.band(market, market, contract_talks.RANGE_WIDTH, position)
+        return round(low, 1), round(high, 1), years, market >= most - 0.05
+
+    return of
 
 
 def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -5836,13 +6084,25 @@ def payroll_room_action(canonical: dict[str, Any], save_path: Path, payload: dic
     abbrev = str((save.get("meta") or {}).get("user_team_abbrev") or user_team_abbrev(canonical, save_path))
     team = resolve_team(active, abbrev)
     today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
+    priced: dict[str, Any] = {}   # the save and league the room's own prices were made from
     try:
-        room = extension_room_payload(canonical, save_path, abbrev, None, _shared=True, _lean=True)
+        room = extension_room_payload(canonical, save_path, abbrev, None, _context=priced, _shared=True, _lean=True)
         candidates = room.get("candidates") or []
     except AppActionError:
         candidates = []
     draft = payload.get("draft") if isinstance(payload.get("draft"), dict) else None
     kind = str(payload.get("kind") or "") or None
+    if kind == "keep":   # pass 11: several of your own next deals at once
+        from . import cap_ledger, keep_both
+        from .save import trait_values_by_player
+        indexed = dict(active, _trait_values_by_player=trait_values_by_player(active),
+                       _players_by_id={p["id"]: p for p in active.get("players", [])})
+        picks = [p for p in payload.get("picks") or [] if isinstance(p, dict)]
+        kept = keep_both.build(save, active, team, today, candidates, picks,
+                               keep_price_ranges(priced, candidates),
+                               lambda pid: player_display_attribute_summary(indexed, pid)["overall"])
+        keep_talk_reasons(kept["players"], save, str(team["id"]), candidates, today)
+        return kept
     return payroll_room.build(save, active, team, today, candidates, player_id=str(payload.get("player_id") or "") or None,
                               draft=draft, kind=kind if kind in {"extension", "re_signing", "free_agent", "plan"} else None)
 
@@ -5980,7 +6240,8 @@ def contract_talks_fa_payment(ctx: dict[str, Any], talks: dict[str, Any]) -> dic
     check = signing_cap_check(ctx["active"], ctx["save"], str(ctx["team"].get("abbrev")), aav, bird=facts.get("bird"),
                               player=ctx["player"], years=years, raise_rate=offer_raise_rate({"salary_path": draft.get("salary_path") or "rising"}))
     bird = facts.get("bird")
-    return {"draft": {"aav_millions": aav, "years": years}, "quote": quote_view(check),
+    return {"draft": {"aav_millions": aav, "years": years},
+            "quote": {**quote_view(check), "cap_note": signing_cap_note(ctx["active"], ctx["save"], ctx["team"], ctx["player"], check)},
             "salary": {"min_millions": facts["min_salary_millions"], "max_millions": facts["max_salary_millions"]},
             "max_years": int(facts["safe_years"] or 0),
             "bird_rights": ({"level": bird.get("level"), "max_years": bird.get("max_years"),
@@ -6090,7 +6351,7 @@ def contract_talks_quote_action(canonical: dict[str, Any], save_path: Path, payl
         check = signing_cap_check(ctx["active"], ctx["save"], str(ctx["team"].get("abbrev")), terms["aav"],
                                   bird=facts.get("bird"), player=ctx["player"], years=max(1, terms["years"]), route=route,
                                   raise_rate=offer_raise_rate({"salary_path": terms["salary_path"]}))
-        view = quote_view(check)
+        view = {**quote_view(check), "cap_note": signing_cap_note(ctx["active"], ctx["save"], ctx["team"], ctx["player"], check)}
         if problem:
             view = {**view, "ok": False, "message": problem}
         return {"status": "ok", "kind": routed, "player_id": player_id, "quote": view}
@@ -6139,7 +6400,10 @@ def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     team = resolve_team(canonical, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or ""))
-    return {"team": team.get("abbrev"), "promises": contract_promises_view(save, str(team.get("id")))}
+    from .owner import costly_favourites
+    return {"team": team.get("abbrev"), "promises": contract_promises_view(save, str(team.get("id"))),
+            "owner_favourites": [{"player_id": f["player_id"], "name": f["name"]}
+                                 for f in costly_favourites(save, str(team.get("id")))]}
 
 
 def player_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -6694,6 +6958,8 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
             standing = lambda: sign_and_trade.tries(save, player_id, receiver, terms["player_name"])
             if action == "sign_and_trade_quote":
                 # A check is private: exact on the rules and the money, the assistant GM's guess on who would agree.
+                from .cap_consequences import for_sign_and_trade
+                view["cap_note"] = cap_note_or_none(lambda: for_sign_and_trade(active, save, team_id, terms))
                 return {"status": "quote", "terms": view, "tries": standing(),
                         "read": sign_and_trade.private_read(active, save, terms, team_id) if terms["ok"] else None}
             if not terms["ok"]:
@@ -7385,6 +7651,24 @@ def offer_raise_rate(payload: dict[str, Any]) -> float | None:
         return None
 
 
+def cap_note_or_none(build) -> dict[str, Any] | None:
+    """PASS16: the consequence note is a warning beside the action; a failure to work it out never stops the check."""
+    try:
+        return build()
+    except Exception as exc:  # noqa: BLE001
+        print(f"cap consequences unavailable: {exc!r}", file=sys.stderr)
+        return None
+
+
+def signing_cap_note(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
+                     check: dict[str, Any]) -> dict[str, Any] | None:
+    from .cap_consequences import for_signing
+    payment = check.get("payment") or (check.get("quote") or {}).get("payment")
+    if not check.get("ok"):
+        return None
+    return cap_note_or_none(lambda: for_signing(active, save, str(team["id"]), player, payment))
+
+
 def quote_view(check: dict[str, Any]) -> dict[str, Any]:
     """A signing quote for the screen (millions, plain words)."""
     quote = check.get("quote") or {}
@@ -7414,13 +7698,14 @@ def quote_view(check: dict[str, Any]) -> dict[str, Any]:
 _MARKET_DEALS: dict[Any, list[dict[str, Any]]] = {}
 
 
-def _market_deals(save_path: Path, active: dict[str, Any], season: str) -> list[dict[str, Any]]:
-    """The league's signed deals for market estimates, once per save file revision and season (about a second)."""
+def _market_deals(save_path: Path, active: dict[str, Any], season: str, start: str | None = None) -> list[dict[str, Any]]:
+    """The league's signed deals for market estimates, once per save file revision and season (about a second).
+    ``start``: the season whose cap they are adjusted to, when the new deal starts later than ``season``."""
     from . import extension_analysis as EA
-    key = (str(Path(save_path).resolve()), save_file_revision(Path(save_path)), str(season))
+    key = (str(Path(save_path).resolve()), save_file_revision(Path(save_path)), str(season), str(start or season))
     deals = _MARKET_DEALS.get(key)
     if deals is None:
-        deals = EA.market_deal_index(active, str(season), str(season))
+        deals = EA.market_deal_index(active, str(season), str(start or season))
         _cache_put(_MARKET_DEALS, key, deals, 4)
     return deals
 
@@ -7542,7 +7827,8 @@ def free_agent_offer_quote_action(canonical: dict[str, Any], save_path: Path, pa
     bird = incumbent_bird_rights(active, save, player, team["id"])
     check = signing_cap_check(active, save, team_query, aav, bird=bird, player=player, years=years,
                               route=payload.get("route") or None, raise_rate=offer_raise_rate(payload))
-    return {"status": "ok", "player_id": player_id, "years": years, "aav_millions": aav, "quote": quote_view(check),
+    return {"status": "ok", "player_id": player_id, "years": years, "aav_millions": aav,
+            "quote": {**quote_view(check), "cap_note": signing_cap_note(active, save, team, player, check)},
             "player_terms": offer_player_terms(active, save, team, player, payload, years, aav, check, bird)}
 
 
@@ -7858,6 +8144,31 @@ def resolve_staff_retention_action(canonical: dict[str, Any], save_path: Path, p
     return {"status": result.get("status"), "result": result, "room": staff_retention_room_payload(canonical, save_path)}
 
 
+def set_training_focus_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Start, change or end one of your development lead's projects (PASS87)."""
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    players = {row["id"]: row for row in active.get("players", [])}
+    try:
+        training_focus.set_focus(save, players, team["id"], str(payload.get("player_id") or ""),
+                                 str(payload.get("focus") or "") or None)
+    except training_focus.TrainingFocusError as error:
+        raise AppActionError(str(error)) from error
+    write_save(save_path, save)
+    return {"status": "ok"}
+
+
+def scout_calls_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Your scouting leads' calls, this year's and past ones (PASS86). A read."""
+
+    context = dashboard_read_context(canonical, save_path)
+    active, save = context["active"], context["save"]
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    return {"status": "ok", "calls": scout_calls.record(active, save, team["id"])}
+
+
 def negotiate_staff_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     negotiation = negotiate_staff_hire(
@@ -7954,13 +8265,42 @@ def draft_lottery_view(canonical: dict[str, Any], order: dict[str, Any], year: s
     }
 
 
+# What the screen reads of a picked player. Nothing else of his class record leaves the server: it holds his true
+# potential, ceiling and current ability, which only the board's public numbers may stand for.
+DRAFT_PICK_FIELDS = ("id", "name", "position", "age", "height_inches", "height", "draft_year", "source_team", "league",
+                     "headshot_url", "archetype")
+
+
+def without_unmade_names(news: list[dict[str, Any]], state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Draft trade news minus any reason that names the player of a pick not yet made (a three-team trade's reason names
+    what the later buyer wants)."""
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    unmade = [str((item.get("prospect") or {}).get("name") or "") for item in pending[int(state.get("current_index") or 0):]]
+    return [{key: value for key, value in item.items()
+             if key != "reason" or not any(name and name in str(value) for name in unmade)}
+            for item in news]
+
+
+def public_draft_result(result: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """A pick's result without the engine's records (the new rookie's true numbers, the planned pick on the clock)."""
+    out = {key: value for key, value in (result or {}).items()
+           if key not in {"incoming_rookie", "transaction_log", "current_selection"}}
+    told = [key for key in ("draft_trade_news", "presentation_events") if any("reason" in item for item in out.get(key) or [])]
+    if told:
+        state = load_save(save_path).get("draft_state") or {}
+        for key in told:
+            out[key] = without_unmade_names(out[key], state)
+    return out
+
+
 def clean_draft_order_item(item: dict[str, Any], teams: dict[str, dict[str, Any]], *, include_prospect: bool) -> dict[str, Any]:
     selection = item.get("selection") or {}
     team_id = selection.get("team_id") or (item.get("team") or {}).get("id")
+    # A pick not yet made is named by its pick, not its selection: a selection's id ends in the planned player's name.
     result = {
-        "id": item.get("id") or selection.get("id"),
+        "id": (item.get("id") or selection.get("id")) if include_prospect else selection.get("pick_id"),
         "selection": {
-            "id": selection.get("id"),
+            "id": selection.get("id") if include_prospect else selection.get("pick_id"),
             "pick_id": selection.get("pick_id"),
             "overall_pick": selection.get("overall_pick"),
             "round": selection.get("round") or (item.get("pick") or {}).get("round"),
@@ -7974,8 +8314,9 @@ def clean_draft_order_item(item: dict[str, Any], teams: dict[str, dict[str, Any]
     if original and original != team_id:
         result["via"] = draft_team_ref(teams, original)
     if include_prospect:
-        result["prospect"] = dict(item.get("prospect") or {})
-        result["prospect"]["age"] = whole_prospect_age(result["prospect"].get("age"))
+        prospect = item.get("prospect") or {}
+        result["prospect"] = {key: prospect[key] for key in DRAFT_PICK_FIELDS if prospect.get(key) is not None}
+        result["prospect"]["age"] = whole_prospect_age(prospect.get("age"))
         result["explanation"] = (item.get("decision") or {}).get("notes")
     return result
 
@@ -8213,6 +8554,10 @@ def enrich_draft_board_scouting(
         scout = prospect_scout_display(active, prospect, team_id, save)
         report = scouting_report_for(active, prospect.get("id") or prospect.get("prospect_id"), team_id, prospect=prospect)
         entry["scout_display"] = {**scout, **prospect_card_ratings(prospect, scout, report)}
+        # PASS13: your scouting lead's February call, marked on the board as on his card.
+        call = scout_calls.for_prospect(save, team_id, prospect.get("id") or prospect.get("prospect_id"))
+        if call:
+            entry["lead_call"] = {key: call.get(key) for key in ("lead_name", "league_rank", "made_on", "reason")}
         # The playstyle labels, now and at his peak (prospect_comps), for the boards' Style column.
         style = prospect_style_payload({"save": save}, active, prospect, report, scout.get("scouted_pct"))
         if style:
@@ -8254,7 +8599,9 @@ def draft_room_payload(
     prepared_save: dict[str, Any] | None = None,
     prepared_active: dict[str, Any] | None = None,
     slim: bool = False,
+    keep: bool = True,   # False for a turned-down action: it writes nothing
 ) -> dict[str, Any]:
+    from .owner import user_team
     from .play import current_draft_selection, ensure_live_draft_state
 
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
@@ -8341,6 +8688,8 @@ def draft_room_payload(
         None,
     )
     board_team = team["abbrev"]
+    on_clock = clean_draft_order_item(current, teams, include_prospect=False) if current else None
+    trade_news = without_unmade_names(state.get("ai_draft_trade_news_queue") or [], state)
     previous_picks = [clean_draft_order_item(item, teams, include_prospect=True) for item in pending[:index]]
     upcoming_order = [clean_draft_order_item(item, teams, include_prospect=False) for item in pending[index:]]
     draft_timeline = []
@@ -8365,7 +8714,7 @@ def draft_room_payload(
                 "total_picks": len(pending),
                 "applied_selection_ids": state.get("applied_selection_ids") or [],
             },
-            "current_selection": current,
+            "current_selection": on_clock,
             "current_pick_is_user_owned": bool(current and (current.get("selection") or {}).get("team_id") == team["id"]),
             "next_user_selection": clean_draft_order_item(next_user, teams, include_prospect=False) if next_user else None,
             "remaining_user_picks": [
@@ -8385,9 +8734,13 @@ def draft_room_payload(
                 for prospect_id, row in drafted_by_prospect.items()
             ],
             "board_context_team": team,
-            "trade_news": list(state.get("ai_draft_trade_news_queue") or []),
+            "trade_news": trade_news,
             "trade_recap": [],
         }
+    # PASS13: when the last pick is in, keep the night's ranks for your picks, once.
+    if keep and (state.get("status") == "completed" or index >= len(pending)):
+        if team["id"] == user_team(save) and draft_recap.record(active, save, team["id"], str(year)):
+            write_save(save_path, save, restore_point=False)
     board = live_draft_board_report(active, save, team, str(year), state)
     for entry in board.get("entries") or []:
         prospect_id = str((entry.get("prospect") or {}).get("id") or (entry.get("prospect") or {}).get("prospect_id") or entry.get("prospect_id") or "")
@@ -8396,6 +8749,9 @@ def draft_room_payload(
         if drafted:
             entry["selected_pick"] = (drafted.get("selection") or {}).get("overall_pick")
             entry["selected_team"] = drafted.get("team")
+    # PASS13: what your board shows tonight, kept for the look-back.
+    if keep and team["id"] == user_team(save) and draft_recap.remember(save, team["id"], str(year), board.get("entries") or []):
+        write_save(save_path, save, restore_point=False)
     saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}   # the live draft may just have written it
     draft_complete = state.get("status") == "completed" or index >= len(pending)
     return {
@@ -8409,7 +8765,7 @@ def draft_room_payload(
             "total_picks": len(pending),
             "applied_selection_ids": state.get("applied_selection_ids") or [],
         },
-        "current_selection": current,
+        "current_selection": on_clock,
         "current_pick_is_user_owned": bool(current and (current.get("selection") or {}).get("team_id") == team["id"]),
         "next_user_selection": clean_draft_order_item(next_user, teams, include_prospect=False) if next_user else None,
         "remaining_user_picks": [
@@ -8423,8 +8779,48 @@ def draft_room_payload(
         "draft_timeline": draft_timeline,
         "draft_board": board,
         "board_context_team": team,
-        "trade_news": list(state.get("ai_draft_trade_news_queue") or []),
+        "trade_news": trade_news,
         "trade_recap": completed_draft_trade_recap(save, state, teams) if draft_complete else [],
+        "draft_classes": draft_recap.views(active, save, team["id"], save_path),
+        "war_room": draft_war_room(active, save, team["id"], board),
+    }
+
+
+def draft_war_room(active: dict[str, Any], save: dict[str, Any], team_id: str, board: dict[str, Any]) -> dict[str, Any]:
+    """PASS19, what the draft room's scouting lead works from beyond the board: who the lead is, each roster's thin
+    spot (from the players on it, never a planned pick), and which prospects your leads called before tonight."""
+    from .staff import as_seen, is_interim_staff, staff_grade
+
+    for entry in board.get("entries") or []:
+        prospect_id = str((entry.get("prospect") or {}).get("id") or entry.get("prospect_id") or "")
+        if scout_calls.for_prospect(save, team_id, prospect_id):
+            entry["called"] = True
+    lead = next((slot for slot in save.get("staff_slots", []) if slot.get("team_id") == team_id
+                 and slot.get("slot") == "scouting_lead" and not is_interim_staff(slot)), None)
+    groups = {"PG": "guard", "SG": "guard", "G": "guard", "SF": "wing", "F": "wing", "PF": "big", "C": "big"}
+    best: dict[str, dict[str, list[float]]] = {}
+    for player in active.get("players", []):
+        group = groups.get(str(player.get("position") or "").replace("/", "-").split("-")[0].upper())
+        if not group or not player.get("team_id") or player.get("_inactive_player"):
+            continue
+        rating = float(player_display_attribute_summary(active, player["id"]).get("overall") or 0.0)
+        best.setdefault(player["team_id"], {}).setdefault(group, []).append(rating)
+    # A thin spot: a team whose two best at a group are among the league's eight weakest there.
+    strength = {tid: {g: sum(sorted(rows.get(g, []), reverse=True)[:2]) / 2 for g in ("guard", "wing", "big")}
+                for tid, rows in best.items()}
+    weakest = {g: sorted(row[g] for row in strength.values())[min(7, len(strength) - 1)] for g in ("guard", "wing", "big")} \
+        if strength else {}
+    abbrevs = {team.get("id"): team.get("abbrev") for team in active.get("teams", [])}
+    needs = {}
+    for tid, row in strength.items():
+        thin = [g for g in row if row[g] <= weakest[g]]
+        if thin:
+            needs[abbrevs.get(tid)] = min(thin, key=lambda g: row[g] - weakest[g])
+    shown = as_seen(lead) if lead else None
+    return {
+        "lead": {key: shown.get(key) for key in ("id", "slot", "name", "headshot_url", "headshot_source")}
+        | {"grade": round(float(staff_grade(shown)))} if shown else None,
+        "needs": needs,
     }
 
 
@@ -8591,9 +8987,9 @@ def draft_apply_current_action(canonical: dict[str, Any], save_path: Path, paylo
     seed = int(payload.get("seed") or 1)
     rejection = draft_action_rejection(canonical, save, team, year, prospect_id=str(payload.get("prospect_id") or ""), user_pick=True)
     if rejection:
-        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
+        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save, keep=False)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
-        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)}
     # Your own pick: one load and one league build serve the whole action, and one write (with its restore point) records the
     # choice, the upkeep and the pick (it used to write twice, a restore point each). PASS2-1213.
     held = save.get("draft_state") or {}
@@ -8609,23 +9005,118 @@ def draft_apply_current_action(canonical: dict[str, Any], save_path: Path, paylo
     if not current:
         return leave({"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)})
     if (current.get("selection") or {}).get("team_id") != user_team["id"]:
-        return leave({"status": "blocked", "notes": "Use Sim Current Pick while an AI team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
+        return leave({"status": "blocked", "notes": "Use Sim Current Pick while an AI team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)})
     prospect_id = str(payload.get("prospect_id") or "")
     if not prospect_id:
-        return leave({"status": "blocked", "notes": "Select an available prospect before making your pick.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
+        return leave({"status": "blocked", "notes": "Select an available prospect before making your pick.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)})
     if live:
         current = select_current_draft_prospect(save_path, prospect_id, prepared_save=save, write=False)
         if not current:
-            return leave({"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
+            return leave({"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)})
         active = with_transaction_context(plain_active if plain_active is not None else canonical_with_save(canonical, save))
         result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed,
                                                prepared_save=save, prepared_active=active, write_anyway=True)
     else:
         current = select_current_draft_prospect(save_path, prospect_id)
         if not current:
-            return {"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+            return {"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)}
         result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed)
-    return {"status": result.get("status"), "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
+    return {"status": result.get("status"), "result": public_draft_result(result, save_path), "room": draft_room_payload(canonical, save_path, team, year, seed)}
+
+
+def draft_owners_changed(save: dict[str, Any]) -> bool:
+    """A pick still to be made was traded since the live draft last looked (a trade made in the Trade Room), so the room
+    must show its new owner, who chooses from its own board."""
+    state = save.get("draft_state") or {}
+    overrides = save.get("draft_pick_overrides") or {}
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    for item in pending[int(state.get("current_index") or 0):]:
+        selection = item.get("selection") or {}
+        owner = overrides.get(selection.get("pick_id"))
+        if owner and owner != "used_draft_pick" and owner != selection.get("team_id"):
+            return True
+    return False
+
+
+def draft_offer_card(active: dict[str, Any], teams: dict[str, dict[str, Any]], option: dict[str, Any],
+                     up: bool = False) -> dict[str, Any]:
+    """One offer as the draft room shows it: the other team, the pick you would move to, what you give and get. Who
+    is likely gone by then the page works out from its own board (no prospect is named here)."""
+    proposal = option["candidate"]["proposal"]
+    lower = option.get("lower_pick") or {}
+    target = int(option.get("target_overall") or 0)
+
+    def labels(assets: list[dict[str, Any]], skip: str | None) -> list[dict[str, str]]:
+        found = []
+        for asset in assets or []:
+            pick = pick_by_id(active, asset.get("id") or asset.get("value")) or {}
+            if pick.get("id") == skip:
+                continue
+            shown = draft_asset_pick_payload(active, pick, "neutral")
+            note = ("swap" if (shown.get("pick_presentation") or {}).get("is_swap") else
+                    "protected" if shown.get("protection_summary") else
+                    "conditions" if shown.get("has_conditions") else "")
+            if pick.get("overall_pick"):
+                label = f"No. {pick['overall_pick']}"
+            else:
+                round_name = "1st" if int(pick.get("round") or 1) == 1 else "2nd"
+                label = f"{pick.get('season')} {round_name} {shown.get('original_team_abbrev')}"
+            found.append({"label": label + (f", {note}" if note else ""), "title": shown.get("label")})
+        return found
+
+    # from_assets leave the proposal's first team: you when moving down, the seller when moving up.
+    mine, theirs = (proposal.get("to_assets"), proposal.get("from_assets")) if up else \
+        (proposal.get("from_assets"), proposal.get("to_assets"))
+    card = {"id": proposal["id"], "team": draft_team_ref(teams, proposal.get("from_team_id" if up else "to_team_id")),
+            "moves_to": target if up else lower.get("overall_pick"),
+            "gets": labels(theirs, None if up else lower.get("id")),
+            "gives": labels(mine, None),
+            "give": [asset.get("id") or asset.get("value") for asset in mine or []],
+            "get": [asset.get("id") or asset.get("value") for asset in theirs or []]}
+    return card
+
+
+def draft_offer_options(active: dict[str, Any], save: dict[str, Any], payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The offers a Trade up or Trade down press asks for (the same search when one is accepted)."""
+    from .play import draft_night_league, draft_user_trade_offers, draft_user_trade_up_offers
+    seed = int(payload.get("seed", 7))
+    # The team asking (in a shared league each manager trades only its own picks).
+    mine = resolve_team(active, str(payload.get("team")))["id"] if payload.get("team") else ""
+    if str(payload.get("direction") or "down") == "up":
+        return draft_user_trade_up_offers(active, save, seed, int(payload.get("target") or 0), team_id=mine)
+    return draft_user_trade_offers(active, save, seed, later=bool(payload.get("later")),
+                                   target=int(payload.get("target") or 0), team_id=mine)
+
+
+def draft_offers_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Trade offers for the draft room's two buttons. A read, asked for after the board is on screen."""
+    from .play import draft_night_league
+
+    context = dashboard_read_context(canonical, save_path)
+    up = str(payload.get("direction") or "down") == "up"
+    with _context_build_lock(context):
+        save = context["save"]
+        active = transaction_read_active(context)
+        options = draft_offer_options(active, save, payload)
+        teams = {team["id"]: team for team in active.get("teams", [])}
+        shown = draft_night_league(active, save.get("draft_state") or {})
+        offers = [draft_offer_card(shown, teams, option, up) for option in options]
+    state = save.get("draft_state") or {}
+    return {"status": "ready", "current_index": state.get("current_index"), "offers": offers}
+
+
+def draft_accept_offer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .play import accept_draft_user_offer, live_draft_maintenance
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    year = str((save.get("draft_state") or {}).get("year") or "")
+    live_draft_maintenance(canonical, save, year)
+    active = with_transaction_context(canonical_with_save(canonical, save))
+    result = accept_draft_user_offer(canonical, save, active, int(payload.get("seed", 7)), str(payload.get("offer_id") or ""),
+                                     offers=draft_offer_options(active, save, payload))
+    if result.get("status") == "accepted":
+        write_save(save_path, save)
+    team = str(payload.get("team") or save.get("user", {}).get("team_abbrev") or "")
+    return {**result, "room": draft_room_payload(canonical, save_path, team, year, int(payload.get("seed", 7)))}
 
 
 def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -8642,9 +9133,9 @@ def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload
     seed = int(payload.get("seed") or 1)
     rejection = draft_action_rejection(canonical, save, team, year, user_pick=False)
     if rejection:
-        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
+        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save, keep=False)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
-        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)}
     held = save.get("draft_state") or {}
     live = bool(held.get("draft") and held.get("year") == year and held.get("status") in {"in_progress", "completed"})
     changed, plain_active = live_draft_maintenance(canonical, save, year) if live else (False, None)
@@ -8656,7 +9147,7 @@ def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload
             write_save(save_path, save, restore_point=False)
         if not current:
             return {"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-        return {"status": "blocked", "notes": "Choose a prospect while your team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        return {"status": "blocked", "notes": "Choose a prospect while your team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)}
     if live:
         active = with_transaction_context(plain_active if plain_active is not None else canonical_with_save(canonical, save))
         result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed,
@@ -8665,7 +9156,7 @@ def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload
         result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed, restore_point=False)
     slim = bool(payload.get("slim_room"))
     # The save as just written is the one the slim room reads (the order and the clock): no third load.
-    return {"status": result.get("status"), "result": result,
+    return {"status": result.get("status"), "result": public_draft_result(result, save_path),
             "room": draft_room_payload(canonical, save_path, team, year, seed, slim=slim, prepared_save=save if (live and slim) else None)}
 
 
@@ -8679,9 +9170,9 @@ def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
     seed = int(payload.get("seed") or 1)
     rejection = draft_action_rejection(canonical, save, team, year)
     if rejection:
-        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
+        return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save, keep=False)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
-        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed, keep=False)}
     # A running draft whose traits are filled needs no upkeep pass here: the sim below does the same upkeep on the copy it
     # loads (one load fewer, PASS2-1213). Anything else still goes through ensure_live_draft_state.
     held = save.get("draft_state") or {}
@@ -8692,8 +9183,8 @@ def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
     result = sim_entire_draft(save_path, canonical=canonical, user_team=team, seed=seed) if mode == "all" else sim_to_next_user_pick(canonical, save_path, team, seed=seed)
     from .save_recovery import headless_run
     if headless_run():   # a scripted run never shows the draft room
-        return {"status": "simulated", "result": result, "room": {}}
-    return {"status": "simulated", "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed, slim=bool(payload.get("slim_room")))}
+        return {"status": "simulated", "result": public_draft_result(result, save_path), "room": {}}
+    return {"status": "simulated", "result": public_draft_result(result, save_path), "room": draft_room_payload(canonical, save_path, team, year, seed, slim=bool(payload.get("slim_room")))}
 
 
 def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -8765,6 +9256,18 @@ def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str
                 "winner": team_ref(series.get("winner_team_id")),
             }
         )
+    # PASS15: one line a series about a surprising lower seed (playoff_surprises), from games played; worked out once a day.
+    from .playoff_surprises import save_lines
+    try:
+        surprises = save_lines(save_path, save, series_rows, teams)
+    except Exception as exc:  # noqa: BLE001 - the bracket is drawn without the lines
+        print(f"playoff surprises unavailable: {exc!r}", file=sys.stderr)
+        surprises = {}
+    for row in series_rows:
+        found = surprises.get(str(row.get("id")))
+        if found:
+            team = teams.get(found["team_id"]) or {}
+            row["surprise"] = {"text": found["text"], "abbrev": team.get("abbrev") or ""}
     display_play_in = state.get("play_in") or {
         conference: {"status":"not_recorded", "teams":{str(row["seed"]):row["team_id"] for row in rows if 7 <= row["seed"] <= 10}, "games":[]}
         for conference, rows in picture.get("picture", {}).items()
@@ -8794,6 +9297,48 @@ def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str
             for conference, payload in display_play_in.items()},
         "games": state.get("games") or [],
     }
+
+
+def playoff_matchup(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any] | None:
+    """The bracket's next matchup for the user's team: both starting fives in slot order with this season's averages.
+    While the opponent is unknown, who it can be, with their fives when there are two or fewer. None once it is out,
+    champion, or never made it."""
+    from .rotation_plans import healthy_five, playoff_wait, pregame
+
+    team_id = (save.get("meta") or {}).get("user_team_id")
+    if not team_id or (save.get("playoff_state") or {}).get("status") == "completed":
+        return None
+    try:
+        active = canonical_with_save(canonical, save)
+        view = pregame(game_resource_root(), active, save, team_id, opponent_five=True)
+    except Exception as exc:  # noqa: BLE001 - the bracket is drawn without the matchup
+        print(f"playoff matchup unavailable: {exc!r}", file=sys.stderr)
+        return None
+    if not view:
+        return None
+    game = view["game"]
+    players = {player["id"]: player for player in active.get("players", [])}
+    totals = save.get("player_season_stats", {})
+
+    def row(pid: str) -> dict[str, Any]:
+        player = players.get(pid) or {}
+        stats = totals.get(pid) or {}
+        return {"id": pid, "name": player.get("name"), "headshot_url": player.get("headshot_url"),
+                **{key: per_game_stat(stats, key) for key in ("points", "rebounds", "assists")}}
+
+    mine = [row(pid) for pid in view["five"]]
+    if game.get("waiting"):
+        candidates = (playoff_wait(save, team_id) or {}).get("candidates") or []
+        if len(candidates) > 2:
+            return {"waiting": game["waiting"]}
+        abbrevs = {team["id"]: team.get("abbrev") for team in active.get("teams", [])}
+        day = str((save.get("state") or {}).get("current_date") or "")[:10]
+        return {"waiting": game["waiting"], "mine": mine, "rivals": [
+            {"team": abbrevs.get(other), "five": [row(pid) for pid in healthy_five(active, save, other, day)]}
+            for other in candidates]}
+
+    return {"opponent": game.get("opponent"), "home": game.get("home"), "date": game.get("date"),
+            "mine": mine, "theirs": [row(pid) for pid in view.get("opponent_five") or []]}
 
 
 def postseason_team_ids(state: dict[str, Any]) -> tuple[set[str], set[str]]:
@@ -9015,6 +9560,7 @@ def enhance_trade_candidate(
                         "rebounds_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "rebounds"),
                         "assists_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "assists"),
                         **shooting_line(save.get("player_season_stats", {}).get(asset_id) or {}),
+                        "season_mpg": season_minutes(save.get("player_season_stats", {}).get(asset_id) or {}),
                     }
                     context["player_evidence"][asset_id] = evidence
                 # Returned offers must never share mutable evidence with the cache.
@@ -9061,6 +9607,9 @@ def enhance_trade_candidate(
     # CONTRACT-TALKS: players this deal moves whom the user promised not to trade (the deal stays legal).
     from .contract_talks import promise_warnings
     item["promise_warnings"] = promise_warnings(save, proposal)
+    # PASS 12: the owner's favourite going out, judged as the trade itself will be.
+    from .owner import trade_warnings
+    item["owner_warnings"] = trade_warnings(save, item)
     # PASS1-1213: a team that clears its value line and still says no (a franchise cornerstone, a star's price, a core
     # it keeps) says why beside the meter, which must not read as a yes (trade_stars.value_line_refusal).
     # A player his team won't move (a cornerstone or the face of the franchise) says so at any value: "860 short of
@@ -10144,10 +10693,11 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             result = advance_save(root, canonical, save_path, next_event=True, seed=seed, prepared_save=prepared_save)
         else:
             advance_save(root, canonical, save_path, to_date=current, seed=seed,
-                         prepared_save=prepared_save, stop_before_postseason_games=True)
+                         prepared_save=prepared_save, stop_before_postseason_games=True, playoff_games_follow=True)
             before_games = len(prepared_save.get("schedule_state", {}).get("simulated_game_ids", []))
             simulated = simulate_playoff_action(canonical, save_path, root, seed, mode="round" if mode == "series" else mode, hold_postseason=True)
             after = load_save(save_path)
+            emit_progress(after, "saved")   # the games are played and written: now Home is being built
             result = {**simulated["result"], "status":"stopped" if simulation_stop_requested() else simulated.get("status"),
                       "lottery_stop":bool(simulated.get("lottery_stop")),
                       "through_date":after["state"]["current_date"],
@@ -10310,6 +10860,16 @@ def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     result = choose_plan(save, str(payload.get("plan_id") or ""))
     if result.get("status") == "chosen":
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
+def owner_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .owner import answer_talk
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = answer_talk(save, bool(payload.get("ask")))
+    if result.get("status") == "answered":
         write_save(save_path, save)
         invalidate_read_cache(save_path)
     return result

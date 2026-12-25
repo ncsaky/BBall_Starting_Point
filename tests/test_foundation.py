@@ -1110,10 +1110,12 @@ class DataFoundationTests(unittest.TestCase):
                     canonical=self.plain,
                 )
             self.assertEqual(applied["status"], "applied")
-            self.assertEqual(applied["result"]["incoming_rookie"]["prospect_id"], selected["prospect_id"])
-            self.assertTrue(float(applied["result"]["incoming_rookie"]["age"]).is_integer())
-
+            # PASS10: the reply leaves the rookie record out (it holds true potential); the save keeps it.
+            self.assertNotIn("incoming_rookie", applied["result"])
             saved = load_save(save_path)
+            picked = next(row for row in saved["incoming_rookies"] if row["prospect_id"] == selected["prospect_id"])
+            self.assertTrue(float(picked["age"]).is_integer())
+
             ai_index = next(
                 index for index in range(int(saved["draft_state"]["current_index"]), len(pending))
                 if (pending[index].get("selection") or {}).get("team_id") != user_team_id
@@ -4464,7 +4466,7 @@ class DataFoundationTests(unittest.TestCase):
             self.assertEqual(save["version"], "league_save_v1")
             self.assertEqual(save["state"]["current_date"], "2026-10-20")  # new-career start: day before the regular-season opener
             self.assertEqual(save["state"]["phase"], "preseason")
-            self.assertEqual(len(save["staff_slots"]), len(self.universe.teams) * 6)
+            self.assertEqual(len(save["staff_slots"]), len(self.universe.teams) * 4)
             active_start = canonical_with_save(self.plain, save)
             roster_counts = Counter(
                 player.get("team_id")
@@ -4568,7 +4570,7 @@ class DataFoundationTests(unittest.TestCase):
             self.assertIn("effect_rows", hired)
             self.assertTrue(any(row["label"] == "Availability" for row in hired["effect_rows"]))
             self.assertEqual(self.plain["gameplay_staff_slots"], original_canonical_staff)
-            self.assertEqual(len([slot for slot in saved["staff_slots"] if slot["team_id"] == "team_gsw"]), 6)
+            self.assertEqual(len([slot for slot in saved["staff_slots"] if slot["team_id"] == "team_gsw"]), 4)
 
     def test_staff_hire_revalidates_authoritative_team_budget(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4775,7 +4777,7 @@ class DataFoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             save_path = Path(tmp) / "league_save.json"
             save = create_league_save(ROOT, self.plain, "GSW", save_path, seed=24)
-            candidate = staff_market_report(self.plain, save, slot="defensive_coordinator", limit=1)["candidates"][0]
+            candidate = staff_market_report(self.plain, save, slot="development_lead", limit=1)["candidates"][0]
             payload = {
                 "through_date": "2026-02-05",
                 "recommendations": [
@@ -4783,7 +4785,7 @@ class DataFoundationTests(unittest.TestCase):
                         "id": "staff_rec_det",
                         "team_id": "team_det",
                         "team_abbrev": "DET",
-                        "slot": "defensive_coordinator",
+                        "slot": "development_lead",
                         "candidate_id": candidate["id"],
                         "candidate": candidate,
                         "recommended_offer": {
@@ -6194,7 +6196,7 @@ class DataFoundationTests(unittest.TestCase):
 
             team_staff = [staff for staff in save["staff_slots"] if staff.get("team_id") == team_id]
             spent = sum(float(staff.get("contract", {}).get("annual_salary_millions") or 0.0) for staff in team_staff)
-            self.assertEqual(len(team_staff), 6)
+            self.assertEqual(len(team_staff), 4)
             self.assertLessEqual(spent, staff_budget_for_team(self.plain, team_id) + 0.01)
 
     def test_support_staff_can_be_fired_for_role_specific_failures(self):
@@ -6503,37 +6505,6 @@ class DataFoundationTests(unittest.TestCase):
         )
         self.assertIsNotNone(pass_outlook)
         self.assertTrue(pass_outlook["team_passed_on_extension"])
-
-    def test_ai_staff_can_fire_weak_coordinator_before_secure_head_coach(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            save_path = Path(tmp) / "coordinator_weak_link.json"
-            save = create_league_save(ROOT, self.plain, "GSW", save_path, seed=420)
-            team_id = "team_atl"
-            save["state"] = {"current_date": "2027-02-01", "phase": "regular_season", "legal_actions": ["staff_changes"]}
-            save["team_records"][team_id] = {"team_id": team_id, "team_abbrev": "ATL", "wins": 10, "losses": 30}
-            save["team_game_logs"] = [
-                {"team_id": team_id, "date": f"2027-01-{idx + 1:02d}", "result": "W" if idx < 2 else "L"}
-                for idx in range(17)
-            ]
-            for staff in save["staff_slots"]:
-                if staff.get("team_id") == team_id and staff.get("slot") == "head_coach":
-                    for key in staff.get("skill_traits", {}):
-                        staff["skill_traits"][key] = 90.0
-                    staff["job_security"] = 84.0
-                if staff.get("team_id") == team_id and staff.get("slot") == "offensive_coordinator":
-                    for key in staff.get("skill_traits", {}):
-                        staff["skill_traits"][key] = 45.0
-                    staff["job_security"] = 35.0
-            # Isolate the coaching decision from injuries loaded with the roster
-            # and from this month's independent head-coach firing roll.
-            with (
-                patch("nba_gm_data.staff.staff_team_injury_burden", return_value=0.0),
-                patch("nba_gm_data.staff.staff_turnover_draw", return_value=0.99),
-            ):
-                payload = simulate_ai_staff_changes(self.plain, save, "2027-01-31", "2027-02-01", seed=99, limit=10)
-            atl_recs = [item for item in payload["recommendations"] if item["team_id"] == team_id]
-            self.assertTrue(any(item["slot"] == "offensive_coordinator" for item in atl_recs))
-            self.assertFalse(any(item["slot"] == "head_coach" for item in atl_recs))
 
     def test_rotation_recommendation_anchors_coach_adjusted_minutes(self):
         curry = next(player for player in self.plain["players"] if player["name"] == "Stephen Curry")

@@ -1,0 +1,73 @@
+/* Home in the chosen look (docs/UI_LOOK_STANDARD.md): the same blocks in the same order, drawn on the dark panels in
+   Inter Tight. Look only. A layer with !important so the older sheets' long rules do not reach these parts. */
+@layer home-look {
+.season-front-panel .front, .season-front-panel .front :not(svg, svg *, i) { font-family: "Inter Tight", var(--jf-font, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
+.season-front-panel .front .front-block { background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 8px 10px !important; box-sizing: border-box !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.season-front-panel .front.is-today .front-cols { column-gap: 10px !important; }
+.season-front-panel .front .front-block > h2, .season-front-panel .front .front-block > h2 > :is(span, button) { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-transform: none !important; }
+.season-front-panel .front .front-block > h2 > button:not(.desk-button):hover { text-decoration: underline !important; text-underline-offset: 4px !important; }
+
+/* Small actions are underlined words, never pills. */
+.season-front-panel .front .desk-button { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; height: auto !important; min-height: 24px !important; color: #fff !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; }
+.season-front-panel .front .desk-button:hover:not(:disabled) { background: none !important; text-decoration-thickness: 2px !important; }
+.season-front-panel .front button:focus-visible { outline: 2px solid #fff !important; outline-offset: -2px !important; }
+
+/* Lists: one line between rows, the whole row lights up. */
+.season-front-panel .front :is(.front-story, .front-standing, .front-box-row, .front-move) { border-radius: 0 !important; }
+.season-front-panel .front :is(.front-story, .front-standing, .front-box-row, .front-move):hover { background: rgba(255,255,255,.08) !important; }
+.season-front-panel .front :is(.front-story, .front-move) { border-bottom: 1px solid rgba(255,255,255,.07) !important; }
+.season-front-panel .front :is(.front-cal-day, .front-cal-game, .front-chip, .front-cal-step, .glass-select, .ex-stage) { border-radius: 3px !important; }
+.season-front-panel .front .front-none { color: #d3d3d9 !important; }
+.season-front-panel .front .front-block > h2 > .desk-button { font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; }
+.season-front-panel .front [data-ex-details], .season-front-panel .front .ex-details > summary { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; text-decoration: underline !important; text-underline-offset: 4px !important; }
+
+/* The Home tabs: underlined words, not a pill switch. */
+.pages-tabs[aria-label="Home tabs"], .pages-tabs[aria-label="Home tabs"] > button { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.pages-tabs[aria-label="Home tabs"] { gap: 18px !important; padding: 0 !important; }
+.pages-tabs[aria-label="Home tabs"] > button { padding: 0 0 4px !important; min-width: 0 !important; color: #d3d3d9 !important; border-bottom: 2px solid transparent !important; font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-size: 15.5px !important; }
+.pages-tabs[aria-label="Home tabs"] > button:is(:hover, [aria-selected="true"]) { color: #fff !important; }
+.pages-tabs[aria-label="Home tabs"] > button[aria-selected="true"] { border-bottom-color: #fff !important; }
+.pages-tabs[aria-label="Home tabs"]::before, .pages-tabs[aria-label="Home tabs"]::after { display: none !important; }
+
+/* The playoffs screen: the bracket and your next matchup. */
+[data-board-window="phase-playoffs-bracket"] :not(svg, svg *, i), .playoff-matchup, .playoff-matchup :not(svg, svg *, i) { font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
+[data-board-window="phase-playoffs-bracket"] .bracket-node { background: rgba(6,6,7,.93) !important; border-radius: 3px !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+[data-board-window="phase-playoffs-bracket"] .series-team, [data-board-window="phase-playoffs-bracket"] .series-team * { white-space: nowrap !important; text-overflow: clip !important; }
+.playoff-matchup { background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 10px 12px !important; box-sizing: border-box !important; }
+
+/* Storylines keep every step; a date, with its year when it needs one, stays on one line beside its words. */
+.season-front-panel .front .front-story-steps > span { grid-template-columns: minmax(46px, max-content) minmax(0, 1fr) !important; column-gap: 8px !important; }
+.season-front-panel .front .front-story-steps time { white-space: nowrap !important; }
+.season-front-panel .front .front-story-steps time > small { display: inline !important; margin-left: 4px !important; color: #c4c4cc !important; }
+
+/* The year bar: the same steps and dates, in Home's type. */
+.progress-year b { font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-size: 12px !important; letter-spacing: 0 !important; color: #c4c4cc !important; text-shadow: none !important; }
+.progress-year .is-now b { color: #fff !important; font-weight: var(--gm-card-weight-bold) !important; }
+
+/* Home stands on the arena with no glass sheet behind it, as Your Team does; the year and the tabs keep a dark panel. */
+.pages-sheet:has(> .pages-viewport > .pages-page:not([hidden]) .season-front-panel) { background: transparent !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.pages-sheet:has(> .pages-viewport > .pages-page:not([hidden]) .season-front-panel)::before { display: none !important; }
+.pages-sheet:has(> .pages-viewport > .pages-page:not([hidden]) .season-front-panel) > .pages-year { padding-bottom: 6px !important; background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
+.pages-sheet:has(> .pages-viewport > .pages-page:not([hidden]) .season-front-panel) > .pages-head .pages-tabs { background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 2px 14px !important; }
+
+/* Every small action on Home: 15px, underlined. */
+.season-front-panel .front :is(button.desk-button, summary, .glass-select, .glass-select-value, #gm-none#gm-none) { font-size: 15px !important; line-height: 20px !important; font-weight: var(--gm-weight-regular) !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; }
+
+/* The bracket: a wider first round, and the rematch words under their series at a readable size. */
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .playoff-command-center .bracket-rounds { grid-template-columns: minmax(0, 172px) minmax(0, 180px) repeat(2, minmax(0, 1fr)) !important; }
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .playoff-command-center .bracket-round-title { font-size: 16px !important; overflow: visible !important; text-overflow: clip !important; white-space: nowrap !important; min-width: 0 !important; }
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .bracket-first_round .bracket-node { position: relative !important; height: 56px !important; min-height: 0 !important; grid-template-rows: 56px !important; }
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .playoff-command-center .bracket-first_round .bracket-node .series-card.series-card { height: 56px !important; min-height: 0 !important; }
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .series-rematch { position: absolute !important; top: calc(100% + 9px) !important; left: -6px !important; right: -6px !important; margin: 0 !important; padding: 0 !important; font-size: 16.5px !important; line-height: 15px !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; -webkit-line-clamp: none !important; max-height: none !important; color: #d3d3d9 !important; text-align: center !important; }
+.playoff-matchup { padding: 18px 16px 12px !important; }
+[data-board-window="phase-playoffs-bracket"] .phase-bracket-shell { background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
+/* The summer's payroll line stands on its own panel. */
+.season-front-panel .front.is-summer .front-hero { background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 10px 12px !important; box-sizing: border-box !important; }
+}
+
+/* The sheet around them no longer rounds the year bar's top corners more than any other panel's. */
+html .pages-sheet.pages-sheet { border-radius: 3px !important; }
+
+/* First-round series stand a little further apart, so a rematch line has clear room above and below it. */
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .playoff-command-center .bracket-round { grid-template-rows: 22px 416px !important; }
+[data-board-window="phase-playoffs-bracket"] .seasonal-clipboard-card .playoff-command-center .bracket-node-stack { grid-template-rows: repeat(8, 52px) !important; height: 416px !important; }

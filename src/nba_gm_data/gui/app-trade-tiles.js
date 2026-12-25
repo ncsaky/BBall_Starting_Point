@@ -355,6 +355,7 @@ function tradeReadMarkup(candidate, read, dial) {
       <strong class="tr-answer-word">${escapeHtml(word)}</strong>
       ${read.line ? `<span class="tr-answer-line">${escapeHtml(textValue(read.line))}</span>` : ""}
       ${ifLegal}
+      ${globalThis.capNoteMarkup?.(candidate.cap_note) || ""}
       ${many}
       ${notes.map(text => `<div class="trade-market-competition">${escapeHtml(textValue(text))}</div>`).join("")}
       <details class="tr-details"><summary>Details</summary>${details}</details>
@@ -1092,7 +1093,7 @@ function offerCard(offer, index) {
     ${offer.offer_context?.final_offer ? `<p class="incoming-offer-final"><strong>Final offer:</strong> ${escapeHtml(textValue(offer.offer_context.final_offer.text))}</p>` : ""}
     ${offer.trade_reasons?.text ? `<p class="incoming-offer-reason"><strong>Why:</strong> ${escapeHtml(offer.trade_reasons.text)}</p>` : ""}
     ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(offer):''}
-    ${tradeLegalityIssues(offer)}${globalThis.ContractTalks?.warningsMarkup?.(offer.promise_warnings) || ""}
+    ${tradeLegalityIssues(offer)}${globalThis.ContractTalks?.warningsMarkup?.([...(offer.promise_warnings || []), ...(offer.owner_warnings || [])]) || ""}
     <div class="incoming-offer-analysis-row">
       ${tradeCandidateInsights(offer, proposal.id || `offer-${index}`)}
       <div class="incoming-offer-analysis-actions"><button type="button" class="tr-text-button" data-offer-reject="${index}">Decline</button><button type="button" class="tr-button is-primary" data-offer-accept="${index}" ${legal !== "legal" ? "disabled" : ""}>Accept Trade</button></div>
@@ -1126,7 +1127,7 @@ function tradeCandidateCard(candidate, index, mode) {
       ${mode === "finder" ? globalThis.TradeFresh?.cardNote?.(candidate) || "" : ""}
       ${mode === "offer" ? incomingOfferPackage(tradeReceipts(proposal)) : `<div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal), {sendFrom: mode === "finder" && !proposal.transfers && !globalThis.TradeFresh?.cardGone?.(candidate) ? index : null})}${tradeFoundPayroll(proposal)}</div>`}
       ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
-      ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
+      ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.([...(candidate.promise_warnings || []), ...(candidate.owner_warnings || [])]) || ""}
       ${tradeCandidateInsights(candidate, proposal.id || `finder-${index}`)}
       ${noElse ? `<p class="tr-else-none">${escapeHtml(noElse)}</p>` : ""}
       <footer>

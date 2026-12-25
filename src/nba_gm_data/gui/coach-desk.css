@@ -75,3 +75,60 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ph
 .staff-retention-market .retention-actions {display:flex; justify-content:flex-end; gap:8px;}
 html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button {display:inline-block !important; padding:4px 10px !important; border:1px solid #ffffff55 !important; border-radius:7px !important; background:#203448 !important; color:#f5f8fc !important; font-weight:var(--gm-weight-semibold) !important; cursor:pointer;}
 html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button:hover {background:#2d4a66 !important; text-decoration:underline;}
+
+body.unified-terminal-ui .retention-first-time { display:block; color:var(--ui-muted); font-size:12px; }
+
+/* PASS83: an unproven coach's rating is a band, not a dot. */
+body.unified-terminal-ui .coach-profile-card .coach-trait-unproven > i { height:9px; position:relative; }
+body.unified-terminal-ui .coach-profile-card .coach-trait-unproven > i > b { position:absolute; top:0; height:100%; background:var(--ui-muted); }
+body.unified-terminal-ui .coach-profile-card .coach-trait-row.coach-trait-unproven { grid-template-columns:158px minmax(0,1fr) 46px; }
+body.unified-terminal-ui .coach-profile-card .coach-profile-overview .coach-trait-row.coach-trait-unproven { grid-template-columns:90px minmax(0,1fr) 46px; }
+body.unified-terminal-ui .coach-profile-card .coach-trait-unproven > strong { text-align:right; font-variant-numeric:tabular-nums; }
+
+/* His plan: everyone healthy, or without your best player. */
+#coach-desk .cd-switch { display:flex; gap:6px; margin:0 0 10px; }
+#coach-desk .cd-switch button { flex:1; padding:7px 10px; border:1px solid #ffffff55; border-radius:7px; background:transparent; color:#f5f8fc; font:var(--gm-weight-semibold) 13px var(--gm-font,system-ui); cursor:pointer; }
+#coach-desk .cd-switch button:hover { background:#2d4a66; }
+#coach-desk .cd-switch button[aria-pressed="true"] { background:#f5f8fc; color:#101d2b; border-color:#f5f8fc; cursor:default; }
+
+/* PASS86: a scouting lead's calls (card), the line on a named prospect, and the names in a storyline. */
+.coach-calls {margin:8px 0 0; border-radius:6px; overflow:hidden; background:#fff; color:#1d2a33;}
+.coach-calls > header {padding:5px 10px; font-size:13px; font-weight:var(--gm-weight-bold);}
+.coach-calls > p {margin:0; padding:0 10px 8px; font-size:13px;}
+body.unified-terminal-ui .coach-calls [role="row"] {display:grid; grid-template-columns:44px minmax(0,1.4fr) 72px 68px 92px minmax(0,1.2fr); align-items:center; gap:6px; padding:0 10px; min-height:26px;}
+body.unified-terminal-ui .coach-calls [data-house-table] > [data-house-head] {border-bottom-width:1px !important; min-height:22px;}
+.coach-calls [role="cell"] {font-size:12px; color:#1d2a33; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+body.unified-terminal-ui .coach-calls [role="cell"] button {all:unset; cursor:pointer; color:#1d2a33; font-weight:var(--gm-weight-semibold);}
+body.unified-terminal-ui .coach-calls [role="cell"] button:is(:hover,:focus-visible) {text-decoration:underline; color:#1d2a33;}
+body.unified-terminal-ui .approved-player-identity .prospect-scout-call.player-draft-details :is(b,span) {display:block; font-size:inherit;}
+.front-prospect {text-decoration:underline; text-underline-offset:2px; cursor:pointer;}
+body.unified-terminal-ui button.front-prospect {all:unset; text-decoration:underline; text-underline-offset:2px; cursor:pointer;}
+
+/* PASS87: the lead's projects, the line on a young player's card, and the chooser both open. */
+.coach-projects {margin:8px 0 0; border-radius:6px; overflow:hidden; background:#fff; color:#1d2a33;}
+.coach-projects > header {padding:5px 10px; font-size:13px; font-weight:var(--gm-weight-bold);}
+.coach-projects > p {margin:0; padding:0 10px 8px; font-size:13px;}
+body.unified-terminal-ui .coach-projects [role="row"] {display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 80px 116px; align-items:center; gap:6px; padding:0 10px; min-height:30px; border-top:1px solid #ffffff24;}
+body.unified-terminal-ui .coach-projects [role="row"]:first-child {border-top:0; border-bottom:2px solid #f5f8fbcc; min-height:22px;}
+body.unified-terminal-ui .coach-projects [role="row"]:first-child + [role="row"] {border-top:0;}
+body.unified-terminal-ui .coach-projects [role="row"]:not(:first-child):hover {background:#ffffff14;}
+.coach-projects [role="columnheader"] {font-size:10px; font-weight:var(--gm-weight-bold);}
+.coach-projects [role="cell"] {font-size:12px; color:#1d2a33; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.coach-projects [role="columnheader"]:not(:first-child), .coach-projects [role="cell"]:not(:first-child) {text-align:center;}
+body.unified-terminal-ui .coach-projects button.coach-project-name {all:unset; cursor:pointer; color:#1d2a33; font-weight:var(--gm-weight-semibold);}
+body.unified-terminal-ui .coach-projects button.coach-project-name:is(:hover,:focus-visible) {text-decoration:underline;}
+body.unified-terminal-ui .coach-projects button.ui-command {min-height:22px; padding:1px 8px; font-size:12px; border:1px solid #1d2a33; border-radius:6px; background:#1d2a33; color:#f5f8fb;}
+body.unified-terminal-ui .training-line.player-draft-details {display:flex; align-items:center; gap:8px;}
+body.unified-terminal-ui .approved-player-identity .training-line.player-draft-details span {font-size:inherit;}
+body.unified-terminal-ui .training-line button.ui-command {font-size:inherit; min-height:0; padding:2px 10px;}
+body.unified-terminal-ui .ask-confirm-root .ask-confirm.training-chooser {width:min(520px, 92vw); max-width:none;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser * {box-sizing:border-box;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices {grid-template-columns:minmax(0,1fr); overflow-x:hidden; display:grid; gap:6px; padding:8px 16px 4px; max-height:56vh; overflow:auto;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button.ui-command {display:flex; justify-content:space-between; align-items:center; gap:18px; width:100%; min-height:34px; height:auto; padding:5px 12px; text-align:left; background:#ffffff12; border:1px solid #ffffff38; border-radius:8px; color:#f5f8fb;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button.ui-command:hover:not(:disabled) {background:#ffffff2b;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button b {font-size:13px; font-weight:var(--gm-weight-bold); color:#f5f8fb;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button span {font-size:12px; font-weight:var(--gm-weight-regular); color:#d3dde6; text-align:right;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button em {margin-left:8px; padding:1px 6px; border-radius:4px; background:#f5c542; color:#15202b; font-size:11px; font-style:normal;}
+body.unified-terminal-ui .ask-confirm-root .training-chooser .training-choices button:disabled {opacity:.55;}
+/* The page's name column is narrower than the old card's fixed 340px, which let a long injury note run into "Contract". */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name {width:auto !important; min-width:0 !important; justify-self:stretch !important;}

@@ -158,7 +158,7 @@
     const offers = (out.offers || []).map((offer) => `<li class="ex-offer">
         <header>${logo(offer.team)}<h4>${esc(offer.team)}</h4><span>reply by ${esc(offer.expires)}</span></header>
         <p>Expected wins ${Number(offer.expected_wins).toFixed(0)}; payroll $${Number(offer.payroll_millions ?? 0).toFixed(0)}M against a $${Number(offer.tax_line_millions ?? 0).toFixed(0)}M tax line.</p>
-        <p>Owner: ${esc(offer.owner?.spending === "frugal" ? "minds every tax dollar" : offer.owner?.spending === "spender" ? "pays to win" : "normal spender")}, ${Number(offer.owner?.patience) >= 60 ? "patient" : Number(offer.owner?.patience) < 38 ? "impatient" : "middling patience"}.</p>
+        <p>Owner: ${spendingWords(offer.owner)}, ${patienceWords(offer.owner)}.</p>
         <p>Best players: ${(offer.best_players || []).map((p) => esc(p.name)).join(", ")}</p>
         <div class="ex-offer-actions"><button type="button" class="ui-command" data-ex-accept="${esc(offer.team_id)}">Accept</button><button type="button" data-ex-decline="${esc(offer.team_id)}">Decline</button></div>
       </li>`).join("");
@@ -171,6 +171,22 @@
   }
   const head = (stage = "", extra = "") => `<h2><span>Your job</span>${stage}${extra}
       <button type="button" class="desk-button" data-ex-league>General managers</button></h2>`;
+  // The owner in one line, in the words the job offers use, with his favourites by name.
+  const spendingWords = (owner) => (owner?.spending === "frugal" ? "minds every tax dollar" : owner?.spending === "spender" ? "pays to win" : "normal spender");
+  const patienceWords = (owner) => (Number(owner?.patience) >= 60 ? "patient" : Number(owner?.patience) < 38 ? "impatient" : "middling patience");
+  function ownerLine(owner) {
+    if (!owner) return "";
+    const names = owner.favourites || [];
+    return `<p class="ex-owner">Owner: ${patienceWords(owner)}, ${spendingWords(owner)}${names.length ? ` · Favourite${names.length > 1 ? "s" : ""}: <b>${names.map(esc).join(" and ")}</b>` : ""}</p>`;
+  }
+  // The January talk: what the owner thinks, then two buttons that carry their terms.
+  function talkBlock(talk) {
+    if (!talk) return "";
+    if (talk.answered) return `<p class="ex-talk-line">The owner: “${esc(talk.line)}”</p>`;
+    const button = (side, row) => `<button type="button" class="ex-talk-choice" data-ex-talk="${side}"><b>${esc(row.label)}</b><small>${esc(row.note)}</small></button>`;
+    return `<div class="ex-talk"><p class="ex-talk-line">The owner: “${esc(talk.line)}”</p>
+      <div class="ex-talk-choices">${button("hold", talk.hold)}${button("ask", talk.ask)}</div></div>`;
+  }
   // On Today only the meter shows; the owner's plan and what moved it sit under "Details" (user, 2026-12-09). It starts
   // open while the owner's choice of plan is waiting, and then stays as it was left.
   let detailsPref = null;
@@ -187,12 +203,12 @@
     const moved = `<div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div>`;
     if (inline) {
       const choosing = job.plan && job.plan.chosen_by !== "user" && (!job.plan.choose_by || String(app()?.home?.save?.current_date || "") <= job.plan.choose_by);
-      return `${title}<div class="ex-meter-row">${meterBar(job)}${ultimatum}</div>
+      return `${title}<div class="ex-meter-row">${meterBar(job)}${ultimatum}</div>${ownerLine(job.owner)}${talkBlock(job.talk)}
         <details class="ex-details"${(detailsPref ?? Boolean(choosing)) ? " open" : ""}><summary>Details</summary>
           <div class="ex-body"><div class="ex-left">${planBlock(job.plan)}</div>${moved}</div></details>`;
     }
     return `${title}
-      <div class="ex-body"><div class="ex-left">${meterBar(job)}${ultimatum}${planBlock(job.plan)}</div>${moved}</div>`;
+      <div class="ex-body"><div class="ex-left">${meterBar(job)}${ultimatum}${ownerLine(job.owner)}${talkBlock(job.talk)}${planBlock(job.plan)}</div>${moved}</div>`;
   }
 
   // Today draws it above the last game (user, 2026-12-08, night): inline, with no wrapper of a page of its own, and
@@ -203,8 +219,10 @@
     const key = keyOf(st);
     // Today keeps the last answer on screen while a new day's is asked for, so the block does not blink during a sim.
     const waiting = !data || (!inline && dataKey !== key);
-    if (inline && !waiting && job && !job.enabled) return "";
-    const body = waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView(inline);
+    const failed = failedKey === key;
+    if (inline && !waiting && !failed && job && !job.enabled) return "";
+    const body = failed ? `${head()}<p class="rb-none" role="alert">This could not be loaded. <button type="button" class="ui-command" data-ex-retry>Try again</button></p>`
+      : waiting ? `${head()}<p class="rb-none">${asking || retrying === key ? "Asking the owner…" : ""}</p>` : jobView(inline);
     return inline ? `<div class="ex ex-inline"><section class="front-block ex-job">${body}</section></div>`
       : `<div class="front is-solo ex"><section class="front-block ex-job">${body}</section></div>`;
   }
@@ -229,9 +247,18 @@
   };
 
   const keyOf = (st) => `${st?.currentSave || ""}|${st?.home?.save?.season || ""}|${st?.home?.save?.phase || ""}|${st?.home?.save?.current_date || ""}`;
+  // PASS16-FIXES: a first failure is asked again after two seconds; a second one says so, with a button (it used to
+  // leave the block empty until the date changed).
+  let retrying = "", missed = "";
+  function missedOnce(key) {
+    if (missed === key) { failedKey = key; return; }
+    missed = retrying = key;
+    const again = () => { if (app()?.busy || app()?.simulationRunning || app()?.tutorial) { setTimeout(again, 2000); return; } retrying = ""; refresh(); };
+    setTimeout(again, 2000);
+  }
   function refresh() {
     const st = app();
-    if (typeof document === "undefined" || !st?.home?.save || asking || st.simulationRunning || st.busy) return;
+    if (typeof document === "undefined" || !st?.home?.save || asking || retrying === keyOf(st) || st.simulationRunning || st.busy || st.tutorial) return;
     const panel = document.querySelector(".ex-home") || document.querySelector(".season-executives-panel");
     const page = panel?.closest(".pages-page");
     if (!panel || !page || page.hidden) return;
@@ -244,7 +271,8 @@
       data = result;
       job = owner || null;
       dataKey = key;
-    }).catch(() => { failedKey = key; }).finally(() => { asking = false; paint(); });
+      missed = "";
+    }).catch(() => missedOnce(key)).finally(() => { asking = false; paint(); });
   }
 
   // Skip ahead: one streamed request (job_market.skip_ahead) that plays the league on until a team calls; Stop ends it at
@@ -278,14 +306,17 @@
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.ex [${name}]`);
       if (hit("data-ex-league")) { openLeague(); return; }
+      if (hit("data-ex-retry")) { failedKey = missed = ""; refresh(); return; }
       const sort = hit("data-ex-sort");
       if (sort) { const [id, key] = sort.dataset.exSort.split(":"); resort(id, key); paint(); return; }
       const person = hit("data-ex-person");
       if (person) { ui.person = person.dataset.exPerson; paint(); return; }
       const send = (name, payload) => Promise.resolve(call("action", name, {...(call("savePayload") || {}), ...payload}))
-        .then((result) => { if (result?.reason) call("showToast", result.reason); dataKey = ""; failedKey = ""; refresh(); if (result?.status === "hired") call("refreshHome"); });
+        .then((result) => { if (result?.reason) call("showToast", result.reason); dataKey = ""; failedKey = ""; refresh(); if (result?.status === "hired" || name === "owner_talk") call("refreshHome"); });
       const plan = hit("data-ex-plan");
       if (plan) { send("owner_choose_plan", {plan_id: plan.dataset.exPlan}); return; }
+      const talk = hit("data-ex-talk");
+      if (talk) { globalThis.dropOwnerTalkNotice?.(); send("owner_talk", {ask: talk.dataset.exTalk === "ask"}); return; }
       const accept = hit("data-ex-accept");
       if (accept) { send("job_offer_answer", {team_id: accept.dataset.exAccept, accept: true}); return; }
       const decline = hit("data-ex-decline");

@@ -238,6 +238,7 @@
       state.tradeMarketOpen = false;
       state.tradePocketOpen = false;
       state.tradeOffersOpen = false;
+      state.tradeListOpen = "";
       state.tradeNego = nego;
       if (!await fill()) {
         if (state.tradeNego === nego) { state.tradeNego = null; g("renderTradeRoom")?.(); }

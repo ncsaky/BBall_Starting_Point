@@ -65,7 +65,9 @@
   // ---- Home's Roster screen: your team's strip under the depth chart.
   let data = null, dataKey = "", asking = false, failedKey = "";
   const keyOf = (st) => `${st?.currentSave || ""}|${st?.home?.save?.season || ""}|${st?.home?.save?.phase || ""}|${st?.home?.save?.current_date || ""}`;
-  const stripInner = () => (data?.identity ? `<h3>${title(data.identity)}</h3>${body(data.identity)}` : "");
+  const failed = () => failedKey !== "" && failedKey === keyOf(app());
+  const stripInner = () => (failed() ? `<p role="alert">This could not be loaded. <button type="button" class="ui-command" data-ti-retry>Try again</button></p>`
+    : data?.identity ? `<h3>${title(data.identity)}</h3>${body(data.identity)}` : "");
 
   // The strip stays under the chart while its rows scroll (the Dec 14 brief: "keep the play-style footer visible while
   // rows scroll"; it used to step aside whenever the chart needed to scroll, so it came and went as views changed).
@@ -83,6 +85,7 @@
   const BENCH_ROOM = 90;   // about two bench rows and the group heading
   function fit() {
     for (const slot of document.querySelectorAll(".ti-home")) {
+      if (failed()) { slot.hidden = false; continue; }
       if (!data?.identity) { slot.hidden = true; continue; }
       const depth = slot.closest(".depth"), chart = depth?.querySelector(".depth-body");
       slot.hidden = false;
@@ -104,9 +107,21 @@
     }
     fit();
   }
+  // PASS16-FIXES: a first failure is asked again after two seconds; a second one says so, with a button (it used to
+  // leave the block empty until the date changed).
+  let retrying = "", missed = "";
+  function missedOnce(key) {
+    if (missed === key) { failedKey = key; return; }
+    missed = retrying = key;
+    const again = () => { if (app()?.busy || app()?.simulationRunning || app()?.tutorial) { setTimeout(again, 2000); return; } retrying = ""; load(); };
+    setTimeout(again, 2000);
+  }
+  let held = false;
   function load() {
     const st = app();
-    if (!st?.home?.save || asking || st.simulationRunning || st.busy) return;
+    // The welcome window refuses every request: look again until it is closed.
+    if (st?.tutorial) { if (!held) { held = true; setTimeout(() => { held = false; load(); }, 1000); } return; }
+    if (!st?.home?.save || asking || retrying === keyOf(st) || st.simulationRunning || st.busy) return;
     const key = keyOf(st);
     if ((data && dataKey === key) || failedKey === key || !document.querySelector(".ti-home")) return;
     asking = true;
@@ -114,13 +129,20 @@
       if (keyOf(app()) !== key) return;
       data = result;
       dataKey = key;
-    }).catch(() => { failedKey = key; }).finally(() => { asking = false; paint(); });
+      missed = "";
+    }).catch(() => missedOnce(key)).finally(() => { asking = false; paint(); });
   }
   // home-depth.js puts this under your chart; the last answer stays on screen while a new day's is asked for.
   function homeStrip() {
     setTimeout(() => { load(); fit(); }, 0);
-    return `<section class="ti ti-home"${data?.identity ? "" : " hidden"}>${stripInner()}</section>`;
+    return `<section class="ti ti-home"${data?.identity || failed() ? "" : " hidden"}>${stripInner()}</section>`;
   }
+  if (typeof document !== "undefined") document.addEventListener?.("click", (event) => {
+    if (!event.target.closest?.("[data-ti-retry]")) return;
+    failedKey = missed = "";
+    paint();
+    load();
+  });
   if (typeof window !== "undefined") window.addEventListener("resize", () => requestAnimationFrame(fit));
 
   globalThis.TeamIdentity = Object.freeze({headMarkup, pageMarkup, homeStrip, paint, ordinal});

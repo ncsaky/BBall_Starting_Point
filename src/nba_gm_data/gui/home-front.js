@@ -71,7 +71,6 @@
     const players = (morale.players || []).map((item) => number(item.morale)).filter(Number.isFinite);
     const meters = [
       ["Locker room", players.length ? players.reduce((sum, value) => sum + value, 0) / players.length : NaN],
-      ["Coach trust", number(morale.team_morale)],
       // The owner's meter is your job security (owner.py); shown only when it moves (Stage 2, owner feature on).
       ["Job security", number(morale.job_security?.value), {secure: "is-good", review: "is-mid", ultimatum: "is-bad"}[morale.job_security?.stage]],
       ["Fans", number(morale.fan_confidence)],
@@ -285,6 +284,11 @@
       threads.set(`award:${award}`, {key: `award:${award}`, kind: "award", id: lead.player_id, name: `${award} race`, face: lead.headshot_url || "", team: abbrevOf(lead.team_abbrev),
         steps: [{type: "lead", date: "", text: `${lead.player_name} took the lead from ${passed.player_name} this week`}]});
     }
+    // Your scouting lead's calls for the coming class (PASS86): yours alone, one line on the day with both names.
+    for (const made of st?.home?.scout_calls || []) {
+      const entry = thread(`call:${made.date}:${made.lead_id}`, {kind: "call", team: mine, name: made.lead_name, face: "", first: made.prospects[0]?.prospect_id, year: made.draft_year});
+      entry.steps.push({type: "call", date: made.date, text: `Believes in ${made.prospects.map((row) => row.name).join(" and ")}`, prospects: made.prospects, year: made.draft_year});
+    }
     // In-season honors (honors.py): each Player of the Week and Month, on the day it is announced.
     const HONORS = {POTW: "Player of the Week", POTM: "Player of the Month", ROTM: "Rookie of the Month"};
     for (const event of events) {
@@ -408,6 +412,8 @@
       entry.steps.push({type: "rival", date: row.date || "", text: `${row.reason}${played ? `.${played}` : ""}`});
       if (row.standing) entry.steps.push({type: "rival", date: "", text: row.standing});
     }
+    // Your owner's January talk, once you have answered it.
+    if (extra.owner_talk?.line) thread("owner:talk", {kind: "staff", team: mine, name: "The owner"}).steps.push({type: "owner", date: extra.owner_talk.date || "", text: extra.owner_talk.line});
     // General managers: one under pressure, one who lost his job and the man who took it.
     for (const seat of extra.gm_hot_seats || []) {
       const entry = thread(`gm:${seat.team}`, {kind: "staff", team: seat.team, name: `${seat.team} general manager`});
@@ -422,12 +428,12 @@
       if (change.hired_name) entry.steps.push({type: "hired", date: change.date, text: `Hired ${change.hired_name}`});
     }
     // Who it is, where it stands, and how much it matters.
-    const weight = {rival: 88, demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, honor: 57, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
+    const weight = {owner: 75, rival: 88, demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, honor: 57, call: 75, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
     const closing = new Set(["traded", "signed", "hired", "collapsed", "snapped", "returned"]);
-    const status = {demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", restless: "Restless", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
-      talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat", rival: ""};
-    const family = {demand: "trade", bidding: "trade", bid: "trade", market: "trade", stalled: "trade", traded: "trade", signed: "trade", talks: "trade", hint: "trade", target: "trade", offer: "trade", final: "trade", collapsed: "trade",
-      honor: "award", streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room", rival: "rival"};
+    const status = {owner: "Answered", demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", restless: "Restless", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
+      call: "Scouting call", talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat", rival: ""};
+    const family = {call: "staff", demand: "trade", bidding: "trade", bid: "trade", market: "trade", stalled: "trade", traded: "trade", signed: "trade", talks: "trade", hint: "trade", target: "trade", offer: "trade", final: "trade", collapsed: "trade",
+      owner: "staff", honor: "award", streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room", rival: "rival"};
     const out = [];
     for (const entry of threads.values()) {
       entry.steps.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (closing.has(a.type) ? 1 : 0) - (closing.has(b.type) ? 1 : 0));
@@ -463,6 +469,20 @@
     return out.sort((a, b) => b.score - a.score || b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name));
   }
 
+  const prospectAttrs = (id, year) => `data-front-prospect="${esc(id)}" data-front-year="${esc(year)}"`;
+  const stepText = (step, tag) => step.prospects
+    ? `Believes in ${step.prospects.map((row) => `<${tag}${tag === "button" ? ' type="button"' : ""} class="front-prospect" ${prospectAttrs(row.prospect_id, step.year)}>${esc(row.name)}</${tag}>`).join(" and ")}`
+    : esc(step.text);
+
+  // A scouting call is one quiet moment in a busy week: for two weeks it stays among the first three (PASS86).
+  const PINNED_DAYS = 14;
+  function pinCalls(entries, today) {
+    const fresh = entries.filter((entry) => entry.kind === "call" && today && daysBetween(entry.steps[0].date, today) <= PINNED_DAYS);
+    const list = entries.filter((entry) => !fresh.includes(entry));
+    for (const entry of fresh) list.splice(Math.min(entries.indexOf(entry), 2), 0, entry);
+    return list;
+  }
+
   // Newest first, each entry once. Entries of one day (and those with no date, which are "now" from the day they
   // first show) put the latest arrival on top.
   const arrivals = {save: "", count: 0, seen: new Map()};
@@ -487,7 +507,7 @@
     // Its newest step: what counts as news about it, and where it sits in the list.
     const latest = (entry) => entry.steps.filter((step) => step.type !== "due").at(-1) || entry.steps.at(-1);
     const dated = (entry) => entry.steps.map((step) => step.date).filter((date) => date && (!today || date <= today)).sort().at(-1) || "";
-    const all = newestFirst(st, "stories", storylines(st, mine), (entry) => entry.key, dated);
+    const all = pinCalls(newestFirst(st, "stories", storylines(st, mine), (entry) => entry.key, dated), today);
     const inFilter = (entry, id) => id === "all" || (id === "mine" ? entry.mine : entry.family === id);
     // Home shows the newest half (user, 2026-12-05: half as long); League > Storylines keeps them all. The section is
     // there even when there is nothing to tell yet (user, 2026-12-07).
@@ -502,9 +522,11 @@
       <p class="front-none">${all.length ? "Nothing of this kind right now." : "Nothing yet. Storylines start once the season gets going."}</p></section>`;
     return `<section class="front-block front-stories">${head}
       <div class="front-storylist">${list.map((entry) => {
-        const steps = entry.steps.slice(-2).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? `${esc(shortDate(step.date))}${today && step.date.slice(0, 4) !== today.slice(0, 4) ? `<small>${esc(step.date.slice(0, 4))}</small>` : ""}` : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
+        const steps = entry.steps.slice(-2).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? `${esc(shortDate(step.date))}${today && step.date.slice(0, 4) !== today.slice(0, 4) ? `<small>${esc(step.date.slice(0, 4))}</small>` : ""}` : "Now"}</time><span>${stepText(step, "span")}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
         const action = `data-front-story="${esc(entry.key)}" data-story-news="${esc(`${latest(entry).type}|${latest(entry).date}`)}"`;
-        return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" data-key="${esc(entry.key)}" ${action}>
+        // A scouting call opens the prospect; every other storyline opens its own history.
+        const opens = entry.kind === "call" ? action.replace(/^data-front-story="[^"]*"/, prospectAttrs(entry.first, entry.year)) : action;
+        return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" data-key="${esc(entry.key)}" ${opens}>
           <span class="front-face">${entry.face ? `<img src="${esc(entry.face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(entry.team)}</span>
           <span class="front-story-head"><b>${esc(entry.name)}</b>${entry.kind === "player" && entry.team ? `<span>${logoImg(entry.team)}${esc(entry.team)}</span>` : ""}<em>${esc(entry.status)}</em></span>
           <span class="front-story-steps">${steps}</span></button>`;
@@ -537,7 +559,7 @@
     const open = chosen && (chosen.kind === "player" && chosen.id ? `<button type="button" class="stories-open" data-front-player="${esc(chosen.id)}">His page</button>`
       : chosen.kind === "team" ? `<button type="button" class="stories-open" data-front-go="standings">Standings</button>` : "");
     const detail = chosen ? `<header class="stories-detail-head">${face(chosen)}<div><h2>${esc(chosen.name)}</h2><p>${chosen.kind === "player" && chosen.team ? `${logoImg(chosen.team)}<span>${esc(chosen.team)}</span>` : ""}<em class="${chosen.closed ? "is-closed" : ""}">${esc(chosen.status)}</em></p></div>${open}</header>
-      <ol class="stories-steps">${chosen.steps.map((step, index) => `<li class="${index === chosen.steps.length - 1 ? "is-latest" : ""}${step.type === "due" ? " is-ahead" : ""}"><time>${esc(when(step.date))}</time><span>${esc(step.text)}${step.until && step.until >= today ? `, decision by ${esc(when(step.until))}` : ""}</span></li>`).join("")}</ol>`
+      <ol class="stories-steps">${chosen.steps.map((step, index) => `<li class="${index === chosen.steps.length - 1 ? "is-latest" : ""}${step.type === "due" ? " is-ahead" : ""}"><time>${esc(when(step.date))}</time><span>${step.prospects ? `<span>${stepText(step, "button")}</span>` : stepText(step, "button")}${step.until && step.until >= today ? `, decision by ${esc(when(step.until))}` : ""}</span></li>`).join("")}</ol>`
       : `<p class="front-none">No storylines right now. They start when something happens: talks open, a streak builds, a coach falls behind his pace.</p>`;
     return `<div class="stories">
       <div class="stories-list">
@@ -1256,6 +1278,8 @@
       if (filter) { board.filter = filter.dataset.storyFilter; board.key = ""; paintStories(); return; }
       const row = hit("data-story-key");
       if (row) { board.key = row.dataset.storyKey; paintStories(); return; }
+      const prospect = hit("data-front-prospect");
+      if (prospect) { call("openScoutedProspect", prospect.dataset.frontProspect, prospect.dataset.frontYear); return; }
       const story = hit("data-front-story");
       if (story) { board.filter = "all"; board.key = story.dataset.frontStory; call("openStorylinesModal"); return; }
       const head = hit("data-box-sort");

@@ -5,6 +5,8 @@ html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-sh
 html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-head { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; }
 html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-body { position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; background: transparent !important; }
 #tradeDesk { position: absolute; inset: 0; display: block; }
+/* A team's page opened from the room covers it; the room waits underneath, as other pop-ups do (team-page.css). */
+body.team-page-over #tradeDesk { visibility: hidden; }
 #tradeDesk > .tdk-old { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot #tradeDesk > .tdk-old .trade-room-mode { display: none !important; }
 #tradeDesk > .tdk-old > #tradeBody { flex: 1 1 auto; min-height: 0; }

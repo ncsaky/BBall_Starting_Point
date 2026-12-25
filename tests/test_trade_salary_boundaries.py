@@ -35,7 +35,7 @@ class TradeSalaryBoundaryTests(unittest.TestCase):
         before, data = deepcopy(saved), deepcopy(canonical)
         result = tx.apply_trade_to_state(saved, 'salary', canonical=canonical)
         self.assertEqual(result['status'], 'not_applied_salary_legality')
-        self.assertIn('hard-cap', result['issues'][0])
+        self.assertIn('over the second apron', result['issues'][0])
         self.assertEqual(saved, before)
         self.assertEqual(canonical, data)
 

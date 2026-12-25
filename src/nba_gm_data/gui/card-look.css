@@ -1,0 +1,98 @@
+/* The coach's card and Home's staff and prospect lists in the chosen look (docs/UI_LOOK_STANDARD.md). A layer with
+   !important, like team-floor.css, so the older sheets' long rules do not reach these parts. */
+@layer card-look {
+:is(.season-home-staff-panel .hstaff, .hstaff.hpros, .coach-profile-card.is-strip) { --cl-font: "Inter Tight", var(--jf-font, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif); --cl-row: rgba(255,255,255,.07); --cl-group: rgba(255,255,255,.45); }
+
+/* ---- The two lists: one table each, one heading row, one line between rows. */
+:is(.season-command-panel.season-home-staff-panel, .season-command-panel.season-prospects-panel:has(> .hpros)) { background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+.hstaff .front-block { background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 10px 8px 8px !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.hstaff :is(h2, h2 > span, p, button, b, small, em, span) { font-family: var(--cl-font) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
+.hstaff .front-block > h2 { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-transform: none !important; border: 0 !important; background: none !important; }
+.hstaff .front-block > h2 > button { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; height: auto !important; min-height: 24px !important; color: #fff !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; cursor: pointer !important; }
+.hstaff .front-block > h2 > button:hover { text-decoration-thickness: 2px !important; }
+.hstaff .hstaff-pay { color: #d3d3d9 !important; font-size: 13px !important; }
+
+.hstaff :is(.hstaff-heads, .hpros-sorts) { flex: none !important; display: grid !important; align-items: end !important; column-gap: 3px !important; height: auto !important; margin: 0 !important; padding: 0 4px 4px !important; border-bottom: 1px solid var(--cl-group) !important; }
+.hstaff :is(.hstaff-heads, .hpros-sorts) > button { display: flex !important; align-items: center !important; justify-content: center !important; gap: 3px !important; height: auto !important; min-height: 20px !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; color: #c4c4cc !important; font-size: 12px !important; font-weight: var(--gm-card-weight-bold) !important; white-space: nowrap !important; cursor: pointer !important; }
+.hstaff :is(.hstaff-heads, .hpros-sorts) > button:is(:hover, [aria-pressed="true"]) { color: #fff !important; }
+.hstaff :is(.hstaff-heads, .hpros-sorts) > button:hover { text-decoration: underline !important; text-underline-offset: 3px !important; }
+.hstaff .season-prospect-sort-arrow { font-size: 7px !important; font-style: normal !important; color: #fff !important; }
+.hstaff :is(button):focus-visible { outline: 2px solid #fff !important; outline-offset: -2px !important; }
+.hstaff .hstaff-cells { display: block !important; flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important; scrollbar-width: thin !important; margin: 0 !important; padding: 0 !important; }
+.hstaff .hstaff-cells > li { display: block !important; margin: 0 !important; border-bottom: 1px solid var(--cl-row) !important; }
+/* One line a person, the bench table's row height: each fact in its own column under its own heading. */
+.hstaff .hstaff-cell { display: grid !important; grid-template-rows: 30px !important; width: 100% !important; height: 30px !important; margin: 0 !important; padding: 0 4px !important; column-gap: 6px !important; row-gap: 0 !important; align-items: center !important; align-content: center !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; transform: none !important; }
+.hstaff .hstaff-cell:hover { background: #1b1b1d !important; }
+.hstaff .hstaff-grade, .hpros .hpros-stats, .season-home-staff-panel .hstaff-who { display: contents !important; }
+.hstaff .hstaff-cell :is(b, small, em, span) { grid-row: auto !important; grid-column: auto !important; white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; font-style: normal !important; font-size: 14px !important; line-height: 18px !important; text-align: center !important; }
+.hstaff .hstaff-cell .hstaff-name { font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-align: left !important; }
+.hstaff .hstaff-cell .hstaff-photo { display: block !important; align-self: end !important; width: 34px !important; height: 27px !important; overflow: hidden !important; }
+.hstaff .hstaff-cell .hstaff-face { display: block !important; width: 34px !important; height: 27px !important; }
+.hstaff .hstaff-cell .hstaff-grade > em { font-weight: var(--gm-card-weight-bold) !important; }
+.hstaff .hstaff-cell .hstaff-range { display: block !important; position: relative !important; height: 16px !important; }
+.hstaff .hstaff-cell .hstaff-range > :is(i, b) { line-height: 0 !important; }
+
+/* Staff: photo, name, role, grade and where it sits, contract. */
+.season-home-staff-panel .hstaff-heads, .season-home-staff-panel .hstaff-cell { grid-template-columns: 34px minmax(112px, 1fr) minmax(122px, .9fr) 30px minmax(70px, .9fr) 84px !important; }
+.season-home-staff-panel .hstaff-heads > [data-hstaff-sort="name"] { grid-column: 1 / 3 !important; justify-content: flex-start !important; }
+.season-home-staff-panel .hstaff-heads > [data-hstaff-sort="grade"] { grid-column: 4 / 6 !important; }
+.season-home-staff-panel .hstaff-cell .hstaff-job { color: #d3d3d9 !important; }
+.season-home-staff-panel .hstaff-cell .hstaff-deal { color: #fff !important; }
+
+/* Prospects: League, Yours, photo, Name, Pos, Age, School or club, Type, four ratings, the boards' range, Scouted. */
+.hpros .hpros-sorts, .hpros .hstaff-cell { grid-template-columns: 46px 36px 34px minmax(128px, 1fr) 42px 30px minmax(92px, .7fr) minmax(208px, 1fr) repeat(4, 40px) minmax(72px, .8fr) 52px !important; }
+.hpros .hpros-sorts > [data-season-prospect-sort="name"] { grid-column: 3 / 5 !important; justify-content: flex-start !important; }
+.hpros .hstaff-cell .is-ours { color: var(--gm-accent) !important; }
+.hpros .hstaff-cell :is(.hpros-pos, .hpros-age, .hpros-school, .hpros-type, .hpros-type small) { color: #d3d3d9 !important; font-weight: var(--gm-weight-regular) !important; }
+/* The headings name the numbers; the words stay for screen readers. */
+.hpros .hpros-stats > span > small, .hpros .hpros-scouted > small { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+
+/* ---- The coach's card: a bar that never moves over one sideways strip. */
+.coach-profile-card.is-strip { display: flex !important; flex-direction: column !important; gap: 8px !important; height: 100% !important; min-height: 0 !important; padding: 8px !important; border: 0 !important; background: none !important; }
+.coach-profile-card.is-strip :is(h2, p, header, dt, dd, span, strong, button) { font-family: var(--cl-font) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
+.coach-profile-card.is-strip > .coach-profile-identity { flex: none !important; display: grid !important; grid-template-columns: 140px minmax(200px, 1fr) auto minmax(300px, 420px) !important; min-height: 136px !important; background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
+.coach-profile-card.is-strip .coach-profile-portrait { width: 140px !important; height: 134px !important; }
+.coach-profile-card.is-strip .coach-profile-bio h2 { font-size: 24px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
+.coach-profile-card.is-strip .coach-profile-bio p { font-size: 15px !important; color: #d3d3d9 !important; }
+.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire { background: none !important; border: 1px solid rgba(255,255,255,.55) !important; border-radius: 3px !important; color: #fff !important; min-height: 32px !important; padding: 0 16px !important; margin-top: 8px !important; font-size: 14px !important; cursor: pointer !important; }
+.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire:hover:not(:disabled) { background: rgba(255,255,255,.12) !important; }
+.coach-profile-card.is-strip .coach-profile-bio .coach-profile-fire:disabled { opacity: .5 !important; cursor: not-allowed !important; }
+.coach-profile-card.is-strip .coach-profile-contract { border-left: 1px solid var(--cl-group) !important; padding: 8px 22px !important; font-size: 17px !important; color: #fff !important; }
+.coach-profile-card.is-strip .coach-profile-contract dt { font-size: 12px !important; color: #c4c4cc !important; }
+.coach-profile-card.is-strip .coach-strip { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; gap: 8px !important; align-items: stretch !important; overflow-x: auto !important; overflow-y: hidden !important; scrollbar-width: thin !important; }
+.coach-profile-card.is-strip .coach-profile-panels { display: contents !important; }
+.coach-profile-card.is-strip .coach-strip :is(.coach-profile-traits, .coach-calls, .coach-projects) { flex: 1 0 390px !important; min-height: 0 !important; overflow-y: auto !important; margin: 0 !important; padding: 0 0 6px !important; background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; color: #fff !important; }
+.coach-profile-card.is-strip .coach-strip .coach-calls { flex-basis: 640px !important; flex-grow: 2 !important; }
+.coach-profile-card.is-strip .coach-strip .coach-projects { flex-basis: 480px !important; }
+.coach-profile-card.is-strip :is(.coach-profile-traits, .coach-calls, .coach-projects) > header { background: none !important; border: 0 !important; border-bottom: 1px solid var(--cl-group) !important; border-radius: 0 !important; padding: 8px 10px 6px !important; text-align: left !important; justify-content: flex-start !important; font-size: 17px !important; line-height: 22px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; text-transform: none !important; }
+.coach-profile-card.is-strip .coach-profile-traits > header + div { padding: 0 10px !important; }
+.coach-profile-card.is-strip .coach-profile-record, .coach-profile-card.is-strip :is(.coach-calls, .coach-projects) > p { padding: 8px 10px 0 !important; border: 0 !important; font-size: 14px !important; color: #d3d3d9 !important; }
+.coach-profile-card.is-strip .coach-profile-key { flex: none !important; font-size: 12px !important; color: #d3d3d9 !important; }
+
+/* ---- Hire and fire and the coach's card: the near-black window, 3px corners, thin inside line. */
+#modalRoot#modalRoot .modal-shell.modal-staff-room, .card-board-window:has(.coach-profile-card.is-strip) { background: rgb(9,9,11) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.6) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+#modalRoot#modalRoot .modal-staff-room :is(.modal-head, .modal-body), .card-board-window:has(.coach-profile-card.is-strip) :is(.card-board-titlebar, .card-board-body) { background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* The coach's name is on the card once; the window's title stays for screen readers. */
+.card-board-window:has(.coach-profile-card.is-strip) .card-board-move > span:not(.card-board-window-mark) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+
+#modalRoot#modalRoot .modal-staff-room :is(h3, strong, em, span, button) { font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-summary strong { text-transform: none !important; font-size: 15px !important; font-weight: var(--gm-weight-regular) !important; color: #d3d3d9 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-market-head h3 { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-market-list { background: none !important; border: 0 !important; box-shadow: none !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-head { background: rgb(9,9,11) !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.45) !important; border-radius: 0 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-head button { font-size: 12px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-row { background: none !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.07) !important; border-radius: 0 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-row:hover { background: #1b1b1d !important; }
+/* Small actions are underlined words: Negotiate, and the role menu. */
+#modalRoot#modalRoot .modal-staff-room .season-staff-action, #modalRoot#modalRoot .modal-staff-room .season-staff-market-head .glass-select { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; color: #fff !important; text-decoration: underline !important; text-underline-offset: 4px !important; text-decoration-thickness: 1px !important; min-width: 0 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-action:hover:not(:disabled), #modalRoot#modalRoot .modal-staff-room .season-staff-market-head .glass-select:hover { text-decoration-thickness: 2px !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-action:disabled { opacity: .5 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade { grid-template-columns: 62px 130px !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range { position: relative !important; display: block !important; width: 130px !important; height: 16px !important; overflow: visible !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > :is(i, b) { position: absolute !important; display: block !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; max-width: none !important; border-radius: 0; box-sizing: border-box !important; line-height: 0 !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-whisker { top: 7.5px !important; height: 1px !important; background: rgba(255,255,255,.55) !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-box { top: 3px !important; height: 10px !important; border: 1px solid rgba(154,208,249,.7) !important; border-radius: 2px !important; background: rgba(154,208,249,.28) !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-median { top: 2px !important; height: 12px !important; width: 2px !important; margin-left: -1px !important; background: #fff !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .hstaff-dot { top: 3px !important; width: 10px !important; height: 10px !important; margin-left: -5px !important; border-radius: 50% !important; background: var(--bar-color, #f5c76a) !important; border: 1.5px solid #fff !important; }
+#modalRoot#modalRoot .modal-staff-room .season-staff-grade .hstaff-range > .staff-own-range { top: 5px !important; height: 6px !important; background: #f5c76a !important; }
+}

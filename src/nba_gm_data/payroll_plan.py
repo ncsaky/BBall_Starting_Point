@@ -50,6 +50,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .frozen_picks import FROZEN_PICK_COST
+
 ROSTER_MINIMUM = 14                 # save.ROSTER_MINIMUM
 FILL_SALARY = 2_250_000             # the minimum contract save.py's roster fills use
 DEFAULT_PAYOUT_SHARE = 8_000_000    # before any season is recorded: between the real $4.9M (2025-26) and $11.5M (2024-25)
@@ -267,8 +269,13 @@ def payroll_check(active: dict[str, Any], save: dict[str, Any], team_id: str | N
     before = payroll + roster_fill(count)
     after = payroll + float(add_salary) - float(remove_salary) + roster_fill(count + roster_delta)
     cost = tax_cost(save, team_id, season, before, after)
+    from .cap_rules import cap_lines_for_season
+    # The move that takes a team over the second apron also costs the pick seven drafts out (frozen_picks); a team
+    # already over has paid that, so it isn't charged again.
+    frozen = FROZEN_PICK_COST if before <= cap_lines_for_season(season)["second_apron"] < after else 0.0
+    cost = {**cost, "total": cost["total"] + frozen}
     result = {"before": before, "after": after, "tax_line": cost["tax_line"], "tax": cost["tax"],
-              "lost_payout": cost["lost_payout"], "cost": cost["total"], "budget": 0.0}
+              "lost_payout": cost["lost_payout"], "frozen_pick": frozen, "cost": cost["total"], "budget": 0.0}
     if (kind == "free_agency" and age is not None and float(age) >= VETERAN_AGE
             and team_phase(active, save, team_id) == "rebuilding" and float(add_salary) > veteran_price(season)):
         return {**result, "ok": False, "reason": "rebuilding_team_does_not_pay_veterans"}
@@ -303,5 +310,6 @@ def plain_words(check: dict[str, Any]) -> str:
     if check.get("reason") == "keeps_room_below_the_line_for_its_phase":
         return (f"The team keeps its payroll under about ${float(check.get('ceiling') or 0) / 1e6:.1f}M "
                 "while it is not contending (room to take on contracts in trades).")
-    return (f"It would cost about ${float(check.get('cost') or 0) / 1e6:.1f}M in luxury tax and lost payout "
+    what = "luxury tax, lost payout and a frozen pick" if check.get("frozen_pick") else "luxury tax and lost payout"
+    return (f"It would cost about ${float(check.get('cost') or 0) / 1e6:.1f}M in {what} "
             f"(the owner accepts about ${float(check.get('budget') or 0) / 1e6:.1f}M for this player).")

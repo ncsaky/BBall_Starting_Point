@@ -255,7 +255,8 @@ class HomeStorylinesTests(DisplayPayloadTests):
 
     def test_a_quiet_save_has_nothing_to_tell(self):
         result = home_storylines_payload(self.canonical, self.path)
-        self.assertEqual(result, {"date": self.today, "talks": [], "shopped": [], "streaks": [],
+        # PASS12: the payload also carries the owner's January talk, None when there is none.
+        self.assertEqual(result, {"date": self.today, "owner_talk": None, "talks": [], "shopped": [], "streaks": [],
                                   "injuries": [], "hot_seats": [], "gm_changes": [], "gm_hot_seats": [], "rivalries": []})
 
     def test_general_managers_fired_lately_and_under_pressure_are_stories(self):

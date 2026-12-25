@@ -862,6 +862,7 @@ function freeAgencySigningLayout(room, playerId) {
             ${player.signing_blocked_reason ? `<p class="ct-state-sub">${escapeHtml(player.signing_blocked_reason)}</p>` : ""}
             <div data-fa-slot="floor">${freeAgencyFloorMarkup(player, preview)}</div></div>
           <div class="cx-block"><h4 class="cx-head">Also interested</h4>${rivals}</div>
+          <div data-fa-slot="capnote">${freeAgencySignNoteMarkup(preview)}</div>
           ${offersMarkup}
           ${typeof freeAgencyFitSlot === "function" && !exclusive ? `<div class="cx-block">${freeAgencyFitSlot(player)}</div>` : ""}
         </div>
@@ -950,7 +951,7 @@ function freeAgencySignAndTradeMarkup(player, room) {
     const refused = Boolean(answer) && !answer.ok;
     const tone = !terms.ok || refused || read?.band === "no" || read?.band === "short" ? "is-no" : read?.band === "yes" ? "is-ok" : "is-close";
     const head = !terms.ok ? "Not legal:" : refused ? `Turned down. ${escapeHtml(answer.reason || "")}` : `Legal. Your assistant GM: ${escapeHtml(read?.word || "")}. ${escapeHtml(read?.line || "")}`;
-    return `<div class="fa-snt-verdict ${tone}"><p><b>${head}</b>${schedule ? ` ${most}${escapeHtml(schedule)}` : ""}</p><ul>${lines.join("")}</ul></div>`;
+    return `<div class="fa-snt-verdict ${tone}"><p><b>${head}</b>${schedule ? ` ${most}${escapeHtml(schedule)}` : ""}</p><ul>${lines.filter((line) => !(terms.cap_note && line.includes("becomes hard-capped"))).join("")}</ul>${globalThis.capNoteMarkup?.(terms.cap_note) || ""}</div>`;  // PASS16: the note says the hard cap with its room
   };
   if (options.role === "sender") {
     const offer = (row) => `Up to ${money(row.salary_millions)} × ${row.years} for him; you get ${(row.assets || []).join(", ")}. ${row.read?.word || ""}: ${row.read?.line || ""}`;
@@ -1156,6 +1157,20 @@ function freeAgencyCapTableMarkup(preview) {
   }) || `<p class="cx-none">The payroll chart appears once your team's books are loaded.</p>`;
 }
 
+// PASS16: what this move stops you doing and what it adds in tax (cap_consequences.py), beside the button that commits.
+// Nothing at all when it changes no limit and no tax.
+function capNoteMarkup(note) {
+  if (!note?.lines?.length) return "";
+  const more = note.more?.length ? `<span class="cap-note-more" title="${escapeAttr(`Also: ${note.more.join(", ")}`)}">and ${note.more.length} more</span>` : "";
+  return `<span class="cap-note">${note.lines.map((line) => `<span>${escapeHtml(line)}${more && line.startsWith("You can no longer") ? ` ${more}` : ""}</span>`).join("")}</span>`;
+}
+
+// The signing page shows it in the left column, where there is room, so the offer column keeps its payroll chart.
+function freeAgencySignNoteMarkup(preview) {
+  const note = preview.quote?.ok ? globalThis.capNoteMarkup?.(preview.quote.cap_note) || "" : "";
+  return note ? `<div class="cx-block"><h4 class="cx-head">If you sign him</h4>${note}</div>` : "";
+}
+
 function freeAgencyPayMarkup(preview, said = "") {
   const quote = preview.quote;
   if (!quote) return `<p class="fa-muted fa-pay-pending">Checking how you can pay…</p>`;
@@ -1168,7 +1183,7 @@ function freeAgencyPayMarkup(preview, said = "") {
   // How it is paid is an "i" beside the salaries, as in contract talks (pass 4, phase 3: the route's name on a second
   // line was cut off at 1280 x 720); a hard cap stays a word, because it binds the rest of your season.
   const info = globalThis.ContractTalks?.infoMark?.([[null, about]], "fa-pay-info") || `<span class="fa-paid-with">${escapeHtml(quote.label || "")}</span>`;
-  return `<div class="ct-sched-line fa-pay-line">${seasons}${quote.hard_cap ? `<span class="fa-paid-with is-lock">Hard cap</span>` : ""}${info}</div>`;
+  return `<div class="ct-sched-line fa-pay-line">${seasons}${quote.hard_cap ? (quote.cap_note ? "" : `<span class="fa-paid-with is-lock">Hard cap</span>${info}`) : info}</div>`;
 }
 
 // No legal way to pay: the headline once, then one line per way. The game's message repeats every way's reason after

@@ -198,6 +198,19 @@ def watch_talk_offer(save: dict[str, Any], alert: dict[str, Any]) -> None:
         request_simulation_stop_from_game()
 
 
+def watch_owner_talk(save: dict[str, Any], today: str) -> None:
+    """PASS12: the owner's January talk was opened today. Shown and stopped for like an agent's call. Called on the day
+    the talk is created only, so it stops a watched sim once; the talk itself is the same watched or not."""
+    state = watch_state()
+    if state is None:
+        return
+    alert = {"id": f"owner|{today}", "what": "owner", "name": "The owner", "date": today}
+    state.setdefault("talks", []).append(alert)
+    emit_progress(save, "talks", talk_offers=[alert])
+    if watching_for_talks():
+        request_simulation_stop_from_game()
+
+
 def talk_stops() -> list[dict[str, Any]]:
     """The offers in contract talks that arrived during this request's sim, and the results the user can act on
     (empty when none did)."""

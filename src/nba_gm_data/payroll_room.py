@@ -56,6 +56,8 @@ def hypothetical(active: dict[str, Any], save: dict[str, Any], team_id: str, pla
     contracts = [c for c in active.get("contracts", []) if c.get("player_id") != player_id] + [contract]
     players = [({**p, "team_id": team_id} if p.get("id") == player_id else p) for p in active.get("players", [])]
     view = {**active, "players": players, "contracts": contracts}
+    for cache in ("_contracts_by_player_id", "_trade_financial_facts"):   # answers about the old contracts
+        view.pop(cache, None)
     overrides = dict(save.get("contract_overrides") or {})
     overrides[player_id] = {**(overrides.get(player_id) or {}), "team_id": team_id, "seasons": list(seasons),
                             "signed_season": signed_season}
@@ -102,16 +104,18 @@ def draft_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str,
         return {**base, "ok": False, "reason": str(check.get("message") or "The rules refuse this offer.")}
     seasons = cap_ledger.contract_seasons({**payment, "option": option})
     return {**base, "ok": True, "reason": "", "start_season": payment["season"], "seasons": seasons,
-            "signed_season": payment["season"], "route": payment.get("route"), "label": payment.get("label")}
+            "signed_season": payment["season"], "route": payment.get("route"), "label": payment.get("label"),
+            "payment": payment}
 
 
 def plan_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
-                  draft: dict[str, Any], today: str, ext: dict[str, Any] | None) -> dict[str, Any]:
+                  draft: dict[str, Any], today: str, ext: dict[str, Any] | None, *, ahead: bool = False) -> dict[str, Any]:
     """The payroll page's planner: his next deal at a flat first-year salary, by the first way the rules allow it.
     One of your free agents now: the signing check (as above). Otherwise an extension now when it fits the extension
     page's limit (his first-year limit, every season under the second apron) and he is willing to extend; else his
     Bird rights when his deal ends after this season (cap_ledger.quote for that season, a triggered hard cap
-    included). Anything else comes back refused with the rule's own words."""
+    included). Anything else comes back refused with the rule's own words. ``ahead`` (keep_both): a deal ending next
+    season is also planned as a Bird re-signing when it ends."""
     from .contract_talks_fa import talks_kind
     kind = talks_kind(save, str(player.get("id")))[0]
     flat = {**draft, "salary_path": "flat"}
@@ -136,7 +140,7 @@ def plan_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str, 
     ext_words = (f"An extension can pay him at most ${now['most_millions']:.1f}M now" if now and now["eligible"]
                  and now.get("most_millions") is not None and not now["waits"] else
                  "He won't extend now" if now and now["waits"] else "He can't extend now")
-    if not last or _start(last) > _start(cap_season):
+    if not last or _start(last) > _start(cap_season) + (1 if ahead else 0):
         return {**base, "ok": False, "reason": f"{ext_words}, and his deal runs through {last or 'later seasons'}."}
     from .contract_ai import bird_rights
     season = _label(_start(last) + 1)
@@ -147,8 +151,10 @@ def plan_contract(active: dict[str, Any], save: dict[str, Any], team: dict[str, 
         return {**base, "ok": False, "reason": f"{ext_words}. {q.get('message') or 'His Bird rights do not reach this.'}"}
     payment = q["payment"]
     return {**base, "ok": True, "reason": "", "start_season": payment["season"],
-            "seasons": cap_ledger.contract_seasons({**payment, "option": "none"}), "signed_season": payment["season"],
-            "route": payment.get("route"), "label": payment.get("label"),
+            # The years still to run on his current deal stay: replacing them took his salary out of those seasons.
+            "seasons": [r for r in seasons if str(r.get("season")) < str(payment["season"])]
+                       + cap_ledger.contract_seasons({**payment, "option": "none"}), "signed_season": payment["season"],
+            "route": payment.get("route"), "label": payment.get("label"), "payment": payment,
             "route_text": f"Re-signing next summer with {payment.get('label')}"}
 
 
@@ -210,8 +216,8 @@ def line_effects(save: dict[str, Any], season: str) -> list[dict[str, Any]]:
         {"line": "first_apron", "label": "First apron",
          "text": f"Can't use {words(by_level.get('first_apron', []))}, or take in a player by sign-and-trade."},
         {"line": "second_apron", "label": "Second apron",
-         "text": f"Can't use {words(by_level.get('second_apron', []))}, and a trade can't add salary "
-                 f"(more than ${TRADE_ADD_ALLOWANCE / 1e6:.2f}M)."},
+         "text": f"Can't use {words(by_level.get('second_apron', []))}, and a trade can't add salaries together "
+                 f"or add salary (more than ${TRADE_ADD_ALLOWANCE / 1e6:.2f}M)."},
     ]
 
 
@@ -342,7 +348,7 @@ def build(save: dict[str, Any], active: dict[str, Any], team: dict[str, Any], to
     rows.sort(key=lambda r: (r["season"], -(r["salary_millions"] or 0.0), str(r["name"])))
     public_draft = None
     if drafted:
-        public_draft = {k: v for k, v in drafted.items() if k not in {"seasons", "signed_season"}}
+        public_draft = {k: v for k, v in drafted.items() if k not in {"seasons", "signed_season", "payment"}}
         first = str(drafted.get("start_season") or "")
         public_draft["seasons"] = [{"season": r.get("season"), "salary_millions": _m(r.get("salary"))}
                                    for r in drafted.get("seasons") or []

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 from copy import deepcopy
 from typing import Any
@@ -11,20 +12,19 @@ from .faces import draw_staff_identity
 from .schema import TransactionLog, to_plain
 from .staff_lifecycle import (
     initialize_staff_bio, staff_bio_evidence, staff_person_id, staff_retires_after_season, staff_win_expectations,
+    _regular_season_service,
 )
 from .utils import clamp, normalize_name as evidence_name, stable_id
 
 
 STAFF_SLOTS = [
     "head_coach",
-    "offensive_coordinator",
-    "defensive_coordinator",
     "development_lead",
     "scouting_lead",
     "performance_lead",
 ]
 
-VOLATILE_STAFF_SLOTS = {"head_coach", "offensive_coordinator", "defensive_coordinator", "development_lead", "scouting_lead", "performance_lead"}
+VOLATILE_STAFF_SLOTS = {"head_coach", "development_lead", "scouting_lead", "performance_lead"}
 
 ROLE_LABELS = {
     "head_coach": "Head Coach",
@@ -100,7 +100,21 @@ COORDINATOR_SLOTS = ("offensive_coordinator", "defensive_coordinator")
 # gives 3 stars (league average) no effect on either end.
 NEUTRAL_STAFF_RATING = 60.0
 COORDINATOR_KEEP_GRADE = 60.0
-COACHING_SLOTS = ("head_coach", *COORDINATOR_SLOTS)
+COACHING_SLOTS = ("head_coach",)
+
+# ONE-COACH (PASS17): there are no coordinator jobs; the assistants are part of the head coach and add nothing of their
+# own. COORDINATOR_SLOTS stays only for the league data, which still lists those jobs.
+MARKET_ASK_SPREAD = 0.9          # millions either way on a market head coach's price
+MARKET_ASK_RANGE = (6.8, 12.7)    # the spread never takes a price outside what the market asked before it
+ASSISTANT_CITIES = ("Atlanta", "Boston", "Brooklyn", "Charlotte", "Chicago", "Cleveland", "Dallas", "Denver", "Detroit",
+                    "Golden State", "Houston", "Indiana", "Los Angeles", "Memphis", "Miami", "Milwaukee", "Minnesota",
+                    "New Orleans", "New York", "Oklahoma City", "Orlando", "Philadelphia", "Phoenix", "Portland",
+                    "Sacramento", "San Antonio", "Toronto", "Utah", "Washington")
+
+
+def market_ask_spread(seed: int, key: str) -> float:
+    """A head coach's own idea of their price, so equal grades do not all ask the same."""
+    return random.Random(f"{seed}:ask:{key}").uniform(-MARKET_ASK_SPREAD, MARKET_ASK_SPREAD)
 
 
 def neutral_starting_coordinator(record: dict[str, Any]) -> dict[str, Any]:
@@ -407,7 +421,9 @@ def coach_defense_lean(staff: dict[str, Any] | None) -> float:
     return _close_call_lean(staff, "defense_lean", HEAD_COACH_DEFENSE_LEAN, DEFENSE_LEAN_SPREAD)
 
 
-def initialize_save_staff_slots(canonical: dict[str, Any], seed: int) -> list[dict[str, Any]]:
+def initialize_save_staff_slots(canonical: dict[str, Any], seed: int,
+                                shares: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    """The opening staffs. shares: filled with each team's coordinator salaries, which leave its staff budget."""
     slots: list[dict[str, Any]] = []
     evidence = staff_bio_evidence(canonical)
     head_names = {
@@ -459,7 +475,11 @@ def initialize_save_staff_slots(canonical: dict[str, Any], seed: int) -> list[di
             largest = max(team_slots, key=staff_budget_salary)
             contract = largest.setdefault("contract", {})
             contract["annual_salary_millions"] = round(max(0.8, staff_budget_salary(largest) - (rounded_spend - budget) - 0.01), 2)
-    return slots
+    if shares is not None:
+        for record in slots:
+            if record["slot"] in COORDINATOR_SLOTS:
+                shares[record["team_id"]] = round(shares.get(record["team_id"], 0.0) + staff_budget_salary(record), 2)
+    return [record for record in slots if record["slot"] not in COORDINATOR_SLOTS]
 
 
 def staff_contract(slot: str, score: float, seed: int, key: str) -> dict[str, Any]:
@@ -514,11 +534,13 @@ def generate_staff_market(canonical: dict[str, Any], save: dict[str, Any], slot:
         candidate["former_staff_id"] = former.get("id")
         candidate["id"] = stable_id("staff_market_former", candidate.get("name"), preferred_slot, former.get("id"))
         candidate["market_source_id"] = market_source_id or candidate["id"]
-        score = staff_grade(candidate)
+        score = judged_grade(candidate)
         ask = staff_contract(preferred_slot, score, seed, candidate["id"])
-        candidate["asking_salary_millions"] = round(float(ask["annual_salary_millions"]) * 0.95, 2)
+        spread = market_ask_spread(seed, candidate["id"]) if preferred_slot == "head_coach" else 0.0
+        candidate["asking_salary_millions"] = round(float(ask["annual_salary_millions"]) * 0.95 + spread, 2)
         candidate["asking_years"] = 2 if score < 68 else 3
-        candidate["grade"] = round(score, 2)
+        price_first_timer(candidate)
+        candidate["grade"] = round(shown_grade(candidate), 2)
         candidates.append(candidate)
     pool = save.get("staff_market_pool")
     for staff_slot in slots:
@@ -532,12 +554,17 @@ def generate_staff_market(canonical: dict[str, Any], save: dict[str, Any], slot:
             if staff_person_id(staff) in unavailable_sources:
                 continue
             candidate = deepcopy(staff)
-            score = staff_grade(candidate)
+            score = judged_grade(candidate)
             ask = staff_contract(staff_slot, score, seed, candidate["id"])
-            candidate["asking_salary_millions"] = round(ask["annual_salary_millions"] * 1.08, 2)
+            spread = market_ask_spread(seed, candidate["id"]) if staff_slot == "head_coach" else 0.0
+            candidate["asking_salary_millions"] = round(ask["annual_salary_millions"] * 1.08 + spread, 2)
             candidate["asking_years"] = 3 if staff_slot == "head_coach" or score >= 68 else 2
-            candidate["grade"] = round(score, 2)
+            price_first_timer(candidate)
+            candidate["grade"] = round(shown_grade(candidate), 2)
             candidates.append(candidate)
+    for candidate in candidates:
+        if candidate.get("slot") == "head_coach":
+            candidate["asking_salary_millions"] = round(clamp(candidate["asking_salary_millions"], *MARKET_ASK_RANGE), 2)
     apply_market_faces(save, seed, candidates)
     return sorted(
         candidates,
@@ -587,9 +614,13 @@ def generated_staff_candidates(
     candidates = []
     desired_grades = generated_market_grade_ladder(staff_slot) if grades is None else grades
     for rank, desired_grade in enumerate(desired_grades, start=1):
+        first_time = desired_grade < 0
         key = f"{staff_slot}:{rank}"
         if season:
             key = f"{season}:{key}"
+        if first_time:
+            drawn = random.Random(f"{seed}:first_timer:{key}").gauss(FIRST_TIMER_MEAN, FIRST_TIMER_SPREAD)
+            desired_grade = clamp(drawn, *FIRST_TIMER_BOUNDS)      # the true grade, as a screen would show it
         rng = random.Random(f"{seed}:staff_market:{key}")
         first = FIRST_NAMES[int(rng.random() * len(FIRST_NAMES)) % len(FIRST_NAMES)]
         last = LAST_NAMES[int(rng.random() * len(LAST_NAMES)) % len(LAST_NAMES)]
@@ -609,6 +640,11 @@ def generated_staff_candidates(
             "ambition": round(clamp(base + rng.gauss(0, 4.4), 20, 94), 2),
         }
         identity = draw_staff_identity(f"{seed}:staff_market:{key}", staff_slot)
+        if first_time:   # the drawn grade exactly; the skills still differ among themselves
+            raw = (60.0 + (strength_for(desired_grade) - 60.0) / 1.75
+                   - (personality["communication"] - 50) * 0.08 - (personality["adaptability"] - 50) * 0.05)
+            shift = raw - sum(traits.values()) / len(traits)
+            traits = {trait: round(value + shift, 2) for trait, value in traits.items()}
         candidate = {
             "id": stable_id("staff_market", staff_slot, season, rank, first, last),
             "team_id": None,
@@ -627,9 +663,13 @@ def generated_staff_candidates(
             "role_preference": staff_slot,
         }
         candidate["market_source_id"] = candidate["id"]
+        if first_time:
+            candidate["background"] = "Assistant coach in " + random.Random(f"{seed}:assistant:{key}").choice(ASSISTANT_CITIES)
+            candidate.update(first_time_head_coach=True, archetype="first-time head coach",
+                             style_tags=["first_time_head_coach", staff_slot])
         initialize_staff_bio(
-            candidate, seed, staff_grade(candidate),
-            young=bool(season) and staff_slot != "head_coach" and desired_grade < 80,
+            candidate, seed, judged_grade(candidate),
+            young=first_time or (bool(season) and staff_slot != "head_coach" and desired_grade < 80),
         )
         candidates.append(candidate)
     return candidates
@@ -640,7 +680,7 @@ def staff_team_report(canonical: dict[str, Any], save: dict[str, Any], team_quer
     slots = sorted([slot for slot in save.get("staff_slots", []) if slot.get("team_id") == team["id"]], key=lambda item: item["slot"])
     real_context = sorted([staff for staff in canonical.get("staff_profiles", []) if staff["team_id"] == team["id"]], key=lambda item: item["role"])
     spent = round(sum(staff_budget_salary(slot) for slot in slots), 2)
-    budget = staff_budget_for_team(canonical, team["id"])
+    budget = staff_budget_for_team(canonical, team["id"], save)
     return {
         "team": team,
         "real_staff_context": real_context,
@@ -650,17 +690,17 @@ def staff_team_report(canonical: dict[str, Any], save: dict[str, Any], team_quer
             "available_millions": round(budget - spent, 2),
             "spend_pct": round(spent / budget * 100.0, 1) if budget else 0.0,
         },
-        "dashboard_staff_slots": deepcopy(slots),
+        "dashboard_staff_slots": [{**deepcopy(slot), "grade": round(shown_grade(slot), 2)} for slot in slots],
         "staff_action_permissions": staff_action_permissions(save, team["id"]),
         "gameplay_staff_slots": [
-            {**slot, "grade": round(staff_grade(slot), 2), "effect_summary": staff_effect_summary(slot), "effect_rows": staff_effect_rows(slot)}
+            {**slot, "grade": round(shown_grade(slot), 2), "effect_summary": staff_effect_summary(slot), "effect_rows": staff_effect_rows(slot)}
             for slot in slots
         ],
         "notes": "Real staff context is flavor/source context. Gameplay staff slots are the mutable save-state staff who drive systems.",
     }
 
 
-def staff_budget_for_team(canonical: dict[str, Any], team_id: str) -> float:
+def staff_budget_for_team(canonical: dict[str, Any], team_id: str, save: dict[str, Any] | None = None) -> float:
     strategic = next((state for state in canonical.get("team_strategic_states", []) if state.get("team_id") == team_id), {})
     pressure = float(strategic.get("pressure") or 55.0)
     ceiling = float(strategic.get("contention_ceiling") or 55.0)
@@ -668,7 +708,8 @@ def staff_budget_for_team(canonical: dict[str, Any], team_id: str) -> float:
     phase = str(strategic.get("phase") or "")
     phase_bonus = 2.4 if "contending" in phase else -1.8 if phase in {"rebuilding", "developing"} else 0.0
     budget = 33.0 + (pressure - 50.0) * 0.07 + (ceiling - 55.0) * 0.08 + deterministic_market + phase_bonus
-    return round(clamp(budget, 27.0, 47.0), 2)
+    share = float(((save or {}).get("bench_budget_share") or {}).get(team_id) or 0.0)
+    return round(clamp(budget, 27.0, 47.0) - share, 2)
 
 
 def evaluate_staff_hire(canonical: dict[str, Any], save: dict[str, Any], staff_id: str, team_query: str, slot: str) -> dict[str, Any]:
@@ -677,8 +718,8 @@ def evaluate_staff_hire(canonical: dict[str, Any], save: dict[str, Any], staff_i
     current = current_staff_slot(save, team["id"], slot)
     front_office = next((profile for profile in canonical.get("front_office_profiles", []) if profile["team_id"] == team["id"]), {})
     strategic = next((state for state in canonical.get("team_strategic_states", []) if state["team_id"] == team["id"]), {})
-    current_grade = staff_grade(current) if current else 48.0
-    candidate_grade = staff_grade(candidate)
+    current_grade = judged_grade(current) if current else 48.0
+    candidate_grade = judged_grade(candidate)
     upgrade = candidate_grade - current_grade
     pressure = float(front_office.get("owner_pressure") or strategic.get("pressure") or 50.0)
     discipline = float(front_office.get("financial_discipline") or 55.0)
@@ -701,9 +742,9 @@ def evaluate_staff_hire(canonical: dict[str, Any], save: dict[str, Any], staff_i
         "slot": slot,
         "candidate": candidate,
         "current_staff": current,
-        "current_grade": round(current_grade, 2),
-        "candidate_grade": round(candidate_grade, 2),
-        "upgrade": round(upgrade, 2),
+        "current_grade": round(shown_grade(current) if current else current_grade, 2),
+        "candidate_grade": round(shown_grade(candidate), 2),
+        "upgrade": round(shown_grade(candidate) - (shown_grade(current) if current else current_grade), 2),
         "fit_bonus": round(fit, 2),
         "decision_score": round(score, 2),
         "decision": decision,
@@ -840,7 +881,7 @@ def hire_staff_from_save(
             "staff_hired_on": (save.get("state") or {}).get("current_date"),
         }
     )
-    initialize_staff_bio(candidate, staff_save_seed(save), staff_grade(candidate))
+    initialize_staff_bio(candidate, staff_save_seed(save), judged_grade(candidate))
     candidate.pop("grade", None)
     candidate.pop("staff_left_on", None)
     save["staff_slots"] = [
@@ -871,13 +912,13 @@ def hire_staff_from_save(
     append_news_item_once(save, news_item(save, "staff_hire", headline))
     from .save import add_league_event
 
-    candidate_grade = round(staff_grade(candidate), 2)
+    candidate_grade = round(shown_grade(candidate), 2)
     add_league_event(
         save,
         "staff_hire",
         headline,
         team_ids=[team_id],
-        importance=0.74 if candidate_grade > 89 else 0.38,
+        importance=0.74 if candidate_grade > shown_scale(89) else 0.38,
         details={
             "staff_id": candidate.get("id"),
             "staff_name": candidate.get("name"),
@@ -935,7 +976,7 @@ def fire_staff_from_save(save: dict[str, Any], team_id: str, slot: str, reason: 
     append_news_item_once(save, news_item(save, "staff_fire", headline))
     from .save import add_league_event
 
-    fired_grade = round(staff_grade(fired), 2)
+    fired_grade = round(shown_grade(fired), 2)
     add_league_event(
         save,
         "staff_fire",
@@ -987,8 +1028,8 @@ def staff_retention_snapshot(canonical: dict[str, Any], save: dict[str, Any], wi
     return {
         "status": "required",
         "window": deepcopy(window),
-        "staff": deepcopy(staff),
-        "staff_grade": round(staff_grade(staff), 1),
+        "staff": {**deepcopy(staff), "grade": round(shown_grade(staff), 2)},
+        "staff_grade": round(shown_grade(staff), 1),
         "effect_rows": staff_effect_rows(staff),
         "ask_millions": ask,
         "ask_years": ask_years,
@@ -1053,7 +1094,7 @@ def resolve_staff_retention_re_sign(
             "staff_id": staff.get("id"),
             "staff_name": staff.get("name"),
             "slot": window.get("slot"),
-            "staff_grade": round(staff_grade(staff), 2),
+            "staff_grade": round(shown_grade(staff), 2),
             "action": "retain",
         },
     )
@@ -1139,7 +1180,7 @@ def staff_budget_snapshot(canonical: dict[str, Any], save: dict[str, Any], team_
         for staff in save.get("staff_slots", [])
         if staff.get("team_id") == team_id
     )
-    budget = staff_budget_for_team(canonical, team_id)
+    budget = staff_budget_for_team(canonical, team_id, save)
     max_offer = max(0.0, budget - (spent - current_salary))
     projected = spent - current_salary + float(offered_salary_millions)
     current_is_interim = is_interim_staff(current)
@@ -1288,6 +1329,147 @@ def staff_save_seed(save: dict[str, Any]) -> int:
 
 
 def staff_grade(staff: dict[str, Any] | None) -> float:
+    """The grade the game decides with (pay, hiring, firing, effects). Screens show shown_grade instead."""
+    return clamp(grade_strength(staff), 1, 99) if staff else 0.0
+
+
+# Shown grades (PASS83-COACH-MARKET): the deciding grade stopped at 99, so several different coaches looked the same.
+# Up to the knee the two are equal; above it the same strength is squeezed toward the ceiling without ever reaching it,
+# so the order never changes and nobody ties at the top. The low end is squeezed toward zero the same way.
+GRADE_KNEE = 75.0
+GRADE_CEILING = 99.0
+GRADE_LOW_KNEE = 30.0
+
+
+def shown_scale(strength: float) -> float:
+    """A grade or grade threshold on the deciding scale, as screens show it."""
+    value = float(strength)
+    if value > GRADE_KNEE:
+        room = GRADE_CEILING - GRADE_KNEE
+        return GRADE_KNEE + room * (1.0 - math.exp(-(value - GRADE_KNEE) / room))
+    if value < GRADE_LOW_KNEE:
+        return GRADE_LOW_KNEE * math.exp((value - GRADE_LOW_KNEE) / GRADE_LOW_KNEE)
+    return value
+
+
+def strength_for(shown: float) -> float:
+    """shown_scale backwards, for the range a new first-timer is drawn in."""
+    if shown <= GRADE_KNEE:
+        return shown
+    span = GRADE_CEILING - GRADE_KNEE
+    return GRADE_KNEE - span * math.log(1 - (shown - GRADE_KNEE) / span)
+
+
+def shown_grade(staff: dict[str, Any] | None) -> float:
+    return shown_scale(grade_strength(as_seen(staff))) if staff else 0.0
+
+
+# First-time head coaches are a gamble (PASS83-COACH-MARKET). Until one has coached half a season, screens show ranges,
+# and everyone who judges them (computer teams, asking price, market order) judges the range's middle. The engine plays
+# games with the true traits. Star workload and rotation depth are not hidden: the plan already shows them.
+GRADE_HALF_WIDTH = 10.0          # a shown grade range is this far either side of its middle
+RANGE_HALF_WIDTH = 9.5           # the same for each rating
+FIRST_LOOK_ERROR = 9.5           # how far, in grade points, the middle of a range can be from the truth
+GRADE_PER_TRAIT_POINT = 1.98     # a shift of one point on every trait moves the grade by this much
+
+
+def unproven(staff: dict[str, Any] | None) -> bool:
+    return bool(staff and staff.get("first_time_head_coach")
+                and (staff.get("slot") or staff.get("role_preference")) == "head_coach")
+
+
+def as_seen(staff: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The coach as he can be judged: an unproven one's traits moved off the truth by a fixed seeded error. A copy for
+    judging and showing only; never save it."""
+    if not unproven(staff) or staff.get("seen_only"):
+        return staff
+    rng = random.Random(f"first-look:{staff_person_id(staff)}")
+    shift = rng.uniform(-FIRST_LOOK_ERROR, FIRST_LOOK_ERROR) / GRADE_PER_TRAIT_POINT
+    skills = dict(staff.get("skill_traits") or {})
+    noise = {key: rng.uniform(-2.5, 2.5) for key in sorted(skills)}
+    level = sum(noise.values()) / max(1, len(noise))     # no net noise: the trait middles add up to the grade's
+    skills = {key: round(float(value) + shift + noise[key] - level, 2) for key, value in skills.items()}
+    personality = dict(staff.get("personality_traits") or {})
+    talk = rng.uniform(-2.0, 2.0)
+    for key, move in (("communication", talk), ("adaptability", -talk * 1.6), ("ambition", rng.uniform(-3.0, 3.0))):
+        if personality.get(key) is not None:
+            personality[key] = round(float(personality[key]) + shift + move, 2)
+    seen = {**staff, "skill_traits": skills, "personality_traits": personality, "seen_only": True}
+    return seen
+
+
+def judged_grade(staff: dict[str, Any] | None) -> float:
+    """The deciding grade as a team can know it: the truth, except for an unproven coach."""
+    return staff_grade(as_seen(staff))
+
+
+def veiled(staff: dict[str, Any]) -> dict[str, Any]:
+    """An unproven coach's record as it may leave the server: the middles and the ranges, nothing exact."""
+    seen = as_seen(staff)
+    hidden = {"reputation", "reputation_grade_target", "rating_change_log", "seen_only"}
+    out = {key: value for key, value in seen.items() if key not in hidden}
+    strength = grade_strength(seen)
+    out["grade"] = round(shown_scale(strength), 1)
+    # The same width at the top, where the shown scale is squeezed: shown numbers never differ by more than strength does.
+    middle = shown_scale(strength)
+    out["grade_range"] = [math.floor(middle - GRADE_HALF_WIDTH), min(math.ceil(middle + GRADE_HALF_WIDTH), int(GRADE_CEILING))]
+    traits = dict(seen.get("skill_traits") or {})
+    traits.update({key: (seen.get("personality_traits") or {}).get(key)
+                   for key in ("communication", "adaptability", "ambition")})
+    out["trait_ranges"] = {key: [math.floor(value - RANGE_HALF_WIDTH), math.ceil(value + RANGE_HALF_WIDTH)]
+                           for key, value in traits.items() if value is not None}
+    return out
+
+
+_PLAIN = frozenset({str, int, float, bool, type(None)})   # nothing to look inside: most of any answer
+
+
+def veil_payload(value: Any) -> Any:
+    """Every unproven coach anywhere in an answer to the browser, veiled. Every answer passes through here, so it looks
+    only inside containers, copies only the path down to a coach it hides and hands everything else back as it is.
+    The save is not touched."""
+    if isinstance(value, dict):
+        if "skill_traits" in value and value.get("first_time_head_coach") and "trait_ranges" not in value:
+            value = veiled(value)
+        changed = None
+        for key, item in value.items():
+            if item.__class__ not in _PLAIN:
+                new = veil_payload(item)
+                if new is not item:
+                    changed = changed if changed is not None else dict(value)
+                    changed[key] = new
+    elif isinstance(value, (list, tuple)):
+        changed = None
+        for index, item in enumerate(value):
+            if item.__class__ not in _PLAIN:
+                new = veil_payload(item)
+                if new is not item:
+                    changed = changed if changed is not None else list(value)
+                    changed[index] = new
+    else:
+        return value
+    return value if changed is None else changed
+
+
+def settle_first_timer(save: dict[str, Any], staff: dict[str, Any]) -> None:
+    """Half a season coached: the exact ratings show from now on. The user hears about their own coach once."""
+    if not staff.pop("first_time_head_coach", None):
+        return
+    if staff.get("team_id") and staff.get("team_id") == (save.get("meta") or {}).get("user_team_id"):
+        headline = f"{staff.get('name')} has half a season as head coach: grade {round(shown_grade(staff))}."
+        append_news_item_once(save, news_item(save, "staff_hire", headline))
+
+
+def settle_first_timers(save: dict[str, Any], today: str) -> None:
+    """On simulation dates: any first-time head coach with half a season behind them."""
+    season = str((save.get("meta") or {}).get("season") or "")
+    for staff in save.get("staff_slots") or []:
+        if unproven(staff) and season and _regular_season_service(staff, season, str(today)[:10])[0] >= 0.5:
+            settle_first_timer(save, staff)
+
+
+def grade_strength(staff: dict[str, Any] | None) -> float:
+    """A coach's traits on the grade's scale, with no limits."""
     if not staff:
         return 0.0
     values = [float(value) for value in (staff.get("skill_traits") or {}).values()]
@@ -1296,12 +1478,35 @@ def staff_grade(staff: dict[str, Any] | None) -> float:
     personality = staff.get("personality_traits") or {}
     modifier = (float(personality.get("communication") or 50) - 50) * 0.08 + (float(personality.get("adaptability") or 50) - 50) * 0.05
     raw = sum(values) / len(values) + modifier
-    return clamp(60 + (raw - 60) * 1.75, 1, 99)
+    return 60 + (raw - 60) * 1.75
+
+
+# The head coach market (PASS83-COACH-MARKET): a few experienced coaches about as good as the lower half of those
+# employed (they grade about 51 to 81), a few first-time head coaches, and the rest clearly worse. Nobody generated
+# matches the best employed coaches.
+FIRST_TIMER = -1           # a first-time head coach; their true level is drawn (FIRST_TIMER_LEVELS)
+# Every first-timer is expected to be the same (PASS83): what they are underneath varies.
+FIRST_TIMER_MEAN, FIRST_TIMER_SPREAD = 69.5, 8.0
+FIRST_TIMER_BOUNDS = (50.0, 86.0)
+HEAD_COACH_MARKET = [79, 76, FIRST_TIMER, 73, FIRST_TIMER, 69, FIRST_TIMER, 64, FIRST_TIMER, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39]
+# Later summers' intake: experienced coaches in the order they are used when the market has room, and first-timers to
+# keep that many waiting.
+HEAD_COACH_INTAKE = [77, 66, 55, 61, 50, 46]
+FIRST_TIMER_INTAKE = [FIRST_TIMER] * 4
+FIRST_TIMERS_AVAILABLE = 4
+FIRST_TIME_PRICE = 0.8
+
+
+def price_first_timer(candidate: dict[str, Any]) -> None:
+    """Nobody has paid them to run a team yet: cheaper and shorter, until they have half a season."""
+    if unproven(candidate):
+        candidate["asking_salary_millions"] = round(candidate["asking_salary_millions"] * FIRST_TIME_PRICE, 2)
+        candidate["asking_years"] = 2
 
 
 def generated_market_grade_ladder(slot: str) -> list[float]:
     if slot == "head_coach":
-        return [76, 72, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39, 37, 35]
+        return list(HEAD_COACH_MARKET)
     if slot in {"offensive_coordinator", "defensive_coordinator"}:
         return [74, 70, 68, 66, 64, 62, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42]
     return [72, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41]
@@ -1347,6 +1552,7 @@ def normalize_name(value: str) -> str:
 
 
 def staff_effect_summary(staff: dict[str, Any]) -> dict[str, Any]:
+    staff = as_seen(staff)
     grade = staff_grade(staff)
     slot = staff.get("slot")
     if slot == "performance_lead":
@@ -1363,10 +1569,11 @@ def staff_effect_summary(staff: dict[str, Any]) -> dict[str, Any]:
         return {"coach_star_equivalent": round(clamp(coordinator_engine_rating(staff) / 20, 0, 5), 2)}
     if slot == "head_coach":
         return {"coach_star_equivalent": round(clamp(grade / 20, 0, 5), 2)}
-    return {"grade": round(grade, 2)}
+    return {"grade": round(shown_scale(grade), 2)}
 
 
 def staff_effect_rows(staff: dict[str, Any]) -> list[dict[str, Any]]:
+    staff = as_seen(staff)
     grade = staff_grade(staff)
     slot = staff.get("slot")
     traits = staff.get("skill_traits") or {}
@@ -1470,12 +1677,6 @@ def staff_role_effect(slot: str) -> str:
     return ROLE_EFFECTS.get(slot, "General staff quality affects save-state team operations.")
 
 
-def coordinator_meets_keep_bar(staff: dict[str, Any]) -> bool:
-    # Neutral effect ratings qualify even if personality pulls the overall grade below 60.
-    # docs/agents/tasks/staff-turnover-evidence.md, sections 2 and 5.
-    return staff_grade(staff) >= COORDINATOR_KEEP_GRADE or coordinator_engine_rating(staff) >= NEUTRAL_STAFF_RATING
-
-
 def staff_turnover_draw(save: dict[str, Any], season: str, team_id: str, decision: str) -> float:
     return random.Random(f"{staff_save_seed(save)}:{season}:{team_id}:staff_turnover:{decision}").random()
 
@@ -1484,15 +1685,6 @@ def staff_win_gap(record: dict[str, Any], expected_pct: float) -> tuple[int, flo
     wins = int(record.get("wins") or 0)
     games = wins + int(record.get("losses") or 0)
     return games, 82 * (wins / games - expected_pct) if games else 0.0
-
-
-def coordinator_departure_target(draw: float, new_head: bool) -> int:
-    # Two-slot projection of the 2023–25 held-out NBA bench distributions.
-    # docs/agents/tasks/staff-turnover-evidence.md, section 5.
-    none, at_most_one = (0.08, 0.35) if new_head else (0.71, 0.95)
-    if draw < none:
-        return 0
-    return 1 if draw < at_most_one else 2
 
 
 def remember_opening_coaching_staff(save: dict[str, Any]) -> None:
@@ -1522,7 +1714,7 @@ def staff_turnover_recommendation(
         "current_staff": compact_staff(current),
         "candidate": None,
         "candidate_id": None,
-        "current_grade": round(staff_grade(current), 2),
+        "current_grade": round(shown_grade(current), 2),
         "candidate_grade": None,
         "upgrade": 0.0,
         "trigger_score": 100.0,
@@ -1587,30 +1779,6 @@ def offseason_coaching_recommendations(canonical: dict[str, Any], save: dict[str
                 ))
                 new_head = True
 
-        target = coordinator_departure_target(staff_turnover_draw(save, season, team_id, "summer_bench"), new_head)
-        remaining = target - len(season_firings.intersection(COORDINATOR_SLOTS))
-        assistants = []
-        for slot in COORDINATOR_SLOTS:
-            staff = current_staff_slot(save, team_id, slot)
-            if slot in season_firings or not staff:
-                continue
-            expires = int((staff.get("contract") or {}).get("years_remaining") or 1) <= 1
-            if is_interim_staff(staff) or (expires and not coordinator_meets_keep_bar(staff)) or staff_retires_after_season(staff, seed, season):
-                remaining -= 1
-            elif staff_change_permission(save, team_id, slot)["can_fire"]:
-                assistants.append(staff)
-        if remaining <= 0:
-            continue
-        # Lower grades move first. The independent tie-break avoids bias toward either side of the ball.
-        assistants.sort(key=lambda staff: (
-            staff_grade(staff) + 8 * staff_turnover_draw(save, season, team_id, staff["slot"]),
-            staff["slot"],
-        ))
-        for staff in assistants[:remaining]:
-            reason = "incoming coach reshapes the staff" if new_head else "annual coaching staff review"
-            recommendations.append(staff_turnover_recommendation(
-                team, staff, date, "fire_only", reason, review_period="offseason",
-            ))
     return recommendations
 
 
@@ -1697,16 +1865,6 @@ def simulate_ai_staff_changes(
                 # Review the interim from an in-season dismissal once, during the summer.
                 if fired_this_season and not vacancies_only:
                     continue
-            if slot in COORDINATOR_SLOTS and not interim:
-                # Keep a neutral coordinator through team-wide slumps. Only an unusually weak
-                # incumbent may move early. All routine bench changes happen in the summer review.
-                if coordinator_meets_keep_bar(current) or staff_grade(current) >= 55:
-                    continue
-                if (
-                    save_phase != "regular_season" or not underperforming
-                    or recent_skid.get("losses", 0) < 10 or recent_skid.get("games", 0) < 12
-                ):
-                    continue
             if not interim and (fired_this_season or not permission["can_fire"]):
                 continue
 
@@ -1715,9 +1873,6 @@ def simulate_ai_staff_changes(
             if support_signal:
                 score += support_signal["score"]
                 reasons.append(support_signal["reason"])
-            if slot in COORDINATOR_SLOTS and not interim:
-                score += 12.0
-                reasons.append("clear_staff_group_weak_link")
             if slot != "head_coach":
                 score -= 6.0
             if fired_this_season and interim:
@@ -1727,8 +1882,8 @@ def simulate_ai_staff_changes(
             if slot not in market_by_slot:
                 market_by_slot[slot] = generate_staff_market(canonical, save, slot=slot)[:18]
             market_sample = market_by_slot[slot]
-            current_grade = staff_grade(current)
-            best_market_grade = max((staff_grade(candidate) for candidate in market_sample), default=0.0)
+            current_grade = judged_grade(current)
+            best_market_grade = max((judged_grade(candidate) for candidate in market_sample), default=0.0)
             if current_grade <= 68 and best_market_grade >= 82:
                 score += 10.0
                 reasons.append("rare_elite_staff_market_candidate")
@@ -1749,9 +1904,9 @@ def simulate_ai_staff_changes(
                 if slot in COACHING_SLOTS and interim and candidate.get("former_staff_id") and candidate["former_staff_id"] == current.get("previous_staff_id"):
                     continue
                 ask = float(candidate.get("asking_salary_millions") or role_salary_anchor(slot))
-                upgrade = staff_grade(candidate) - current_grade
+                upgrade = judged_grade(candidate) - current_grade
                 minimum_upgrade = 5.0
-                if staff_grade(candidate) >= 82 and current_grade <= 68:
+                if judged_grade(candidate) >= 82 and current_grade <= 68:
                     minimum_upgrade = 3.0
                 if interim and slot in COACHING_SLOTS:
                     minimum_upgrade = 0.0
@@ -1767,7 +1922,7 @@ def simulate_ai_staff_changes(
             if not candidates:
                 continue
             _, candidate, ask = max(candidates, key=lambda item: (item[0], item[1].get("grade", 0), item[1].get("name", "")))
-            better_replacement = staff_grade(candidate) - current_grade >= 7.0 and staff_grade(candidate) >= 80.0
+            better_replacement = judged_grade(candidate) - current_grade >= 7.0 and judged_grade(candidate) >= 80.0
             if better_replacement:
                 reasons.append("immediate_better_replacement_available")
             reserved_candidate_ids.add(candidate["id"])
@@ -1780,9 +1935,9 @@ def simulate_ai_staff_changes(
                 "current_staff": compact_staff(current),
                 "candidate": candidate,
                 "candidate_id": candidate["id"],
-                "current_grade": round(current_grade, 2),
-                "candidate_grade": round(staff_grade(candidate), 2),
-                "upgrade": round(staff_grade(candidate) - current_grade, 2),
+                "current_grade": round(shown_grade(current), 2),
+                "candidate_grade": round(shown_grade(candidate), 2),
+                "upgrade": round(shown_grade(candidate) - shown_grade(current), 2),
                 "trigger_score": round(score + rng.uniform(-1.5, 1.5), 2),
                 "reasons": reasons,
                 "action": "hire_replacement" if interim else "fire_then_hire",
@@ -1927,7 +2082,7 @@ def compact_staff(staff: dict[str, Any] | None) -> dict[str, Any]:
         "id": staff.get("id"),
         "name": staff.get("name"),
         "slot": staff.get("slot"),
-        "grade": round(staff_grade(staff), 2),
+        "grade": round(shown_grade(staff), 2),
         "salary_millions": round(float(contract.get("annual_salary_millions") or 0), 2),
         "years_remaining": int(contract.get("years_remaining") or 0),
         "status": staff.get("status"),
@@ -1942,7 +2097,7 @@ def ai_staff_trigger_score(
     underperforming: bool,
     through_date: str,
 ) -> tuple[float, list[str]]:
-    grade = staff_grade(current)
+    grade = judged_grade(current)
     security = float(current.get("job_security") or clamp(58 + (grade - 60) * 0.35, 35, 88))
     contract = current.get("contract") or {}
     phase = str(state.get("phase") or state.get("timeline") or "")

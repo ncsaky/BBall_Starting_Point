@@ -582,6 +582,7 @@ function playoffDashboardWorkspace() {
         <div class="phase-bracket-shell">
           ${playoffBracket(series, room.champion, room.play_in)}
         </div>
+        ${playoffMatchupSlot(room)}
         <aside class="phase-leaders-panel playoff-stats-panel" data-playoff-stats>
           ${playoffStatsTable(state.data.playoffLeaders?.leaders || [], state.playoffStatsSort)}
         </aside>
@@ -590,6 +591,133 @@ function playoffDashboardWorkspace() {
         </aside>
       </div>
     </div>`;
+}
+
+// Your next playoff matchup under Home's bracket (Pass 9): both starting fives, position by position, with this season's
+// points, rebounds and assists. No ratings, no edge, no chance to win. While the opponent is unknown: your five over each
+// possible opponent's. Asked for on its own once the bracket is on screen (loadPlayoffMatchup), never during a sim.
+const MATCHUP_SLOTS = ["PG", "SG", "SF", "PF", "C"];
+const matchupTeamId = () => state.home?.save?.user_team?.id || "";
+
+function inPostseason(room) {
+  const own = state.home?.save?.user_team;
+  if (!own) return false;
+  const mine = matchupTeamId(), abbrev = teamLabel(own);
+  const is = (team) => Boolean(team) && (team.id === mine || team.abbrev === abbrev);
+  return (room?.series || []).some((series) => !String(series.id).startsWith("preview:") && (series.teams || []).some(is))
+    || Object.values(room?.play_in || {}).some((playIn) => Object.values(playIn.teams || {}).some(is));
+}
+
+// One line from what the bracket already holds: how your last series or play-in game ended, or the series just set.
+function playoffMatchupLine(room) {
+  const abbrev = teamLabel(state.home?.save?.user_team);
+  const rounds = ["first_round", "conference_semifinals", "conference_finals", "finals"];
+  const yours = (room?.series || []).filter((series) => !String(series.id).startsWith("preview:") && (series.teams || []).some((team) => team?.abbrev === abbrev))
+    .sort((a, b) => rounds.indexOf(a.round) - rounds.indexOf(b.round)).pop();
+  if (yours) {
+    const me = yours.teams.findIndex((team) => team?.abbrev === abbrev), other = yours.teams[1 - me]?.abbrev || "";
+    const winner = yours.winner?.abbrev;
+    if (!winner) return `Next series: ${abbrev} vs ${other}`;
+    const score = `${Math.max(...yours.score)}–${Math.min(...yours.score)}`;
+    return winner === abbrev ? `${abbrev} beat ${other} ${score}` : `Season over: ${winner} won ${score}`;
+  }
+  for (const playIn of Object.values(room?.play_in || {})) {
+    const games = playIn.games || [];
+    for (let index = games.length - 1; index >= 0; index -= 1) {
+      const game = games[index];
+      const sides = [[game.home_team?.abbrev, game.home_score], [game.away_team?.abbrev, game.away_score]].sort((a, b) => b[1] - a[1]);
+      if (!sides.some(([team]) => team === abbrev) || sides[0][1] === null || sides[0][1] === undefined) continue;
+      const score = `${sides[0][1]}–${sides[1][1]}`;
+      if (sides[0][0] === abbrev) return `${abbrev} beat ${sides[1][0]} ${score}`;
+      return index === 0 ? `${sides[0][0]} beat ${abbrev} ${score}` : `Season over: ${sides[0][0]} won ${score}`;
+    }
+  }
+  return "";
+}
+
+// A possible opponent's series as it stands, from its side ("1–0"); empty in the play-in, where there is none.
+function matchupSeriesScore(room, abbrev) {
+  const series = (room?.series || []).find((item) => !String(item.id).startsWith("preview:") && item.round === room.round && (item.teams || []).some((team) => team?.abbrev === abbrev));
+  if (!series) return "";
+  const index = series.teams.findIndex((team) => team?.abbrev === abbrev);
+  return `${series.score?.[index] || 0}–${series.score?.[1 - index] || 0}`;
+}
+
+const playoffMatchupShell = (body, extra = "") => `<section class="playoff-matchup${extra}" aria-label="Next matchup">${body}</section>`;
+
+function playoffMatchupCard(matchup, room = {}) {
+  if (!matchup) return "";
+  const logo = (team) => (teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt=""${globalThis.teamPageAttr?.(team) ?? ""}>` : "");
+  const name = (team, score = "") => `<span class="playoff-matchup-team">${logo(team)}<b${globalThis.teamPageAttr?.(team) ?? ""}>${escapeHtml(team)}</b>${score !== "" ? `<i data-matchup-score="${escapeAttr(team)}">${score}</i>` : ""}</span>`;
+  const either = () => matchup.waiting.map((team) => name(team)).join(`<span>or</span>`);
+  if (matchup.waiting && !matchup.rivals) return playoffMatchupShell(`<h3>Waiting for ${either()}</h3>`, " is-waiting");
+  const mine = teamLabel(state.home?.save?.user_team);
+  const player = (row) => (row ? `<button type="button" class="playoff-matchup-player" data-dashboard-player-card="${escapeAttr(row.id)}" aria-label="Open ${escapeAttr(row.name || "")} player card">${playerHeadshotMarkup(row, "roster-player-headshot")}<b>${escapeHtml(row.name || "")}</b><span>${[row.points, row.rebounds, row.assists].map((value) => Number(value || 0).toFixed(1)).join(" · ")}</span></button>` : `<span></span>`);
+  const side = (team, rows, score) => `${name(team, score)}${MATCHUP_SLOTS.map((slot, index) => player(rows?.[index])).join("")}`;
+  const grid = (sides) => `<div class="playoff-matchup-grid">
+        <span class="playoff-matchup-key">PTS · REB · AST</span>${MATCHUP_SLOTS.map((slot) => `<span class="playoff-matchup-slot">${slot}</span>`).join("")}
+        ${sides}
+      </div>`;
+  if (matchup.waiting) {
+    const two = matchup.rivals.length > 1;
+    const title = two ? `Waiting for ${either()}` : `Next: ${name(matchup.rivals[0].team)}`;
+    return playoffMatchupShell(`<h3>${title}</h3>${grid(`${side(mine, matchup.mine, "")}${matchup.rivals.map((rival) => side(rival.team, rival.five, matchupSeriesScore(room, rival.team))).join("")}`)}`, two ? " is-three" : "");
+  }
+  const where = matchup.home === true ? "vs" : "at";
+  const when = formatDashboardShortDate(matchup.date) || "";
+  return playoffMatchupShell(`<h3>Next ${where} ${escapeHtml(matchup.opponent || "")}<span>${escapeHtml(when)}</span></h3>
+      ${grid(`${side(mine, matchup.mine, "")}${side(matchup.opponent, matchup.theirs, "")}`)}`);
+}
+
+// What the reserved space holds now: the result line, else the last answer for this save, else nothing yet.
+function playoffMatchupBody(room) {
+  const held = state.playoffMatchup?.save === state.currentSave ? state.playoffMatchup : null;
+  const line = held?.line || (held && held.data === null ? playoffMatchupLine(room) : "");
+  if (line) return playoffMatchupShell(`<h3>${escapeHtml(line)}</h3>`);
+  return (held?.data && playoffMatchupCard(held.data, room)) || playoffMatchupShell("");
+}
+
+function playoffMatchupKey(room) {
+  return [state.currentSave, state.home?.save?.current_date, globalThis.Smooth?.changes, room?.round,
+    (room?.series || []).filter((series) => !String(series.id).startsWith("preview:")).map((series) => `${series.id}:${series.status === "completed"}`).join()].join("|");
+}
+
+function playoffMatchupSlot(room) {
+  if (!inPostseason(room)) return "";
+  if (globalThis.requestAnimationFrame) requestAnimationFrame(() => setTimeout(loadPlayoffMatchup, 0));
+  return playoffMatchupBody(room);
+}
+
+function drawPlayoffMatchup() {
+  const room = state.data.playoffs || {};
+  const fresh = document.createElement("template");
+  fresh.innerHTML = playoffMatchupBody(room).trim();
+  const next = fresh.content.firstElementChild;
+  for (const panel of document.querySelectorAll(".playoff-matchup")) {
+    panel.className = next.className;
+    panel.innerHTML = next.innerHTML;
+    wireDashboardPlayerCards(panel);
+  }
+}
+
+// One ask per state of the postseason. An answer overtaken by another sim is dropped.
+async function loadPlayoffMatchup() {
+  const room = state.data.playoffs;
+  if (state.simulationRunning || !room || !inPostseason(room)) return;
+  const key = playoffMatchupKey(room), save = state.currentSave, run = state.playoffSimRun || 0;
+  if (state.playoffMatchup?.asked === key) return;
+  state.playoffMatchup = {...(state.playoffMatchup?.save === save ? state.playoffMatchup : {}), save, asked: key};
+  let answer;
+  try {
+    answer = await action("playoff_matchup", savePayload(), {lane: "background"});
+  } catch {
+    if (state.playoffMatchup?.asked === key) state.playoffMatchup.asked = "";
+    return;
+  }
+  if (state.simulationRunning || run !== (state.playoffSimRun || 0) || state.currentSave !== save
+      || playoffMatchupKey(state.data.playoffs) !== key) return;
+  state.playoffMatchup = {save, asked: key, data: answer.matchup ?? null};
+  drawPlayoffMatchup();
 }
 
 // The playoff tables move while days are simmed (user, 2026-12-09): the end-of-day event carries each player's playoff

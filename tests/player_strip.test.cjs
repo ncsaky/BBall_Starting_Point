@@ -89,3 +89,18 @@ test('the card\'s font ships with the game, with its license, and is not fetched
   assert.match(fs.readFileSync(path.join(gui, 'assets/fonts/InterTight-OFL.txt'), 'utf8'), /SIL Open Font License, Version 1\.1/);
   assert.match(fs.readFileSync(path.join(__dirname, '../pyproject.toml'), 'utf8'), /"gui\/assets\/fonts\/\*"/);
 });
+
+test('the training project and the scouting call sit in the news row, the reason on hover', () => {
+  const context = runtime();
+  vm.runInContext(app.slice(app.indexOf('function scoutCallLine('), app.indexOf('function playerHeaderFacts(')), context);
+  const out = context.PlayerStrip.bar(detail({
+    training: {player_id: 'p1', focus: 'shot', lead_name: 'Dana Fox', focuses: [{key: 'shot', label: 'Shooting'}]},
+    scout_call: {lead_name: 'Rodney Klein', league_rank: 23, made_on: '2027-04-01', reason: 'He can shoot.'},
+  }));
+  const news = out.slice(out.indexOf('<div class="px-news">'));
+  assert.match(news, /Working on shooting with Dana Fox/);
+  assert.match(news, /data-training-focus/);
+  assert.match(news, /title="He can shoot\."/);
+  assert.match(news, /Rodney Klein's call · league #23 in April/);
+  assert.doesNotMatch(context.PlayerStrip.bar(detail()), /px-news/);
+});

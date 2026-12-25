@@ -15,7 +15,6 @@ from typing import Any
 from .utils import clamp, normalize_name
 
 
-COORDINATOR_ROLES = {"offensive_coordinator", "defensive_coordinator"}
 # COACHES-FREE-AGENTS: wins per 82 games for each point of a healthy roster's contention strength above the league
 # average. Real 2026-27 preseason win totals move 2.8 wins a point, the 2026-27 almanac season 3.2. (It was 0.5, which
 # expected every team to win between 37 and 44 games, so "below expectations" meant little.)
@@ -101,8 +100,6 @@ def initialize_staff_bio(
         age_center, age_low, age_high, entry_age = 34, 28, 42, 24
     elif role == "head_coach":
         age_center, age_low, age_high, entry_age = 50, 36, 66, 28
-    elif role in COORDINATOR_ROLES:
-        age_center, age_low, age_high, entry_age = 43, 30, 63, 25
     else:
         age_center, age_low, age_high, entry_age = 44, 30, 64, 25
     reported_age = str(evidence.get("age", "")).strip()
@@ -260,7 +257,7 @@ def roll_staff_lifecycle(
 ) -> None:
     from .staff import (
         STAFF_SLOTS, generated_staff_candidates, interim_staff, is_interim_staff,
-        resolve_matching_staff_retention_window, staff_grade,
+        resolve_matching_staff_retention_window, settle_first_timer, staff_grade,
     )
 
     meta = save.get("meta") or {}
@@ -320,6 +317,8 @@ def roll_staff_lifecycle(
             if not incumbent and (not left_on or left_on < f"{season[:4]}-10-20"):
                 team_id = None
             tenure, playoff_credit = _regular_season_service(staff, season, left_on) if team_id else (0.0, False)
+            if tenure >= 0.5 and staff.get("slot") == "head_coach":
+                settle_first_timer(save, staff)
             rng = random.Random(f"{seed}:{season}:{person_id}:staff_lifecycle")
             entry = _age_ratings(staff, season, rng, employed=tenure >= 0.5)
             if tenure and team_id in results:
@@ -349,45 +348,29 @@ def roll_staff_lifecycle(
 
 
 def refill_staff_pool(pool: list[dict[str, Any]], former: list[dict[str, Any]], seed: int, season: str) -> None:
-    from .staff import STAFF_SLOTS, generated_staff_candidates, staff_grade
+    from .staff import (
+        FIRST_TIMERS_AVAILABLE, FIRST_TIMER_INTAKE, HEAD_COACH_INTAKE, STAFF_SLOTS, generated_staff_candidates, staff_grade,
+    )
 
     available = pool + former
-    eligible = [
-        staff for staff in available
-        if staff["slot"] in COORDINATOR_ROLES
-        and staff["years_experience"] >= 8
-        and 34 <= staff["age"] <= 59
-        and staff_grade(staff) >= 70
-    ]
-    if eligible:
-        def promotion_score(staff: dict[str, Any]) -> float:
-            rng = random.Random(f"{seed}:{season}:{staff_person_id(staff)}:promotion")
-            return staff_grade(staff) + rng.uniform(-3, 3)
-
-        staff = max(eligible, key=lambda staff: (promotion_score(staff), staff_person_id(staff)))
-        skills = staff["skill_traits"]
-        management = skills["player_usage"] if staff["slot"] == "offensive_coordinator" else skills["matchup_adjustment"]
-        staff.update(
-            promoted_from=staff["slot"],
-            promotion_season=season,
-            slot="head_coach",
-            role_preference="head_coach",
-            archetype="former coordinator",
-            style_tags=["former_coordinator", "head_coach"],
-            skill_traits={
-                "rotation_management": management,
-                "locker_room": staff["personality_traits"]["communication"],
-                "scheme_balance": round(sum(skills.values()) / len(skills), 2),
-            },
-        )
-
     for role in STAFF_SLOTS:
         same_role = [staff for staff in available if staff["slot"] == role]
         floor = 20 if role == "head_coach" else 16
         intake = max(2, floor - len(same_role))
         grades = [66, 55] + [61, 50, 71, 46] * ((intake + 1) // 4)
         # Keep a strong option on the market without making every class elite.
-        strong_grade = 88 if role == "head_coach" else 82
-        if max((staff_grade(staff) for staff in same_role), default=0) < strong_grade - 4:
+        strong_grade = 77 if role == "head_coach" else 82
+        if role == "head_coach":
+            # The same shape as a new league's market: first-timers topped up, nobody generated near the best employed.
+            waiting = sum(1 for staff in same_role if staff.get("first_time_head_coach"))
+            intake = max(intake, FIRST_TIMERS_AVAILABLE - waiting + 1)
+            newcomers = FIRST_TIMER_INTAKE[:max(0, FIRST_TIMERS_AVAILABLE - waiting)]
+            others = list(HEAD_COACH_INTAKE)
+            if max((staff_grade(staff) for staff in same_role if not staff.get("first_time_head_coach")),
+                   default=0) >= strong_grade - 4:
+                others = others[1:]
+            others = (others + [55, 61, 50, 46] * intake)[:max(0, intake - len(newcomers))]
+            grades = others[:1] + newcomers + others[1:]
+        elif max((staff_grade(staff) for staff in same_role), default=0) < strong_grade - 4:
             grades[0] = strong_grade
         pool.extend(generated_staff_candidates(seed, role, season=season, grades=grades[:intake]))

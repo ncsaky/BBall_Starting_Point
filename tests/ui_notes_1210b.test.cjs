@@ -78,7 +78,7 @@ test('the outlook fields read Now, Peak, Floor, Ceiling everywhere', () => {
 test('"Click to scroll" (Dec 7, restored Dec 13): a name or button in a waiting list only takes the wheel; sliders, boxes, menus and contract figures act at once', () => {
   const pages = read('card-pages.js');
   const direct = pages.match(/const DIRECT = "([^"]+)";/)[1];
-  assert.equal(direct, 'input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal');
+  assert.equal(direct, 'input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal, [data-fa-edge] button, [data-fa-renounce]');
   // The depth chart's press uses the same list: a press on a name lines the screen up (its click is held back).
   assert.ok(read('home-depth.js').includes(`const control = event.target.closest?.("${direct}");`));
 });

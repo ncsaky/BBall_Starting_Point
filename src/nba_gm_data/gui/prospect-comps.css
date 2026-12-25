@@ -21,7 +21,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-from { width: 11.5%; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-range { width: 14%; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-scouted { width: 8.5%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-style { width: 150px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-style { width: 116px !important; }
 
 /* ---------- Home's prospect cells: the label under his position, age and school (wraps, never cut). */
 body.unified-terminal-ui .pc-cell-style { display: block; min-width: 0; color: var(--gm-accent); font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font) !important; white-space: normal; cursor: help; }

@@ -50,6 +50,12 @@ MONTHLY_POINTS_PER_WIN = 0.35         # per win per 82 above or below expectatio
 MONTHLY_CAP = 3.0
 FAVOURITE_TRADE_POINTS = -10.0
 STRONG_RETURN = 1.15                  # incoming value at least this share of the outgoing: no penalty
+# The January talk (PASS 12): at most one a season, and only if the season has really changed.
+TALK_FROM, TALK_UNTIL = "01-05", "01-25"
+TALK_PACE = 8.0                       # wins per 82 under or over the plan's pace
+TALK_MIN_GAMES = 20
+NOTHING_TO_WIN_METER = 85.0           # this secure, with no money line to loosen, a promise buys nothing
+LOWERED_MET_POINTS = 3.0              # a plan talked down in January and then met earns only a little
 
 
 def enabled(save: dict[str, Any]) -> bool:
@@ -259,6 +265,206 @@ def _days_after(day: str, days: int) -> str:
         return day
 
 
+# ------------------------------------------------------------------------------------------ the January talk ----
+
+def talk_reading(canonical: dict[str, Any], save: dict[str, Any], team_id: str, plan: dict[str, Any]) -> dict[str, Any] | None:
+    """What has happened so far, from things the player can see: the pace against the plan's, how many of the missing
+    wins are injuries, and a top-two player who will not play again this regular season."""
+    record = (save.get("team_records") or {}).get(team_id) or {}
+    wins, games = int(record.get("wins") or 0), int(record.get("wins") or 0) + int(record.get("losses") or 0)
+    if games < TALK_MIN_GAMES:
+        return None
+    season = _season(save)
+    option = chosen_option(plan)
+    planned = float(option["value"]) if option["judged_by"] == "wins" else float(plan.get("expected_wins") or 41)
+    rows = (save.get("staff_season_expectations") or {}).get(season) or {}
+    states = {s.get("player_id"): s for s in save.get("health_states") or []}
+
+    def injured_wins(tid: str) -> float:      # the user's own trades are not injuries: departed players do not count
+        detail = rows.get(tid) or {}
+        record_row = (save.get("team_records") or {}).get(tid) or {}
+        played = max(1, int(record_row.get("wins") or 0) + int(record_row.get("losses") or 0))
+        return sum(float(worth) * min(1.0, int((states.get(pid) or {}).get("games_missed") or 0) / played)
+                   for pid, worth in (detail.get("key_players") or {}).items() if pid not in (detail.get("left") or {}))
+
+    typical = sum(injured_wins(t) for t in rows) / len(rows) if rows else 0.0
+    mine = rows.get(team_id) or {}
+    top_two = sorted((mine.get("key_players") or {}).items(), key=lambda item: (-float(item[1]), str(item[0])))[:2]
+    season_over = f"{_start(season) + 1}-04-13"
+    star = next((pid for pid, _ in top_two
+                 if pid not in (mine.get("left") or {}) and (states.get(pid) or {}).get("availability_status") == "out"
+                 and str(states[pid].get("return_date") or "") > season_over), None)
+    name = next((p.get("name") for p in (canonical or {}).get("players") or [] if p.get("id") == star), None)
+    return {"wins": wins, "losses": games - wins, "pace": round(82 * wins / games - planned, 1),
+            "injury_wins": round(injured_wins(team_id) - typical, 1), "star_out": (name or "a top player") if star else None}
+
+
+def next_plan(plan: dict[str, Any], step: int) -> str | None:
+    """The plan one step easier (step 1) or harder (-1) among those this owner offered."""
+    ids = [o["id"] for o in plan.get("options") or []]
+    if plan.get("chosen") not in ids:
+        return None
+    index = ids.index(plan["chosen"]) + step
+    return ids[index] if 0 <= index < len(ids) else None
+
+
+def offer_talk(canonical: dict[str, Any], save: dict[str, Any], today: str) -> dict[str, Any] | None:
+    """In January, once: the owner will hear the general manager if the season has really changed. Not answering means
+    hold, so nothing else has to happen."""
+    team_id = user_team(save)
+    if not team_id or not enabled(save) or not TALK_FROM <= today[5:10] <= TALK_UNTIL:
+        return None
+    plan = job(save)["plans"].get(_season(save))
+    if not plan or plan.get("talk") or plan.get("result"):
+        return plan.get("talk") if plan else None
+    reading = talk_reading(canonical, save, team_id, plan)
+    if not reading:
+        return None
+    if reading["pace"] >= TALK_PACE:
+        kind, to = "ahead", next_plan(plan, -1)
+    elif reading["pace"] <= -TALK_PACE or reading["star_out"]:
+        kind, to = "behind", next_plan(plan, 1)
+    else:
+        return None
+    if not to or (kind == "ahead" and not plan.get("money_line") and meter(save) >= NOTHING_TO_WIN_METER):
+        return None
+    # A question whose only other answer is "no" is nothing to decide: the talk for being behind comes only when the
+    # owner would agree (looked at again each day of the window, as injuries and the record move).
+    patience = float((plan.get("owner") or {}).get("patience") or 50)
+    if kind == "behind" and not talk_reply(kind, patience, job(save).get("stage") or "secure", reading)[0]:
+        return None
+    talk = {"kind": kind, "offered_on": today, "answer_by": f"{today[:4]}-{TALK_UNTIL}", "from": plan["chosen"],
+            "to": to, "to_label": make_option(to, float(plan.get("expected_wins") or 41))["label"], "reading": reading,
+            "answer": None, "reply": None}
+    plan["talk"] = talk
+    from .save import add_news
+    add_news(save, "owner", f"The owner wants a word about the season ({reading['wins']}-{reading['losses']}).",
+             date_value=today)
+    from .sim_watch import watch_owner_talk
+    watch_owner_talk(save, today)
+    return talk
+
+
+def talk_reply(kind: str, patience: float, stage: str, reading: dict[str, Any]) -> tuple[bool, str]:
+    """The owner's answer to the ask. No dice: patience, the job-security stage and whether injuries explain it."""
+    if kind == "ahead":
+        return True, "Good. I will hold you to it."
+    if stage == "ultimatum":
+        return False, "No. My condition stands."
+    shortfall = max(0.0, -float(reading["pace"]))
+    if reading["star_out"]:
+        return True, f"Agreed. Nobody planned on losing {reading['star_out']}."
+    if shortfall and float(reading["injury_wins"]) >= shortfall / 2:
+        return True, "Agreed. The injuries explain it."
+    if patience >= 60 and stage == "secure":
+        return True, "Agreed. I can be patient with you."
+    if patience < 38:
+        return False, "No. I gave you this roster to win with."
+    if stage == "review":
+        return False, "No. You are already on thin ice."
+    return False, "No. Injuries do not explain this."
+
+
+def looser_line(line: dict[str, Any] | None) -> dict[str, Any] | None:
+    """One step easier: under the tax, then within $10M of it, then no line."""
+    if line and line.get("kind") == "under_tax":
+        return money_line({"spending": "normal"})
+    return None
+
+
+def answer_talk(save: dict[str, Any], ask: bool) -> dict[str, Any]:
+    """Hold the plan, or ask for the one a step away. Asking and being refused costs nothing."""
+    plan = job(save)["plans"].get(_season(save)) if user_team(save) and enabled(save) else None
+    talk = (plan or {}).get("talk")
+    today = str((save.get("state") or {}).get("current_date") or "")
+    if not talk or talk.get("answer") or today > str(talk.get("answer_by") or ""):
+        return {"status": "blocked", "reason": "The owner is not waiting for an answer."}
+    talk["answered_on"] = today
+    if not ask:
+        talk.update(answer="hold", reply="Then we stay the course.")
+    else:
+        patience = float((plan.get("owner") or {}).get("patience") or 50)
+        agreed, reply = talk_reply(talk["kind"], patience, job(save).get("stage") or "secure", talk["reading"])
+        talk.update(answer="yes" if agreed else "no", reply=reply)
+        if agreed:
+            plan["chosen"] = talk["to"]
+            if talk["kind"] == "ahead" and plan.get("money_line"):     # a promise buys room to spend this season
+                talk["money_line_from"] = plan["money_line"]
+                plan["money_line"] = looser_line(plan["money_line"])
+                talk["reply"] += f" {plan['money_line']['label']}." if plan["money_line"] else " Spend what it takes."
+    return {"status": "answered", "talk": talk, "plan": plan}
+
+
+def talk_view(save: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any] | None:
+    """The talk as Home shows it: what the owner thinks, and what each button is worth, said before the click."""
+    talk = plan.get("talk")
+    today = str((save.get("state") or {}).get("current_date") or "")
+    if not talk or today > str(talk.get("answer_by") or ""):
+        return None
+    if talk.get("answer"):
+        return {"answered": True, "line": talk["reply"]}
+    reading = talk["reading"]
+    record = f"{reading['wins']}-{reading['losses']}"
+    lower = lambda label: label[:1].lower() + label[1:]
+    now = make_option(talk["from"], float(plan.get("expected_wins") or 41))["label"]
+    if talk["kind"] == "ahead":
+        line = f"{record}. Better than I expected. How far can this go?"
+        money = plan.get("money_line")
+        if money:
+            after = looser_line(money)
+            prize = f"{after['label']} allowed this season" if after else "No spending limit this season"
+        else:
+            prize = "Worth more if you keep it"
+        ask = {"label": f"Promise: {lower(talk['to_label'])}", "note": f"{prize}. Miss it and your job is less safe."}
+    else:
+        line = (f"{record}, and {reading['star_out']} is out for the year. What do you want to do?" if reading.get("star_out")
+                else f"{record} is well short of what I expected. What do you want to do?")
+        ask = {"label": f"Ask for: {lower(talk['to_label'])}", "note": "Meeting it counts for less."}
+    return {"answered": False, "line": line, "answer_by": talk["answer_by"], "ask": ask,
+            "hold": {"label": f"Keep: {lower(now)}", "note": "Nothing changes."}}
+
+
+def talk_waiting(save: dict[str, Any]) -> bool:
+    plan = job(save)["plans"].get(_season(save)) if user_team(save) and enabled(save) else None
+    view = talk_view(save, plan) if plan else None
+    return bool(view) and not view["answered"]
+
+
+def talk_story(save: dict[str, Any]) -> dict[str, Any] | None:
+    """One line for Storylines once the talk is answered."""
+    plan = job(save)["plans"].get(_season(save)) if user_team(save) and enabled(save) else None
+    talk = (plan or {}).get("talk") or {}
+    if not talk.get("answer"):
+        return None
+    label = talk["to_label"][:1].lower() + talk["to_label"][1:]
+    asked = f"promised to {label}" if talk["kind"] == "ahead" else f"asked to {label} instead"
+    line = {"hold": "You kept the plan after the owner's January talk.",
+            "yes": f"You {asked}, and the owner agreed.",
+            "no": f"You {asked}, and the owner said no."}[talk["answer"]]
+    return {"date": talk.get("answered_on"), "line": line}
+
+
+def costly_favourites(save: dict[str, Any], team_id: str) -> list[dict[str, Any]]:
+    """The favourites still here whose trade would cost something: one who asked to leave costs nothing."""
+    if not team_id or team_id != user_team(save) or not enabled(save):
+        return []
+    from .player_people import asked_to_leave
+    plan = job(save)["plans"].get(_season(save)) or {}
+    moved = save.get("roster_overrides") or {}
+    return [f for f in (plan.get("owner") or {}).get("favourites") or []
+            if moved.get(f["player_id"], team_id) == team_id and not asked_to_leave(save, f["player_id"])]
+
+
+def strong_return(outgoing_value: float, incoming_value: float) -> bool:
+    return outgoing_value > 0 and incoming_value >= STRONG_RETURN * outgoing_value
+
+
+def opening_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """The plan as it stood before any January talk: what an ultimatum asks for."""
+    talk = plan.get("talk") or {}
+    return chosen_option({**plan, "chosen": talk["from"]} if talk.get("answer") == "yes" else plan)
+
+
 # ----------------------------------------------------------------------------------------------- the meter ----
 
 def meter(save: dict[str, Any]) -> float:
@@ -316,7 +522,7 @@ def _restage(save: dict[str, Any], state: dict[str, Any], value: float, today: s
         late = today[5:7] in {"02", "03", "04", "05", "06"} and today[5:] >= "02-01"
         target_season = _next_label(_season(save)) if late or not plan else _season(save)
         expected = float(plan.get("expected_wins") or 41)
-        condition = chosen_option(plan) if plan else make_option("playoffs", expected)
+        condition = opening_plan(plan) if plan else make_option("playoffs", expected)
         if late or condition["id"] == "develop":
             # Judged next season, on a result: what the roster should at least manage.
             pick = "playoffs" if expected >= 42 else "play_in" if expected >= 36 else "wins"
@@ -417,17 +623,32 @@ def season_end(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any
     option = chosen_option(plan)
     difficulty = float(option["difficulty"])
     champion = (save.get("playoff_state") or {}).get("champion_team_id") == team_id
-    if option["id"] == "develop":
-        met = development_met(canonical, save, team_id)
-    else:
-        met = plan_met(save, team_id, option["judged_by"], option["value"])
+    def reached(target: dict[str, Any]) -> bool:
+        if target["id"] == "develop":
+            return development_met(canonical, save, team_id)
+        return plan_met(save, team_id, target["judged_by"], target["value"])
+
+    met = reached(option)
+    talk = plan.get("talk") or {}
+    moved = talk.get("kind") if talk.get("answer") == "yes" else None
+    before = opening_plan(plan)
     if champion:
         delta, words = 30.0, "won the title"
+    elif moved == "behind" and met:
+        delta, words = LOWERED_MET_POINTS, f"met the plan you talked down to ({option['label'].lower()})"
+    elif moved == "ahead" and met:
+        delta, words = 6.0 + 4.0 * difficulty, f"kept your promise ({option['label'].lower()})"
     elif met:
         delta, words = 6.0 + 4.0 * difficulty, f"met the plan ({option['label'].lower()})"
     else:
         # A missed bar costs most when it was a low one; one missed season moves you about one stage.
-        delta, words = -(6.0 + 2.0 * (5.0 - difficulty)), f"missed the plan ({option['label'].lower()})"
+        # The plan missed costs what it is worth. A talk never makes a miss cheaper: a season that also misses the
+        # plan agreed in October costs that plan's (larger or equal) miss.
+        bar = difficulty
+        if moved == "behind" or (moved == "ahead" and not reached(before)):
+            bar = min(difficulty, float(before["difficulty"]))
+        words = "broke your promise" if moved == "ahead" else "missed the plan"
+        delta, words = -(6.0 + 2.0 * (5.0 - bar)), f"{words} ({option['label'].lower()})"
     delta += max(-6.0, min(6.0, 0.4 * gap))
     # One season moves you down at most one stage: from secure you land under review, never straight at the ultimatum.
     floor = REVIEW + 0.5 if meter(save) >= SECURE else 0.0
@@ -507,28 +728,51 @@ def favourite_traded(save: dict[str, Any], player_ids: list[str], outgoing_value
         if asked_to_leave(save, pid):   # he asked out (PLAYERS-AS-PEOPLE design section 9): the owner does not blame you
             move_meter(save, 0.0, f"traded {favs[pid]['name']}, who had asked to leave", "favourite")
             continue
-        if outgoing_value > 0 and incoming_value >= STRONG_RETURN * outgoing_value:
+        if strong_return(outgoing_value, incoming_value):
             move_meter(save, 0.0, f"traded {favs[pid]['name']}, but the return was strong", "favourite")
             continue
         move_meter(save, FAVOURITE_TRADE_POINTS, f"traded the owner's favourite, {favs[pid]['name']}", "favourite")
 
 
-def note_trade(save: dict[str, Any], proposal: dict[str, Any]) -> None:
-    """A trade was applied: if the user's team sent away the owner's favourite, judge the return."""
+def _user_flow(save: dict[str, Any], proposal: dict[str, Any]) -> tuple[list[str], float, float] | None:
+    """The players the user's team sends away in this deal, and what the deal is worth to that team each way."""
     team_id = user_team(save)
-    if not team_id or not enabled(save):
-        return
     from .transactions import trade_team_flows
     try:
         flows = trade_team_flows(proposal.get("proposal") or proposal)
     except Exception:  # noqa: BLE001
-        return
+        return None
     moved = [str(a.get("id")) for tid, outgoing, _ in flows if tid == team_id for a in outgoing if a.get("kind") == "player"]
     if not moved:
-        return
+        return None
     evaluations = proposal.get("evaluations") or (proposal.get("proposal") or {}).get("evaluations") or []
     mine = next((e for e in evaluations if e.get("perspective_team_id") == team_id), {})
-    favourite_traded(save, moved, float(mine.get("outgoing_value") or 0.0), float(mine.get("incoming_value") or 0.0))
+    return moved, float(mine.get("outgoing_value") or 0.0), float(mine.get("incoming_value") or 0.0)
+
+
+def note_trade(save: dict[str, Any], proposal: dict[str, Any]) -> None:
+    """A trade was applied: if the user's team sent away the owner's favourite, judge the return."""
+    if not user_team(save) or not enabled(save):
+        return
+    flow = _user_flow(save, proposal)
+    if flow:
+        favourite_traded(save, *flow)
+
+
+def trade_warnings(save: dict[str, Any], proposal: dict[str, Any]) -> list[dict[str, str]]:
+    """The Trade Room's line for a deal not yet made, on the same judgement ``note_trade`` will make."""
+    if not user_team(save) or not enabled(save):
+        return []
+    favs = {f["player_id"]: f for f in costly_favourites(save, user_team(save))}
+    flow = _user_flow(save, proposal) if favs else None
+    if not flow or strong_return(flow[1], flow[2]):
+        return []
+    return [{"player_id": pid, "name": favs[pid]["name"], "text": favourite_words(favs[pid]["name"])}
+            for pid in flow[0] if pid in favs]
+
+
+def favourite_words(name: str) -> str:
+    return f"{name} is the owner's favourite. Trading them costs job security unless the return is clearly strong."
 
 
 def fire_user(canonical: dict[str, Any], save: dict[str, Any], reason: str) -> dict[str, Any]:
@@ -544,7 +788,17 @@ def status_view(save: dict[str, Any]) -> dict[str, Any]:
     state = job(save)
     value = meter(save)
     plan = state["plans"].get(_season(save))
-    return {"enabled": True, "meter": value, "stage": state.get("stage") or stage_for(value),
+    owner_row = talk = None
+    if plan and user_team(save):
+        favourites_now = costly_favourites(save, user_team(save))
+        who = plan.get("owner") or {}
+        owner_row = {"patience": who.get("patience"), "spending": who.get("spending"),
+                     "favourites": [f["name"] for f in favourites_now]}
+        talk = talk_view(save, plan)
+        if plan.get("ask"):     # "Keep X" names every favourite whose trade costs something
+            names = " and ".join(owner_row["favourites"])
+            plan = {**plan, "ask": {**plan["ask"], "label": f"Keep {names}"} if names else None}
+    return {"owner": owner_row, "talk": talk, "enabled": True, "meter": value, "stage": state.get("stage") or stage_for(value),
             "thresholds": {"secure": SECURE, "review": REVIEW}, "plan": plan, "ultimatum": state.get("ultimatum"),
             "protected": _season(save) <= str(state.get("protected_until") or ""),
             "events": list(reversed(state.get("events") or []))[:20],

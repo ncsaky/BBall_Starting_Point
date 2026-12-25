@@ -24,6 +24,17 @@ class SoakRunnerTests(unittest.TestCase):
         runner.advance_until_phase("free_agency")
         runner.action.assert_called_once_with("advance_re_signing", save_path="isolated.json", team="GSW", mode="open_market", seed=7)
 
+    def test_a_season_confirms_the_deadline_day_and_plays_to_the_end(self):
+        runner = soak.SoakRunner.__new__(soak.SoakRunner)
+        runner.args = SimpleNamespace(team="GSW", seed=7, checkpoint_days=31)
+        runner.payload = {"save_path":"isolated.json"}
+        deadline = engine.trade_deadline_date(2026)
+        runner.load = Mock(side_effect=[{"state":{"current_date":day}} for day in ("2026-10-20", deadline, "2027-04-13")])
+        runner.action = Mock(return_value={})
+        runner.advance_through_schedule(2026)
+        self.assertNotIn("trade_deadline_confirmed", runner.action.call_args_list[0].kwargs)
+        self.assertEqual(runner.action.call_args_list[1].kwargs["trade_deadline_confirmed"], deadline)
+
     def test_blocked_open_market_stops_the_driver_with_a_useful_error(self):
         runner = soak.SoakRunner.__new__(soak.SoakRunner)
         runner.args = SimpleNamespace(team="GSW", seed=7)

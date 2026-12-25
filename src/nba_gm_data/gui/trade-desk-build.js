@@ -8,8 +8,8 @@
   const TD = globalThis.TradeDesk;
   if (!TD) return;
   const {D, kit} = TD;
-  const {capNote, call, st, esc, num, one, signed, clamp, me, label, idOf, calm, handle, teamColor, logo, face, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, offdef, overall, line, outlookSummary, askOutlook, pick, legsOf, builderLegs, forecast, fit, numbersMarkup, set, M} = kit;
-  const B = {kind: "players", sort: "val", dir: -1, drawer: "", tab: "fit", sel: "", menu: "", terms: "", picking: null, busy: "", read: new Map(), wantKey: "", saw: "", order: ["ratings", "contract", "stats", "outlook", "roles", "risk", "size"], off: new Set(["roles", "risk", "size"])};
+  const {capNote, call, st, esc, num, one, signed, clamp, me, label, idOf, calm, handle, teamColor, logo, face, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, role, ties, offdef, overall, line, outlookSummary, askOutlook, pick, legsOf, builderLegs, forecast, fit, numbersMarkup, set, M} = kit;
+  const B = {kind: "players", sort: "val", dir: -1, drawer: "", tab: "fit", sel: "", menu: "", picking: null, busy: "", read: new Map(), wantKey: "", saw: "", order: ["ratings", "contract", "stats", "outlook", "roles", "risk", "size"], off: new Set(["roles", "risk", "size"])};
   try { const kept = JSON.parse(localStorage.getItem("trade-desk-columns") || "null"); if (kept) { const known = B.order; B.order = [...kept.order.filter((x) => known.includes(x)), ...known.filter((x) => !kept.order.includes(x))]; B.off = new Set(kept.off); } } catch { /* storage off */ }
   const keepColumns = () => { try { localStorage.setItem("trade-desk-columns", JSON.stringify({order: B.order, off: [...B.off]})); } catch { /* storage off */ } };
   const paint = () => TD.repaint();
@@ -19,7 +19,6 @@
   const texts = (value) => (typeof value === "string" ? value : call("textValue", value) || "");
 
   // ------------------------------------------------------------------ the columns
-  const role = (key) => { const [name] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [key]; return name || ""; };
   const stat = (key, name, width, title, digits = 1) => ({key, name, width, title, read: (a) => (num(a.gp ?? a.games) ? line(a)[key] : null), cell: (a, v) => (v === null ? "—" : v.toFixed(digits))});
   const ahead = (key, name, title, field) => ({key, name, width: 46, title, read: (a) => num(outlookSummary(a)?.[field]), cell: (a, v) => (field === "peakAge" ? (v === null ? "—" : Math.floor(v)) : rating(v))});
   const GROUPS = {
@@ -78,7 +77,6 @@
     const h = (c) => `<button class="${c.key} ${c.text ? "tx" : ""} ${B.sort === c.key ? "on" : ""}" data-act="sort" data-key="${c.key}" data-text="${c.text ? 1 : ""}" ${c.title ? `title="${esc(c.title)}"` : ""}>${c.name}${B.sort === c.key ? `<u>${B.dir < 0 ? "▼" : "▲"}</u>` : ""}</button>`;
     const salary = (a) => { const e = options?.entries?.get(idOf(a)); if (!e || chosen.has(idOf(a))) return ""; const match = !e.remove && options.singles > 0 && e.preview.fits; return match || (e.partners.length && options.pairMarks) ? `<em class="fits" title="${esc(match ? "Salaries fit with him in the deal" : `Salaries fit with him and ${e.partners.map((p) => p.name).join(" or ")}`)}">${match ? "$" : "$2"}</em>` : ""; };
     const want = (a) => { const m = call("tradeWantMark", r.side, a); return m ? `<em class="want" title="${esc(m.title)}">✓</em>` : ""; };
-    const ties = (a) => (a.ties || []).length ? `<em class="${a.ties.some((t) => t.kind === "bad") ? "bad" : "good"}" title="${esc(a.ties.map((t) => t.text).join(". "))}">${a.ties.some((t) => t.kind === "bad") ? "ϟ" : "♥"}</em>` : "";
     const cell = (c, a) => `<span class="${c.key} ${c.text ? "tx" : ""}">${c.cell(a, c.read(a))}</span>`;
     return `<div class="tb" style="${grid}"><div class="gh"><span style="grid-column:span 6"></span>${groups.map((g) => `<span></span><span style="grid-column:span ${g.cols.length}">${g.name}</span>`).join("")}</div><div class="th2"><span></span><span></span>${FIXED.map(h).join("")}${groups.map((g) => `<span></span>${g.cols.map(h).join("")}`).join("")}</div>${sorted.map((a) => {
       const id = idOf(a), v = num(a.trade_value);
@@ -262,14 +260,6 @@
     if (B.wantKey !== key && all[1]?.payload?.assets) { B.wantKey = key; Promise.resolve(call("refreshTradeWantHighlights")).then(() => TD.redraw()); }
     if (fresh) globalThis.TradeOffer?.active?.();
   }
-  function popups() {
-    const s = st(), html = B.terms && s.tradePickTermsFor === B.terms ? call("tradePickTermsPopover") : "", open = D.host.querySelector(":scope > .tdk-pop[data-terms]");
-    if (!html) { B.terms = ""; open?.remove(); return; }
-    const box = open || Object.assign(document.createElement("div"), {className: "tdk-pop"});
-    box.dataset.terms = "1"; box.innerHTML = html;
-    if (!open) D.host.append(box);
-    call("wireTradePickTermsPopover", box); call("wireTradePickTerms", box);
-  }
 
   // ------------------------------------------------------------------ what the buttons do
   async function waitFor(kind, task) {
@@ -303,7 +293,7 @@
     if (name === "drawer") { B.drawer = b.dataset.to; return paint(); }
     if (name === "dtab") { B.tab = b.dataset.tab; return paint(); }
     if (name === "who") { B.sel = b.dataset.id; return paint(); }
-    if (name === "terms") { B.terms = s.tradePickTermsFor = b.dataset.id; return paint(); }
+    if (name === "terms") return TD.openTerms(b.dataset.id);
     if (name === "elsewhere") return elsewhere(b.dataset.id);
     if (name === "undo") return helper().querySelector(".th-undo")?.click();
     if (name === "years") { const box = helper(); return TD.layer((host) => { host.append(...box.childNodes); host.querySelector(".tr-terms-pop").addEventListener("click", (e) => { if (e.target.classList.contains("tr-terms-pop")) e.target.remove(); }); host.querySelector(".th-open").click(); }); }
@@ -329,7 +319,6 @@
   D.views.builder = {
     head, draw, foot, legs: builderLegs, act,
     leave() { B.menu = ""; B.picking = null; },
-    after: popups,
     change(event) {
       const t = event.target, d = t.dataset || {};
       if ("partner" in d) return handle(call("setTradeWorkspaceTeam", t.value));

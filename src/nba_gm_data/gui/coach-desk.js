@@ -246,15 +246,29 @@
       if (e.target === dlg && !dlg.matches(':hover')) return dlg.close();
       if (e.target.matches("[data-cd-sort]")) sort(e.target);
     });
-    const data = await load(dlg, {staff_id: staffId});
-    if (!data) return;
+    // A candidate's plan has a switch: everyone healthy, or without your best player. Nothing is saved.
+    const show = async without => {
+      const data = await load(dlg, {staff_id: staffId, ...(without ? {without: true} : {})});
+      if (data) paint(data);
+    };
+    dlg.addEventListener("click", e => {
+      const choice = e.target.closest("[data-cd-without]");
+      if (choice && choice.getAttribute("aria-pressed") !== "true") show(choice.dataset.cdWithout === "1");
+    }, true);
+    const paint = data => {
     dlg.querySelector("#cd-heading").textContent = data.coach.name;
     const own = data.coach.current;
     const from = own ? "yours" : "current";
     const labels = own ? ["Yours", "His"] : [short(data.current_name) || "Now", short(data.coach.name)];
     const players = own ? data.players : data.players.map(p => ({...p}));
-    dlg.querySelector(".cd-content").innerHTML = '<section>' + why(data, from, "coach") + table(players, from, "coach", labels) +
-      '<small>Changes with health and trades.</small></section>';
+    const choice = (value, label) => '<button type="button" data-cd-without="' + value + '" aria-pressed="' +
+      (data.without === Boolean(value)) + '">' + esc(label) + '</button>';
+    const switcher = data.best_player ? '<div class="cd-switch" role="group" aria-label="Who is available">' +
+      choice(0, "Everyone healthy") + choice(1, "Without " + data.best_player) + '</div>' : '';
+    dlg.querySelector(".cd-content").innerHTML = '<section>' + switcher + (data.without ? '' : why(data, from, "coach")) +
+      table(players, from, "coach", labels) + '<small>Changes with health and trades.</small></section>';
+    };
+    await show(false);
   }
   const compareButton = staffId => '<button type="button" class="cd-compare" data-coach-compare="' + esc(staffId) + '">How would he play my roster?</button>';
   globalThis.document?.addEventListener("click", e => {

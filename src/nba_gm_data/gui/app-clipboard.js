@@ -92,6 +92,7 @@ function seasonalClipboardCards(dashboard) {
     cutdown: [["decision", ".required-decision-workspace, .cutdown-workspace", "Roster Cutdown - Required"]],
     playoffs: [
       ["bracket", ".phase-bracket-shell", "Playoff Bracket"],
+      ["matchup", ".playoff-matchup", "Next Matchup"],
       ["leaders", ".phase-leaders-panel", "Playoff Stats"],
       ["injuries", ".playoff-injuries-panel", "Playoff Injuries"],
     ],
@@ -141,7 +142,7 @@ function seasonalClipboardCards(dashboard) {
     // sim for the free-agent cards alone (pass 3, 2026-12-14).
     const measurements = definitions.map(([name, selector, title]) => {
       const panel = seed.querySelector(selector);
-      const sized = `${phase}-${name}` in CLIPBOARD_FIXED_CARD_SIZES || (phase === "playoffs" && name === "bracket") || (phase === "draft" && name === "lottery");
+      const sized = `${phase}-${name}` in CLIPBOARD_FIXED_CARD_SIZES || (phase === "playoffs" && (name === "bracket" || name === "matchup")) || (phase === "draft" && name === "lottery");
       const rect = sized ? null : panel?.getBoundingClientRect();
       return {name, title, panel, width:Math.max(100, rect?.width || 320), height:Math.max(40, rect?.height || 240)};
     });
@@ -783,6 +784,7 @@ function wireFreeAgencyBuilderPanel(panel) {
     fill("verdict", freeAgencyVerdictMarkup(preview));
     fill("cap", freeAgencyCapTableMarkup(preview));
     fill("pay", freeAgencyPayMarkup(preview, player.offer_sheet?.blocked_reason));
+    fill("capnote", freeAgencySignNoteMarkup(preview));
     fill("floor", freeAgencyFloorMarkup(player, preview));
     const foot = panel.querySelector("[data-fa-offer-foot]");
     const { exclusive, open } = freeAgencyRoomState(room);

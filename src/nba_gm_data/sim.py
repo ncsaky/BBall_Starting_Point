@@ -1145,9 +1145,11 @@ def pinned_game_pool(canonical: dict[str, Any], pool: list[dict[str, Any]], team
     Both engines call it right after the return ramp. Without numbers for this game the pool is returned untouched (no
     random draws either way)."""
     entry = (canonical.get("_next_game_pins") or {}).get(team_id)
-    if not entry or str(entry.get("game_id")) != str(game_id) or not entry.get("pins"):
+    if not entry or not entry.get("pins"):
         return pool
-    from .rotation_plans import pinned_pool
+    from .rotation_plans import is_for_game, pinned_pool
+    if not is_for_game(entry, game_id):
+        return pool
     return pinned_pool(pool, entry["pins"])
 
 

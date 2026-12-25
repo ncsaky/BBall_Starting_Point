@@ -39,6 +39,7 @@ MODEL_KEY = "_ratings_model"
 # as in the legacy ratings (median over real players), so both rating sets develop at the size the growth model
 # was tuned for. Measured by scripts/research/prospect_realism_routing.py.
 GRADE_POINTS_PER_TRAIT_POINT = 0.41
+STRENGTH_FOCUS_KEY = "strength"   # grade points of P08 from a body focus (training_focus.py)
 # Each input moves by its own league spread (DEV-CURVE, 2026-11-21). The constant above is the step for an input with
 # the reference spread (the median technique grade's); an input with half that spread moves half as far. Physical
 # capacity grades (conditioning, recovery, agility, speed) have a league spread of about 3-5 grade points against about
@@ -527,6 +528,11 @@ def route_trait_deltas(inputs: Mapping[str, Any], trait_deltas: Mapping[str, flo
             out[input_id] = step.get(input_id, GRADE_POINTS_PER_TRAIT_POINT * JUMP_CM_PER_GRADE_POINT[input_id]) * delta
         elif _grade_field(input_id, inputs.get(input_id)):
             out[input_id] = step.get(input_id, GRADE_POINTS_PER_TRAIT_POINT) * delta
+    # PASS87: strength worked on directly by a body-focused player (training_focus), in its own grade points. No
+    # development event carries this key without a focus.
+    strength = float(trait_deltas.get(STRENGTH_FOCUS_KEY) or 0.0)
+    if strength and _grade_field("P08", inputs.get("P08")):
+        out["P08"] = out.get("P08", 0.0) + strength
     involvement = _involvement_delta(inputs, out)
     if involvement:
         out["T08"] = involvement

@@ -34,7 +34,10 @@ TRAIT_HELP = {
 
 
 def displayed_staff_grade(staff):
-    """Match the existing staff-list grade without changing simulation formulas."""
+    """The one grade every screen shows (staff.shown_grade); short records without traits keep their stored one."""
+    if staff.get('skill_traits'):
+        from .staff import shown_grade
+        return shown_grade(staff)
     for key in ('grade', 'rating', 'overall', 'staff_grade', 'reputation_grade_target'):
         if isinstance(staff.get(key), (int, float)) and isfinite(staff[key]):
             return float(staff[key])
@@ -61,7 +64,8 @@ def league_grade_spreads(league_staff):
     among the staff teams employ (the coach card's range graph; Home's staff cells draw the middle half)."""
     grades = {}
     for row in league_staff:
-        row = with_star_workload(row)
+        from .staff import as_seen
+        row = with_star_workload(as_seen(row))
         role = row.get('slot') or row.get('role')
         grade = displayed_staff_grade(row)
         if role and grade is not None and row.get('team_id') and row.get('market_status') not in {'fired', 'free_agent'}:
@@ -74,8 +78,9 @@ def league_grade_spreads(league_staff):
 
 
 def coach_card_details(staff, league_staff):
-    staff = with_star_workload(staff)
-    league_staff = [with_star_workload(row) for row in league_staff]
+    from .staff import as_seen
+    staff = with_star_workload(as_seen(staff))
+    league_staff = [with_star_workload(as_seen(row)) for row in league_staff]
     role = staff.get('slot') or staff.get('role')
     peers = [row for row in league_staff if (row.get('slot') or row.get('role')) == role
              and row.get('team_id') and row.get('market_status') not in {'fired', 'free_agent'}]

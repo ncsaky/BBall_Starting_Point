@@ -76,13 +76,15 @@
       return `<button type="button" data-dashboard-player-card="${esc(friend.id)}" title="${esc(tip)}">${logo ? `<img src="${esc(logo)}" alt="${esc(friend.team_abbrev)}">` : ""}<span class="px-lk">${esc(surname(friend.name))}</span>${logo ? "" : `<small>${esc(friend.team_abbrev || "FA")}</small>`}</button>`;
     }).join("")}</p>`;
   }
-  // What is going on with him today, on one line: hurt, unhappy, wants a trade. Nothing when all is well.
+  // What is going on with him today, on one line: hurt, unhappy, wants a trade, what he is working on, your scouting
+  // lead's call. Nothing when there is nothing to say.
   function news(detail) {
     // The games left are the number by his name; the full line stays on hover.
     const injury = (g.PlayerBanner?.injury?.(detail) || "").replace(/ \(about \d+ games?\)(<\/span><\/p>)/, "$1");
     const mood = detail.mood?.word ? `<span class="px-mood is-${esc(detail.mood.stage || "content")}">${esc(detail.mood.word)}${detail.mood.reason || detail.mood.note ? ` · ${esc(detail.mood.reason || detail.mood.note)}` : ""}</span>` : "";
     const wish = detail.wish?.text ? `<span class="px-wish">Wants a trade to ${esc(detail.wish.text)}</span>` : "";
-    return injury || mood || wish ? `<div class="px-news">${injury}${mood}${wish}</div>` : "";
+    const work = `${call("trainingLine", detail.training) || ""}${call("scoutCallLine", detail.scout_call) || ""}`;
+    return injury || mood || wish || work ? `<div class="px-news">${injury}${mood}${wish}${work}</div>` : "";
   }
   function role(detail, side) {
     const key = detail.inputs_profile?.coach?.[side === "off" ? "primary_off_role" : "primary_def_role"];
@@ -349,10 +351,10 @@
       const sideways = Math.abs(event.deltaX) >= Math.abs(event.deltaY) || event.ctrlKey;
       if (!sideways && (strip.querySelector(".is-scroll-on") || listUnder(event.target))) return;
       event.stopImmediatePropagation();
-      if (sideways || (strip.scrollHeight > strip.clientHeight + 3 && !event.shiftKey)) return;
-      const before = strip.scrollLeft;
-      strip.scrollLeft += event.deltaMode ? event.deltaY * 32 : event.deltaY;
-      if (strip.scrollLeft !== before) event.preventDefault();
+      if (sideways) return;
+      const way = strip.scrollHeight > strip.clientHeight + 3 && !event.shiftKey ? "scrollTop" : "scrollLeft", before = strip[way];
+      strip[way] += event.deltaMode ? event.deltaY * 32 : event.deltaY;
+      if (strip[way] !== before) event.preventDefault();
     }, {passive: false});
     g.CardPages?.wireStrip?.(strip);
 
@@ -463,5 +465,5 @@
     }
   }
 
-  g.PlayerStrip = {on, body, shell, wire, bar, health, fitBody, outlookChart, markBar, brief};
+  g.PlayerStrip = {on, body, shell, wire, bar, health, fitBody, outlookChart, markBar, brief, teamColor};
 })();

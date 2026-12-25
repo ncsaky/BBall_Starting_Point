@@ -36,7 +36,7 @@ NEAR_LEGAL_FULL = 6         # full "as if legal" checks one search spends at mos
 # What the rule texts of trade_legality say, by the kind of rule (lower case). Anything else is not near-legal.
 FIXABLE = (
     ("salary", ("incoming salary exceeds practical matching tolerance",)),
-    ("apron", ("hard-cap/apron guardrail", "is hard-capped at", "without room under its hard cap", "hard-cap overage")),
+    ("apron", ("can't take back more salary than it sends", "is hard-capped at", "without room under its hard cap", "hard-cap overage")),
     ("roster", ("roster hard maximum", "roster minimum")),
     # A swap right sent without either of its picks is left out: the search adds swap rights as filler, and its only
     # fix is reshuffling picks (the pick padding the user does not want), not a deal worth showing.

@@ -1,0 +1,87 @@
+diff --git a/docs/agents/tasks/palate-trade-lists.md b/docs/agents/tasks/palate-trade-lists.md
+index d02e432c..18cc6aa1 100644
+--- a/docs/agents/tasks/palate-trade-lists.md
++++ b/docs/agents/tasks/palate-trade-lists.md
+@@ -19,4 +19,6 @@ Progress: 6/6 - checked and handed over as a patch on `day-all-4.patch`, the Tra
+ - The want form is a panel on the right; the list stays in view.
+ - The payroll chart stays beside the block and is hidden on Wants.
+ 
++**Also in this patch (the coordinator's ask):** a prospect's College page in line with the player card (`player-strip.css` only): Per game / Advanced as underlined words, the outlook as one row without boxes, Plays like as the Closest players tiles with the playstyle kept.
++
+ **Tests:** `tests/trade_desk_lists.test.cjs`, plus the older `team_wants`, `team_block_quick_pass4` and `trade_desk_*`.
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index d95ceece..371ee0f1 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -36,7 +36,7 @@
+     <link rel="stylesheet" href="/team-identity.css?v=identity6" />
+     <link rel="stylesheet" href="/trade-market.css?v=polish-d28" />
+     <link rel="stylesheet" href="/player-page.css?v=p6-polish3" />
+-    <link rel="stylesheet" href="/player-strip.css?v=tk2">
++    <link rel="stylesheet" href="/player-strip.css?v=list11">
+     <link rel="stylesheet" href="/trade-desk-frame.css?v=list8">
+     <link rel="stylesheet" href="/team-floor.css?v=floor3">
+     <link rel="stylesheet" href="/player-compare.css?v=uin1211162023" />
+diff --git a/src/nba_gm_data/gui/player-strip.css b/src/nba_gm_data/gui/player-strip.css
+index 1562b240..05fe44e8 100644
+--- a/src/nba_gm_data/gui/player-strip.css
++++ b/src/nba_gm_data/gui/player-strip.css
+@@ -318,6 +318,32 @@ button.px-gh:hover > b { text-decoration: underline !important; text-underline-o
+ 
+ .px-strip > .px-college { width: max(calc(var(--px-w, 1400px) - 52px), 1100px) !important; min-height: 470px !important; contain: size !important; }
+ .px-college > .px-legacy { width: 100% !important; height: 100% !important; overflow-y: auto !important; box-sizing: border-box !important; padding: 10px 15px !important; background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
++/* A prospect's College page: Per game / Advanced as underlined words; the outlook as one row under its headings, no boxes;
++   Plays like as the same picture tiles as Closest players on a player's card, with the playstyle kept. */
++.px-college .season-view-tabs { display: inline-flex !important; gap: 18px !important; padding: 0 !important; margin-left: 22px !important; background: none !important; border: 0 !important; box-shadow: none !important; }
++.px-college .season-view-tabs > button { min-height: 28px !important; height: 28px !important; padding: 0 !important; background: none !important; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important; box-shadow: none !important; color: #d3d3d9 !important; font-size: 15px !important; font-weight: var(--gm-card-weight-mid) !important; }
++.px-college .season-view-tabs > button:is([aria-selected="true"], :hover) { background: none !important; color: #fff !important; }
++.px-college .season-view-tabs > button[aria-selected="true"] { border-bottom-color: #fff !important; }
++.px-college .prospect-outlook-line { gap: 0 !important; margin-top: 16px !important; }
++.px-college .prospect-outlook-line > header { padding: 0 8px !important; }
++.px-college .prospect-outlook-grid { gap: 0 !important; }
++.px-college .prospect-outlook-grid > span { min-height: 74px !important; margin: 0 !important; padding: 0 12px 8px !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; display: grid !important; align-content: start !important; justify-items: stretch !important; gap: 9px !important; }
++.px-college .prospect-outlook-grid > span > strong { width: 100% !important; justify-self: stretch !important; }
++.px-college .prospect-outlook-grid > span > small { display: block !important; width: auto !important; justify-self: stretch !important; margin: 0 -12px !important; line-height: 27px !important; border-bottom: 1px solid rgba(255,255,255,.45) !important; color: #c4c4cc !important; font-size: 13.5px !important; font-weight: var(--gm-card-weight-mid) !important; text-align: center !important; }
++.px-college .prospect-outlook-grid > span + span { border-left: 1px solid rgba(255,255,255,.1) !important; }
++.px-college > .px-legacy > .pc-plays-like { max-width: 640px !important; margin-top: 16px !important; }
++.px-college .pc-plays-like > h4 { padding: 0 8px !important; margin: 0 !important; line-height: 32px !important; color: #fff !important; font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; letter-spacing: -.3px !important; border-bottom: 1px solid rgba(255,255,255,.45) !important; }
++.px-college .pb-closest-body { margin-top: 9px !important; padding: 0 !important; border: 0 !important; }
++.px-college .pb-closest-list { margin: 0 !important; padding: 0 !important; border: 0 !important; display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
++.px-college .pb-closest-player { position: relative !important; width: 100% !important; height: 132px !important; min-height: 0 !important; display: flex !important; align-items: flex-end !important; padding: 0 10px 7px !important; background: linear-gradient(#34343a, #1d1d21) !important; border: 0 !important; border-radius: 3px !important; box-shadow: none !important; overflow: hidden !important; text-align: left !important; text-shadow: 0 1px 4px #000 !important; }
++.px-college .pb-closest-player:hover { background: #4a4a52 !important; }
++.px-college .pb-closest-player::after { content: "" !important; position: absolute !important; inset: 40% 0 0 !important; background: linear-gradient(transparent, rgba(0,0,0,.88)) !important; }
++.px-college .pb-closest-shot, .px-college .pb-closest-shot .player-headshot-frame { display: contents !important; }
++.px-college .pb-closest-face { position: absolute !important; bottom: 0 !important; left: auto !important; right: 50% !important; transform: translateX(50%) !important; height: 88% !important; width: auto !important; max-width: none !important; background: none !important; border-radius: 0 !important; }
++.px-college .pb-closest-team { position: absolute !important; top: 7px !important; right: 7px !important; bottom: auto !important; left: auto !important; width: 22px !important; height: 22px !important; object-fit: contain !important; }
++.px-college .pb-closest-text { position: absolute !important; left: 10px !important; right: 10px !important; bottom: 7px !important; z-index: 1 !important; display: block !important; }
++.px-college .pb-closest-text b { display: block !important; font-size: 15px !important; line-height: 19px !important; font-weight: var(--gm-card-weight-strong) !important; }
++.px-college .pb-closest-text small { display: block !important; font-size: 13.5px !important; line-height: 17px !important; color: #d3d3d9 !important; white-space: normal !important; }
+ 
+ @media (min-width: 1501px) { .px-pn.is-pass > .px-key { display: none !important; } }
+ @media (max-width: 1500px) {
+@@ -338,6 +364,8 @@ button.px-gh:hover > b { text-decoration: underline !important; text-underline-o
+    talks-page.css). */
+ @media (max-width: 1360px), (max-height: 800px) { .px-first:not(:has(.tk)) > * { zoom: .8 !important; } }
+ /* A short window: the talks keep a workable height, and the strip moves down a little under the player bar. */
+-@media (max-height: 800px) { .px-strip.px-strip { --rh: 27px; } .px-strip > .px-first:has(.tk) { min-height: 548px !important; } }
++@media (max-height: 800px) { .px-strip.px-strip { --rh: 27px; } .px-strip > .px-first:has(.tk) { min-height: 548px !important; }
++  .px-college .prospect-outlook-line, .px-college > .px-legacy > .pc-plays-like { margin-top: 6px !important; } .px-college .prospect-outlook-grid > span { min-height: 66px !important; } .px-college .pc-plays-like > h4 { line-height: 27px !important; } .px-college .pb-closest-body { margin-top: 7px !important; }
++  .px-college .pb-closest-player { height: 56px !important; } .px-college .pb-closest-face { height: 96% !important; right: 34px !important; transform: none !important; } }
+ @media (prefers-reduced-motion: reduce) { .px-mk { transition: none !important; } .px-rg .pc4-rg > .pc4-rg-dot { transform: none !important; transition: none !important; } }
+ }
+diff --git a/tests/trade_desk_lists.test.cjs b/tests/trade_desk_lists.test.cjs
+index ad9c8d3a..82fbe39c 100644
+--- a/tests/trade_desk_lists.test.cjs
++++ b/tests/trade_desk_lists.test.cjs
+@@ -91,3 +91,11 @@ test('no style name of these two pages is one the rest of the room uses', () =>
+   const rest = names(css.slice(0, at) + css.slice(end)), shared = ['.rw', '.hr', '.ros', '.rh', '.ls', '.wide', '.val', '.nm', '.sel', '.lg', '.ln', '.el', '.pk', '.pt2', '.tp', '.bx2', '.ice', '.can'];
+   assert.deepEqual([...names(css.slice(at, end))].filter((name) => rest.has(name) && !shared.includes(name)), []);
+ });
++
++test('a prospect’s College page has no pill toggle and no boxes, and keeps the playstyles', () => {
++  const css = read('player-strip.css');
++  assert.match(css, /\.px-college \.season-view-tabs > button\[aria-selected="true"\] \{ border-bottom-color: #fff !important; \}/);
++  assert.match(css, /\.px-college \.prospect-outlook-grid > span \{[^}]*background: none !important; border: 0 !important;/);
++  assert.match(css, /\.px-college \.pb-closest-text small \{ display: block !important;/);
++  assert.doesNotMatch(css.replace(/\/\*[^]*?\*\//g, ''), /gm-card-weight-medium/, 'a weight that does not exist');
++});

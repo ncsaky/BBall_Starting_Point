@@ -508,7 +508,7 @@ html[data-layout="pages"] body.unified-terminal-ui .content:has(.season-command-
    its first press (Dec 7: sliders, boxes, menus, contract figures; the DIRECT list in card-pages.js) keeps the pointer,
    so the veil gives way there. Pass 3. */
 .is-veiled { pointer-events: none; }
-.is-veiled :is(input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal) { pointer-events: auto; }
+.is-veiled :is(input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal, [data-fa-edge] button, [data-fa-renounce]) { pointer-events: auto; }
 :is(.pages-full-holder.is-strip, .player-page-strip):has(.is-veiled) { cursor: pointer; }
 @keyframes scroll-veil-in { from { opacity: 0; } to { opacity: 1; } }
 

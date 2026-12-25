@@ -291,7 +291,7 @@ class RankingTests(unittest.TestCase):
         ]
         changes = coaching_changes(events, "2026-07-01")
         self.assertEqual([(c["team_id"], (c["fire"] or {}).get("details", {}).get("staff_name"), (c["hire"] or {}).get("details", {}).get("staff_name"))
-                          for c in changes], [("t1", "Old", "New"), ("t3", "Gone", None), ("t2", None, "Coord")])
+                          for c in changes], [("t1", "Old", "New"), ("t3", "Gone", None)])
         self.assertAlmostEqual(changes[0]["importance"], 1.14)
 
 

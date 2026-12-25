@@ -512,7 +512,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         cap_rows.append({"season": str(row.get("season") or "")[2:], "payroll": row.get("salary_total_millions"),
                          "salary": float(row.get("player_salary_millions") or 0.0) or None,
                          "taxRoom": row.get("tax_space_millions")})
-    return {
+    facts = {
         "player_id": player_id, "team_id": team_id, "team_abbrev": team.get("abbrev"), "name": candidate.get("name") or player.get("name"),
         "headshot": player.get("headshot_url") or "", "age": age, "ask": ask,
         "market": float(candidate.get("extension_market_millions") or 0.0) or ask,
@@ -542,6 +542,10 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
                     "asked": asked, "comparables": comparables, "also": also, "replacement": face(replacement),
                     "capRows": cap_rows},
     }
+    from .talk_reasons import reason, staying_counts_less
+    facts["staying_counts_less"] = (not facts["max_deal"]) and staying_counts_less(active, save, player, team, preferred, pull)
+    facts["why"] = reason(save, facts, today)
+    return facts
 
 
 def trade_interest_teams(save: dict[str, Any], teams: dict[str, Any], team_id: str, player_id: str, *,
@@ -636,6 +640,12 @@ def _talks_seed(facts: dict[str, Any], season: int, attempt: int) -> tuple:
     return ("talks", facts.get("seed"), facts["player_id"], facts["team_id"], season, attempt)
 
 
+def range_position(seed: Any, player_id: str, team_id: str, today: str, attempt: int = 1) -> float:
+    """Where his number sits in the range he is shown: the same draw his talks record makes."""
+    key = _talks_seed({"seed": int(seed), "player_id": player_id, "team_id": team_id}, season_start_year(today), attempt)
+    return POSITION_LOW + (POSITION_HIGH - POSITION_LOW) * _unit(*key, "position")
+
+
 def band(number: float, ask: float, width_share: float, position: float) -> tuple[float, float]:
     """The range around his number: ``width_share`` of his ask (or of his number when that is larger) wide, his number
     ``position`` of the way up."""
@@ -690,6 +700,7 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
                 + float(facts.get("place_patience") or 0.0))   # the team's name as a place to play (team_place)
     patience = round(_clamp(patience, 40.0, 95.0), 3)   # he never starts Short (the one-warning rule)
     return {
+        "why": facts.get("why"),   # PASS14: the stored reason behind these numbers (talk_reasons)
         "kind": facts.get("kind") or "extension", "position": position, "width": base_width * width_factor,
         "not_today": not_today, "market_day": facts.get("market_day"), "calendar_end": facts.get("calendar_end"),
         "refreshed_on": today if market is not None else None, "rivals_seen": list(facts.get("rival_team_ids") or []),
@@ -2336,6 +2347,17 @@ def _terms_view(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, 
     return out
 
 
+def _why_line(record: dict[str, Any], facts: dict[str, Any], status: str) -> str | None:
+    """PASS14: the line shown while there is still a talk to have. A talk that will not happen already says why, and a
+    line about the relationship goes when the relationship is back to ordinary."""
+    why = record.get("why")
+    if not why or status in {"over", "signed"} or record.get("waits_for_free_agency"):
+        return None
+    if why.get("about") == "relationship" and not (facts.get("relationship") or facts.get("relationship_broken")):
+        return None
+    return why["text"]
+
+
 def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save: dict[str, Any] | None = None) -> dict[str, Any]:
     """The `talks` object the screen renders (gui/contract-talks.js). The only thing the room action returns: it
     holds the shown range, the patience word and real events, never his number or his patience value."""
@@ -2410,6 +2432,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "leverageNotes": [list(n) for n in facts.get("leverage_notes") or []],
         "interested": list(record.get("interested") or []),
         "mood": mood,
+        "why": _why_line(record, facts, status),
         "moodAt": round(mood_spot(patience), 1),
         "headline": headline,
         "thread": [{k: v for k, v in entry.items() if k != "date"} for entry in record.get("thread") or []],

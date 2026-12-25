@@ -688,7 +688,8 @@ def simulate_health(
     }
 
 
-def advance_development(canonical: dict[str, Any] | Any, month: str, seed: int = 1) -> dict[str, Any]:
+def advance_development(canonical: dict[str, Any] | Any, month: str, seed: int = 1,
+                        projects: dict[str, str] | None = None) -> dict[str, Any]:
     # This function only reads its input. Avoid recursively copying every trait
     # and accumulated note on each monthly development checkpoint.
     canonical = canonical if isinstance(canonical, dict) else to_plain(canonical)
@@ -714,13 +715,24 @@ def advance_development(canonical: dict[str, Any] | Any, month: str, seed: int =
         health_drag = development_health_drag(state)
         deltas: dict[str, float] = {}
         focus = development_trait_focus(player, staff, traits.get(player["id"], {}), seed, month, curve=curve)
+        # PASS87: a training project (your own players only) moves some of this month's growth into one area.
+        project = (projects or {}).get(player["id"]) if inputs_model else None
+        raw: dict[str, float] = {}
+        expected: dict[str, float] = {}
         for trait_key in DEVELOPMENT_TRAITS:
             current = float(traits.get(player["id"], {}).get(trait_key, {}).get("value", 50.0))
             trait_context = (traits.get(player["id"], {}).get(trait_key, {}).get("components") or {}).get("career_capacity")
             delta = monthly_trait_delta(player, trait_key, current, age, minutes, staff, health_drag, seed, month, float(focus.get(trait_key, 0.32)), trait_context,
                                         season_volatility=volatility, stored_bound=stored_bound, curve=curve)
+            if project:
+                raw[trait_key] = delta
+                expected[trait_key] = monthly_trait_delta(
+                    player, trait_key, current, age, minutes, staff, health_drag, seed, month,
+                    float(focus.get(trait_key, 0.32)), trait_context, expected=True, curve=curve)
             if abs(delta) >= 0.015:
                 deltas[trait_key] = round(delta, 3)
+        if project:
+            deltas = focused_deltas(canonical, player, project, raw, expected)
         # An evaluated plateau is still a processed player-month. Keep the
         # sparse delta threshold, but do not make it look like a skipped month.
         event = DevelopmentEvent(
@@ -751,6 +763,23 @@ def advance_development(canonical: dict[str, Any] | Any, month: str, seed: int =
         "events": sorted(events, key=lambda item: (str(item.get("team_id") or ""), str(item.get("player_id") or ""))),
         "summary": development_summary(events),
     }
+
+
+def focused_deltas(canonical: dict[str, Any], player: dict[str, Any], project: str, raw: dict[str, float],
+                   expected: dict[str, float]) -> dict[str, float]:
+    """A focused player's month: the ordinary changes plus the project's move (training_focus.shift)."""
+    from . import training_focus
+    from .ratings_model import MODEL_KEY, _player_base_inputs
+
+    base = _player_base_inputs(canonical[MODEL_KEY], player["id"])
+    if base is None:
+        return {key: round(value, 3) for key, value in raw.items() if abs(value) >= 0.015}
+    weights = training_focus.overall_weights(canonical, player)
+    move = training_focus.shift(training_focus.focus_traits(project, player), expected, weights,
+                                training_focus.strength_per_point(base), body=project == "body",
+                                share=training_focus.MOVED_SHARE[project])
+    total = {key: raw.get(key, 0.0) + move.get(key, 0.0) for key in {*raw, *move}}
+    return {key: round(value, 3) for key, value in total.items() if abs(value) >= 0.0005}
 
 
 _EVENTS_BY_PLAYER: dict[str, Any] = {}

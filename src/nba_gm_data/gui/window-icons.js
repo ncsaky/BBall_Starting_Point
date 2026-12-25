@@ -23,6 +23,7 @@
 
   // Drawings (24 x 24, stroke only unless a shape sets fill="currentColor").
   const GLYPHS = {
+    faceoff: '<circle cx="6.5" cy="8" r="3"/><circle cx="17.5" cy="8" r="3"/><path d="M2 20a4.5 4.5 0 0 1 9 0M13 20a4.5 4.5 0 0 1 9 0M12 4v16"/>',
     staff_group: '<circle cx="12" cy="7" r="3"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><circle cx="4.5" cy="10" r="2"/><circle cx="19.5" cy="10" r="2"/><path d="M1.5 19a3.5 3.5 0 0 1 4-3.4M22.5 19a3.5 3.5 0 0 0-4-3.4"/>',
     depth_chart: '<circle cx="5.5" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18.5" cy="6" r="2.2"/><path d="M4 13h16M4 17h16M4 21h10"/>',
     window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
@@ -132,6 +133,7 @@
     "phase-playoffs-bracket": ["playoffs", "bracket"],
     "phase-playoffs-leaders": ["playoffs", "podium"],
     "phase-playoffs-injuries": ["playoffs", "medical"],
+    "phase-playoffs-matchup": ["playoffs", "faceoff"],
     "phase-draft-lottery": ["draft", "balls"],
     "phase-draft-board": ["draft", "id_card"],
     "phase-draft-order": ["draft", "numbered"],
@@ -179,7 +181,7 @@
     staff: "Coaching Staff", roster: "Roster", stats: "Stats", contracts: "Contracts", payroll: "Four-Year Payroll Share", picks: "Draft Assets",
     "league-block": "League Block", "team-block": "Team Block", "team-wants": "Team Wants", "league-wire": "League Wire",
     "phase-staff_retention-decision": "Staff Retention", "phase-cutdown-decision": "Roster Cutdown",
-    "phase-playoffs-bracket": "Playoff Bracket", "phase-playoffs-leaders": "Playoff Stats", "phase-playoffs-injuries": "Playoff Injuries",
+    "phase-playoffs-bracket": "Playoff Bracket", "phase-playoffs-leaders": "Playoff Stats", "phase-playoffs-injuries": "Playoff Injuries", "phase-playoffs-matchup": "Next Matchup",
     "phase-draft-lottery": "Draft Lottery", "phase-draft-board": "Draft Prospect Board", "phase-draft-order": "Draft Order",
     "phase-draft-summary": "Draft Summary", "phase-draft-trades": "Draft-Night Trades",
     "phase-free_agency-control": "Free Agency Controls", "phase-free_agency-market": "Free-Agent Market",

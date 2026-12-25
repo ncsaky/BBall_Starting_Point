@@ -19,7 +19,7 @@
   const BLOCK_ROOM = 6;   // players and picks together (set_team_block)
 
   // ---- 1. The sideways page.
-  const SCREENS = {today: "Today", team: "Roster"};
+  const SCREENS = {bracket: "Playoffs", today: "Today", team: "Roster"};
   const homePage = () => document.querySelector('[data-pages-page="home"]:not([hidden])');
   const holderOf = () => homePage()?.querySelector(".pages-full-holder.is-strip") || null;
   const columnsOf = (box) => [...(box?.querySelectorAll("[data-home-screen]") || [])].filter((column) => column.querySelector(".pages-slot"));
@@ -69,6 +69,16 @@
     columns.forEach((column, index) => { if (column.getBoundingClientRect().left <= line) at = index; });
     if (box.scrollLeft + box.clientWidth >= box.scrollWidth - 4) at = columns.length - 1;
     return at;
+  }
+
+  // In the playoffs the two tabs name what is on screen: the bracket is Home's first screen, so scrolling to it lights
+  // Playoffs (the tab itself still opens the bracket with its tables), and scrolling on lights Today.
+  function light() {
+    const box = holderOf(), tabs = document.querySelector(".pages-tabs");
+    const columns = columnsOf(box);
+    if (!tabs || !columns.some((column) => column.dataset.homeScreen === "bracket")) return;
+    const on = columns[chosenIndex(box, columns)].dataset.homeScreen === "bracket" ? "home-playoffs" : "home";
+    for (const tab of tabs.querySelectorAll("[data-pages-go]")) tab.setAttribute("aria-selected", String(tab.dataset.pagesGo === on));
   }
 
   // One screen back or on ([ and ] on the keyboard). False at either end.
@@ -124,13 +134,18 @@
       box.addEventListener("scroll", () => {
         if (queued) return;
         queued = true;
-        requestAnimationFrame(() => { queued = false; mark(); });
+        requestAnimationFrame(() => { queued = false; mark(); light(); });
       }, {passive: true});
     }
     // Placed just before the next paint: measured here, in the middle of a redraw, it laid the page out an extra time
     // (about 50 ms at the end of every sim, pass 3, 2026-12-14).
-    requestAnimationFrame(mark);
+    requestAnimationFrame(() => { mark(); light(); });
   }
+
+  // Today means the Today screen, also when Home was left on the bracket. After the page has been laid out again.
+  if (typeof document !== "undefined") document.addEventListener("click", (event) => {
+    if (event.target.closest?.('.pages-tabs [data-pages-go="home"]')) setTimeout(() => { jump("today"); }, 80);
+  }, true);
 
   // ---- 2. The trade block tool: your assets, each with its place on the block.
   function payload() {
@@ -335,6 +350,7 @@
   async function openTool(kind, {fly = `.pages-tool[data-pages-tool="${kind}"]`} = {}) {
     if (!TOOLS[kind] || !state.currentSave) return;
     try {
+      if (await globalThis.TradeDesk?.openList?.(kind)) return;   // a tab of the Trade Room (trade-desk-lists.js)
       if (kind === "wants") state.wantsTeam = userTeam();
       drawTool(kind, fly);
       if (!payload() && typeof loadAssetsDesktop === "function") {

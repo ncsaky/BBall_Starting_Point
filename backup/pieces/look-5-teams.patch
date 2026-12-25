@@ -1,0 +1,660 @@
+diff --git a/src/nba_gm_data/gui/home-depth.js b/src/nba_gm_data/gui/home-depth.js
+index 96d129cb..ade7d64a 100644
+--- a/src/nba_gm_data/gui/home-depth.js
++++ b/src/nba_gm_data/gui/home-depth.js
+@@ -15,7 +15,8 @@
+    each player's guarantee, cost to release and Keep / Waive / Buy out, the two-way places' buttons, and the bar that
+    applies them (app-cutdown.js has the figures and the actions). "Payroll" opens the four-season chart.
+    Since Dec 23 2026 your own team is drawn by team-floor.js (starter cards over one bench table, chosen by the user with
+-   Palate); everything it does is still here. The tiles and the three columns below draw other teams' pages. */
++   Palate); everything it does is still here. Another team's page is drawn by it too, read-only; the tiles and the three
++   columns below are only for when team-floor.js is missing. */
+ (() => {
+   "use strict";
+ 
+@@ -891,18 +892,19 @@
+       + (risk.part ? cell("Most at risk", esc(risk.part), Number.isFinite(part) ? `${part.toFixed(1)}× a typical player's risk there` : "") : "")
+       + (risk.current ? cell("Out now", esc(risk.current), "His current injury") : "");
+   }
+-  // Your own team's page (team-floor.js) writes its own cells once an answer is in.
+-  const floor = () => !foreign && globalThis.TeamFloor ? globalThis.TeamFloor : null;
++  // Your page and another team's (team-floor.js) write their own cells once an answer is in.
++  const floor = () => globalThis.TeamFloor || null;
++  const side = () => foreign ? "away" : "home";
+   function fillInjuryRisk() {
+     if (!current().includes("injury")) return;
+-    if (floor()) { loadInjuryRisk().then(() => floor()?.fill("injury")); return; }
++    if (floor()) { const whose = side(); loadInjuryRisk().then(() => floor()?.fill("injury", whose)); return; }
+     loadInjuryRisk().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="injury"]').forEach((line) => {
+       line.innerHTML = injuryRiskLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
+     }));
+   }
+   function fillOutlook() {
+     if (!current().includes("outlook")) return;
+-    if (floor()) { loadForecast().then(() => floor()?.fill("outlook")); return; }
++    if (floor()) { const whose = side(); loadForecast().then(() => floor()?.fill("outlook", whose)); return; }
+     loadForecast().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="outlook"]').forEach((line) => {
+       line.innerHTML = outlookLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
+     }));
+@@ -1333,6 +1335,9 @@
+     fitBar: () => globalThis.FitMap ? `<div class="pf-bar fx-bar" data-pf-bar${fitOn() ? "" : " hidden"}>${fitOn() ? fitBarHtml() : ""}</div>` : "", movesBar,
+     refresh: () => refresh(),
+   };
++  // Another team's page (team-floor.js): the same pieces with none of your moves or fit, and its own sorting.
++  const awayKit = {...floorKit, fitClass: () => "", move: () => ({}), decisionWord: () => "", coachButton: () => "", scopeBar: () => "", ruleControls: () => "",
++    fitBar: () => "", movesBar: () => "", refresh: () => foreign?.redraw?.(), sortGet: () => foreign?.sortGet?.(), sortSet: (value) => foreign?.sortSet?.(value)};
+   function markup(rows, editable = false) {
+     if (!rows?.length) return `<div class="empty">No roster loaded.</div>`;
+     const seasons = contractSeasons(rows);
+@@ -1375,6 +1380,10 @@
+     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
+     // The minute sliders are held while a rule is being previewed.
+     const slidable = editable && !plan();
++    if (floor() && foreign) {
++      return floor().markup({foreign: true, title: foreign.title || "Roster", team: foreign.team || "", starters, bench, missing, seasons, editable: false, slidable: false, shown, offered: offered(),
++        pending: false, moves: false, cutdown: false, fit: false, coaching: false, twoWays: [], decisions: [], candidates: [], flags: ""}, awayKit);
++    }
+     if (floor()) {
+       const open = Math.max(0, Number(room()?.roster?.two_way_limit || 3) - twoWays.length);
+       return floor().markup({starters, bench, missing, seasons, editable, slidable, shown, offered: offered(), pending: pending(), moves: movesOpen(), cutdown: Boolean(cutdownOpen()),
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index 76f07bae..d17d668a 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -32,13 +32,13 @@
+     <link rel="stylesheet" href="/pair-fit.css?v=fit-12" />
+     <link rel="stylesheet" href="/roster-fit.css?v=offer-proto1215c" />
+     <link rel="stylesheet" href="/fit-map.css?v=p61f2" />
+-    <link rel="stylesheet" href="/team-page.css?v=p6i4" />
++    <link rel="stylesheet" href="/team-page.css?v=night5" />
+     <link rel="stylesheet" href="/team-identity.css?v=identity6" />
+     <link rel="stylesheet" href="/trade-market.css?v=polish-d28" />
+     <link rel="stylesheet" href="/player-page.css?v=p6-polish3" />
+     <link rel="stylesheet" href="/player-strip.css?v=day2">
+     <link rel="stylesheet" href="/trade-desk-frame.css?v=desk1">
+-    <link rel="stylesheet" href="/team-floor.css?v=floor3">
++    <link rel="stylesheet" href="/team-floor.css?v=floor6">
+     <link rel="stylesheet" href="/frame-look.css?v=night2" />
+     <link rel="stylesheet" href="/player-compare.css?v=uin1211162023" />
+     <link rel="stylesheet" href="/player-banner.css?v=honors1212-87g" />
+@@ -222,9 +222,9 @@
+     <script src="/roster-fit.js?v=strip2" defer></script>
+     <script src="/morph.js?v=pass3-c1" defer></script>
+     <script src="/coach-desk.js?v=p81-2-p84s" defer></script>
+-    <script src="/team-floor.js?v=floor1" defer></script>
+-    <script src="/home-depth.js?v=day4" defer></script>
+-    <script src="/team-page.js?v=day1" defer></script>
++    <script src="/team-floor.js?v=floor2" defer></script>
++    <script src="/home-depth.js?v=night5" defer></script>
++    <script src="/team-page.js?v=night5" defer></script>
+     <script src="/team-identity.js?v=day5" defer></script>
+     <script src="/home-motion.js?v=pass3-c12" defer></script>
+     <script src="/home-desk.js?v=day2" defer></script>
+diff --git a/src/nba_gm_data/gui/team-floor.css b/src/nba_gm_data/gui/team-floor.css
+index 5a16e71d..27a84995 100644
+--- a/src/nba_gm_data/gui/team-floor.css
++++ b/src/nba_gm_data/gui/team-floor.css
+@@ -254,12 +254,14 @@
+ .yt .yt-bench th.is-start { border-left-color: transparent !important; }
+ .yt .yt-bench .is-text { text-align: left !important; }
+ .yt .yt-bench .yt-why { font-size: 13.5px !important; line-height: 15px !important; white-space: normal !important; }
+-.yt .yt-bench td.yt-why > span { display: block !important; width: max-content !important; max-width: 176px !important; }
++/* A status note takes the free width and stays on one line while there is room; a crowded table may still wrap it. */
++.yt .yt-bench :is(th, td).yt-why { width: 100% !important; }
++.yt .yt-bench td.yt-why > span { display: block !important; width: auto !important; min-width: 176px !important; max-width: none !important; }
+ .yt .yt-bench .fx-none { font-size: 0 !important; font-size-adjust: none !important; }
+ .yt .yt-bench .fx-none::after { content: "—" !important; font-size: 14.5px !important; }
+ .yt .yt-bench[data-why="out"] .yt-why { display: none !important; }
+ .yt:not([data-depth-views~="minutes"]) .yt-bench[data-why="out"] .yt-why { display: table-cell !important; }
+-.yt .yt-bench td.yt-min > .yt-reason { display: block !important; width: max-content !important; max-width: 172px !important; margin: 0 auto !important; font-size: 13.5px !important; line-height: 14px !important; white-space: normal !important; text-align: left !important; }
++.yt .yt-bench td.yt-min > .yt-reason { display: block !important; width: auto !important; min-width: 172px !important; max-width: none !important; margin: 0 auto !important; font-size: 13.5px !important; line-height: 14px !important; white-space: normal !important; text-align: center !important; }
+ .yt .yt-bench td.yt-ovr { font-size: 16px !important; font-weight: var(--gm-card-weight-bold) !important; }
+ .yt .yt-bench td.yt-min { font-size: 14.5px !important; }
+ .yt .yt-bench td.yt-min:has(.depth-minutes) { text-align: left !important; }
+@@ -392,4 +394,10 @@ body > .season-rest-menu > small { padding: 6px 14px 4px !important; color: #c4c
+ .yt *, .pages-sheet { transition: none !important; }
+ .yt .yt-pc:hover { translate: none !important; }
+ }
++
++/* ---- Another team's page (team-page.js): the same cards and table, read-only, scrolling with that page. */
++#teamPageRoot .yt.depth { flex: none !important; }
++#teamPageRoot .yt.depth::before { content: none !important; }
++#teamPageRoot .yt .depth-body { flex: none !important; overflow: visible !important; padding: 16px 0 0 !important; }
++#teamPageRoot .yt :is(.season-minute-rest, .depth-release) { display: none !important; }
+ }
+diff --git a/src/nba_gm_data/gui/team-floor.js b/src/nba_gm_data/gui/team-floor.js
+index 9fda6c32..b26eb6a6 100644
+--- a/src/nba_gm_data/gui/team-floor.js
++++ b/src/nba_gm_data/gui/team-floor.js
+@@ -5,7 +5,7 @@
+    home-depth.js still owns everything the page does (minutes, plans, Auto minutes, rest, roster moves, contracts, fit)
+    and hands over the pieces it draws with (`kit`). The hooks it and other files look for are kept on the new markup:
+    data-depth-id on every player, .depth-line[data-depth-show] on every fact, .depth-starters, .depth-groups and
+-   .depth-body. Another team's page still draws the older chart (home-depth.js markup). */
++   .depth-body. Another team's page (team-page.js) is drawn here too, read-only and with none of your tools. */
+ (() => {
+   "use strict";
+   const g = globalThis;
+@@ -16,6 +16,9 @@
+   const GROUPS = ["Guards", "Wings", "Bigs"];
+   let kit = null;
+   let byId = new Map();   // everyone in the bench table as last drawn, for the cells written later
++  // Your page and another team's page (team-page.js) can both be drawn, so each keeps its own pieces and people.
++  const books = {home: null, away: null};
++  const use = (side) => { if (books[side]) ({kit, byId} = books[side]); return books[side]; };
+ 
+   // The club's colour behind the photo, as the player card has it (player-strip.js).
+   function teamColor(abbrev) {
+@@ -128,7 +131,7 @@
+     return list.map(([key, box, label, sort, html, cls = ""]) => ({key, box, label, sort, html, cls}));
+   }
+   const NAME = {key: "name", box: "", label: "Player", sort: (p) => String(p.row.name || "")};
+-  const sorted = () => (typeof state === "object" && state.teamSort) || null;
++  const sorted = () => (kit?.sortGet ? kit.sortGet() : typeof state === "object" && state.teamSort) || null;
+ 
+   function order(people, cols) {
+     const by = sorted(), col = by && (by.key === "name" ? NAME : cols.find((c) => c.key === by.key));
+@@ -197,20 +200,23 @@
+     kit = pieces;
+     view.people = people(view);
+     byId = new Map([...view.people.map((p) => [String(p.row.id), p]), ...view.starters.map((row) => [String(row.id), {row, note: kit.note(row)}])]);
++    books[view.foreign ? "away" : "home"] = {kit, byId};
+     const {shown, offered, editable} = view;
+     const link = (cls, data, title, label) => `<button type="button" class="yt-lk ${cls}" ${data} title="${attr(title)}">${label}</button>`;
+-    return `<div class="depth yt" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${view.flags} style="--t:${attr(teamColor(view.team))}">
+-      <header class="yt-hd"><h2>Your team</h2>${pieces.scopeBar(editable)}
+-        <span class="depth-pending"${view.pending ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">${esc(pieces.setLabel())}</button></span>
++    // Another team's page: the same cards and table, under its own heading, with none of your tools.
++    const tools = view.foreign ? "" : `<span class="depth-pending"${view.pending ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">${esc(pieces.setLabel())}</button></span>
+         <span class="yt-links">${pieces.coachButton()}${link("depth-ahead-open", "data-depth-ahead", "Open a chart of your players over this season and the next three", "Seasons ahead")}${
+           link("", "data-depth-scout", "Compare players around the league with someone on your roster", "Scout upgrades")}${
+           link("depth-payroll-open", "data-depth-payroll", "Open your payroll for this season and the next three", "Payroll")}${
+-          view.fit ? link("fx-open", "data-fx-open", "All of this five's links at once, with bench previews", "Fit map") : ""}</span></header>
++          view.fit ? link("fx-open", "data-fx-open", "All of this five's links at once, with bench previews", "Fit map") : ""}</span>`;
++    return `<div class="depth yt" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${view.flags} style="--t:${attr(teamColor(view.team))}">
++      <header class="yt-hd"><h2>${view.foreign ? esc(view.title) : "Your team"}</h2>${view.foreign ? "" : pieces.scopeBar(editable)}
++        ${tools}</header>
+       <div class="yt-tk"><div class="depth-views" role="group" aria-label="Show with each player">${offered.map(([id, label]) => `<button type="button" class="yt-tick" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>${pieces.ruleControls(editable)}</div>
+       <div class="depth-body">
+         <ol class="depth-starters yt-five">${view.starters.map((row, index) => card(row, index, view)).join("")}</ol>
+         ${table(view)}
+-        ${g.TeamIdentity?.homeStrip?.() || ""}
++        ${view.foreign ? "" : g.TeamIdentity?.homeStrip?.() || ""}
+       </div>
+       ${pieces.fitBar()}
+       ${pieces.movesBar()}
+@@ -219,9 +225,9 @@
+ 
+   // The outlook and injury answers arrive after the page is drawn: only their own cells are written.
+   let last = {};
+-  function fill(box) {
+-    if (!kit || typeof document === "undefined") return;
+-    const chart = document.querySelector(".season-depth-panel .yt");
++  function fill(box, side = "home") {
++    if (!use(side) || typeof document === "undefined") return;
++    const chart = document.querySelector(side === "away" ? "#teamPageRoot .yt" : ".season-depth-panel .yt");
+     if (!chart) return;
+     const values = [];
+     for (const cell of chart.querySelectorAll(`[data-depth-show="${box}"]`)) {
+@@ -234,14 +240,16 @@
+     }
+     // A table sorted by one of these is put in order once its numbers are in.
+     const seen = JSON.stringify(values);
+-    if (values.length && last[box] !== seen) { last[box] = seen; kit.refresh(); }
++    if (values.length && last[`${side} ${box}`] !== seen) { last[`${side} ${box}`] = seen; kit.refresh(); }
+   }
+ 
+   // Highest first, then lowest first, then back to the usual order (a name or a role starts at A).
+   const TEXT = new Set(["name", "why", "ro", "rd", "r-part"]);
+-  function sortBy(key) {
++  function sortBy(key, side = "home") {
++    use(side);
+     const now = sorted(), start = TEXT.has(key) ? 1 : -1;
+-    state.teamSort = now?.key !== key ? {key, dir: start} : now.dir === start ? {key, dir: -start} : null;
++    const next = now?.key !== key ? {key, dir: start} : now.dir === start ? {key, dir: -start} : null;
++    if (kit?.sortSet) kit.sortSet(next); else state.teamSort = next;
+     kit?.refresh();
+   }
+ 
+@@ -264,7 +272,7 @@
+   if (typeof document !== "undefined" && document.addEventListener) {
+     document.addEventListener("click", (event) => {
+       const head = event.target.closest?.("[data-team-sort]");
+-      if (head) sortBy(head.dataset.teamSort);
++      if (head) sortBy(head.dataset.teamSort, head.closest("#teamPageRoot") ? "away" : "home");
+     });
+     // The names stay in view when a wide table is pushed sideways, over a solid ground only then.
+     document.addEventListener("scroll", (event) => {
+diff --git a/src/nba_gm_data/gui/team-page.css b/src/nba_gm_data/gui/team-page.css
+index ea341940..7d55914b 100644
+--- a/src/nba_gm_data/gui/team-page.css
++++ b/src/nba_gm_data/gui/team-page.css
+@@ -1,139 +1,167 @@
+-/* Another team's page (team-page.js): a pop-up from Today's standings that fits one screen and never scrolls. It reuses
+-   Home's pieces, whose styles hang on "#app .pages-stage.is-full", so the card carries those classes. */
+-#app .team-page { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 12px; background: rgba(6, 12, 20, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
++/* Another team's page (team-page.js): a pop-up from Today's standings, in the look chosen with Design-Buddy
++   (docs/UI_LOOK_STANDARD.md). The name and its buttons never move; under them one page scrolls: who runs the team, the
++   roster drawn as Your team is (team-floor.js and .css), then what they want, the standings, staff and rivals.
++   In a cascade layer so each !important here beats the older sheets' long important rules. */
++#app .team-page { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 12px; background: rgba(0, 0, 0, .6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
++#app .team-page[hidden] { display: none; }
++
++@layer team-page-look {
+ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage {
+-  display: grid; width: min(1640px, 100%); height: min(900px, 100%); max-width: 100%; overflow: hidden; box-sizing: border-box; padding: var(--gm-space-4);
+-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1.35fr) minmax(0, 1fr) auto; gap: var(--gm-space-3);
+-  background: var(--gm-glass-popup); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-card, 16px); box-shadow: rgba(0, 0, 0, .4) 0 14px 34px; color: var(--gm-ink);
++  display: flex !important; flex-direction: column !important; gap: 0 !important; width: min(1640px, 100%) !important; height: 100% !important; max-height: 100% !important; overflow: hidden !important; box-sizing: border-box !important; padding: 0 !important;
++  background: rgba(8,8,10,.97) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 18px 50px #000 !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
++}
++#app .team-page .tp-card {
++  --gm-font: "Inter Tight", var(--jf-font, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif);
++  --gm-ink: #fff; --gm-ink-2: #d3d3d9; --gm-line: rgba(255,255,255,.1); --gm-line-row: rgba(255,255,255,.07);
++  color: #fff !important; font: var(--gm-weight-regular) 15px/1.3 var(--gm-font) !important; font-variant-numeric: tabular-nums !important; letter-spacing: -.1px !important;
++}
++#app .team-page .tp-card :is(h2, h3, h4, p, span, small, b, em, button, th, td, li, i) { font-family: var(--gm-font) !important; text-shadow: none !important; }
++#app .team-page .tp-card button:focus-visible, #app .team-page .tp-card [role="button"]:focus-visible { outline: 2px solid #fff !important; outline-offset: 1px !important; }
++
++/* ---- The title bar. */
++#app .team-page .tp-head { display: flex !important; flex: none !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px 16px !important; min-height: 56px !important; padding: 6px 28px !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.1) !important; }
++#app .team-page .tp-logo { width: 34px !important; height: 34px !important; object-fit: contain !important; }
++#app .team-page .tp-head h2 { margin: 0 !important; font: var(--gm-card-weight-bold) 24px/30px var(--gm-font) !important; letter-spacing: -.6px !important; }
++#app .team-page .tp-record { display: inline-flex !important; align-items: baseline !important; gap: 8px !important; white-space: nowrap !important; }
++#app .team-page .tp-record b { font-size: 20px !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-record small, #app .team-page .tp-pace, #app .team-page .tf-team-note { color: #d3d3d9 !important; font-size: 15px !important; }
++#app .team-page .tp-pace { display: inline-flex !important; align-items: baseline !important; gap: 6px !important; white-space: nowrap !important; }
++#app .team-page .tp-pace b { color: #fff !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-pace em { font-style: normal !important; }
++#app .team-page .tp-pace.is-up em { color: #74cf94 !important; }
++#app .team-page .tp-pace.is-down em { color: #f08c8c !important; }
++#app .team-page .tp-head-actions { display: inline-flex !important; align-items: center !important; gap: 20px !important; margin-left: auto !important; }
++/* Small actions are underlined words. */
++html body #app .team-page .tp-card :is(.tp-head-actions .desk-button, .tp-fit-open, .tp-tabs > button, .front-block h2 button) {
++  height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
++  color: #fff !important; font: var(--gm-weight-regular) 15px/1 var(--gm-font) !important; text-transform: none !important; letter-spacing: -.1px !important; cursor: pointer !important;
++  text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 5px !important; transition: transform .22s cubic-bezier(.23,1,.32,1) !important;
++}
++html body #app .team-page .tp-card :is(.tp-head-actions .desk-button, .tp-fit-open):hover { text-decoration-thickness: 2px !important; }
++html body #app .team-page .tp-card :is(.tp-head-actions .desk-button, .tp-fit-open, .tp-tabs > button):active { transform: scale(.97) !important; }
++
++/* ---- The page under it. */
++#app .team-page .tp-fit-open i { display: inline-block !important; margin-left: 5px !important; font-style: normal !important; }
++#app .team-page .tp-body { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto !important; overflow-x: hidden !important; overscroll-behavior: contain !important; padding: 0 28px 24px !important; scrollbar-width: thin !important; scrollbar-color: rgba(255,255,255,.3) transparent !important; }
++#app .team-page .tp-wait { padding: 20px 28px !important; color: #d3d3d9 !important; }
++
++/* Who runs it, where it is headed, how it plays. */
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { display: grid !important; grid-template-columns: auto auto minmax(0, 1fr) !important; align-items: start !important; gap: 0 !important; margin: 0 !important; padding: 12px 0 14px !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.1) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
++#app .team-page .tp-job .tp-group { display: grid !important; row-gap: 6px !important; min-width: 0 !important; padding: 0 22px !important; }
++#app .team-page .tp-job .tp-group:first-child { padding-left: 0 !important; }
++#app .team-page .tp-job .tp-group + .tp-group { border-left: 1px solid rgba(255,255,255,.14) !important; }
++#app .team-page .tp-job .tp-group.is-office { grid-template-columns: auto auto !important; column-gap: 22px !important; }
++#app .team-page .tp-job .tp-group.is-office > h3 { grid-row: 1 / 3 !important; }
++#app .team-page .tp-job h3 { display: flex !important; flex-direction: column !important; margin: 0 !important; font-size: 17px !important; line-height: 22px !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-job h3 small { color: #c4c4cc !important; font-size: 13.5px !important; font-weight: var(--gm-weight-regular) !important; }
++#app .team-page .tp-facts { display: flex !important; flex-wrap: nowrap !important; gap: 22px !important; }
++#app .team-page .tp-facts > span, #app .team-page .tp-job .ti-head > span { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 2px !important; min-width: 0 !important; }
++html body #app .team-page .tp-job :is(.tp-facts small, .ti-head small) { color: #c4c4cc !important; font-size: 13px !important; text-transform: none !important; letter-spacing: -.1px !important; font-weight: var(--gm-weight-regular) !important; }
++html body #app .team-page .tp-job :is(.tp-facts b, .ti-head b) { color: #fff !important; font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-rep { min-width: 90px !important; }
++#app .team-page .tp-rep .ex-meter-track { display: block !important; height: 4px !important; background: rgba(255,255,255,.22) !important; border-radius: 0 !important; overflow: hidden !important; }
++#app .team-page .tp-rep .ex-meter-fill { display: block !important; height: 100% !important; border-radius: 0 !important; background: #fff !important; }
++#app .team-page .tp-job .ti-head { display: flex !important; flex-wrap: wrap !important; gap: 6px 22px !important; margin: 0 !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-note { grid-column: -2 !important; width: 0 !important; min-width: 100% !important; margin: 0 !important; color: #d3d3d9 !important; font-size: 13.5px !important; line-height: 18px !important; text-align: left !important; text-wrap: pretty !important; }
++
++#app .team-page .tp-depth { display: block !important; }
++
++/* ---- Under the roster: panels side by side. */
++#app .team-page .tp-lower { display: grid !important; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.25fr) !important; gap: 12px !important; align-items: start !important; margin-top: 14px !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-lower :is(.tp-right, .front-block.front-table, .tp-staff-block, .ti-page, .tp-rivals) {
++  display: block !important; min-width: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 8px 14px 10px !important; overflow: visible !important;
++  background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
++}
++#app .team-page .tp-standings { min-width: 0 !important; }
++#app .team-page .tp-standings .front { display: block !important; height: auto !important; }
++#app .team-page .tp-people { display: grid !important; gap: 12px !important; min-width: 0 !important; }
++/* (team-identity.css still places these for the old three-column page.) */
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card .tp-lower :is(.tp-right, .tp-standings, .tp-people, .ti-page, .tp-staff-block) { grid-row: auto !important; grid-column: auto !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-lower .tp-rivals { grid-column: 1 / -1 !important; }
++html body #app .team-page .tp-lower h2 { display: flex !important; align-items: center !important; justify-content: space-between !important; height: 32px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; font: var(--gm-card-weight-bold) 17px/22px var(--gm-font) !important; letter-spacing: -.2px !important; text-transform: none !important; color: #fff !important; }
++html body #app .team-page .tp-lower h2 > span:first-child { color: #fff !important; font: inherit !important; text-transform: none !important; letter-spacing: inherit !important; }
++
++/* What they want, what they would sell, their core: three words, one list at a time. */
++#app .team-page .tp-tabs { display: flex !important; gap: 20px !important; margin-bottom: 8px !important; box-shadow: inset 0 -1px 0 rgba(255,255,255,.14) !important; }
++html body #app .team-page .tp-card .tp-tabs > button { height: 34px !important; color: #d3d3d9 !important; text-decoration: none !important; border-bottom: 2px solid transparent !important; }
++html body #app .team-page .tp-card .tp-tabs > button:hover { color: #fff !important; }
++html body #app .team-page .tp-card .tp-tabs > button[aria-pressed="true"] { color: #fff !important; border-bottom-color: #fff !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-right-body .front-block { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
++#app .team-page .tp-right-body h2:empty { display: none !important; }
++#app .team-page :is(.tp-wants, .tp-block) { display: block !important; list-style: none !important; margin: 0 !important; padding: 0 !important; }
++#app .team-page :is(.tp-wants, .tp-block) li { display: grid !important; gap: 8px !important; margin: 0 !important; padding: 8px 0 !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.07) !important; font-size: 14.5px !important; }
++#app .team-page :is(.tp-wants, .tp-block) li:last-child { border-bottom: 0 !important; }
++#app .team-page .tp-wants li { grid-template-columns: 16px minmax(0, 1fr) !important; align-items: start !important; }
++#app .team-page .tp-wants li.front-none { display: block !important; }
++#app .team-page .tp-wants li > div { display: grid !important; gap: 6px !important; min-width: 0 !important; }
++#app .team-page .tp-block li { justify-items: start !important; gap: 2px !important; }
++#app .team-page .tp-want-n { color: #c4c4cc !important; font-style: normal !important; font-size: 13.5px !important; text-align: right !important; }
++#app .team-page .tp-want { font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-fit { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 4px 16px !important; }
++html body #app .team-page .tp-fit-asset { display: inline-flex !important; align-items: center !important; height: 24px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: #fff !important; font-size: 14px !important; }
++html body #app .team-page button.tp-fit-asset { cursor: pointer !important; text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 4px !important; }
++html body #app .team-page button.tp-fit-asset:hover { text-decoration-thickness: 2px !important; }
++#app .team-page :is(.tp-fit-none, .tp-fit em, .tp-block small, .tp-block em, .front-none) { color: #c4c4cc !important; font-style: normal !important; font-size: 13.5px !important; }
++#app .team-page .tp-pick { font-size: 14.5px !important; }
++
++/* A player in a list: his face, his name (underlined: it opens him) and his overall in its colour. */
++#app .team-page .tp-tier-list { display: grid !important; gap: 8px !important; }
++#app .team-page .tp-tier.is-empty { display: none !important; }
++#app .team-page .tp-tier h4 { margin: 0 0 2px !important; color: #c4c4cc !important; font: var(--gm-weight-regular) 13.5px/18px var(--gm-font) !important; text-transform: none !important; letter-spacing: -.1px !important; }
++#app .team-page .tp-chips { display: flex !important; flex-wrap: wrap !important; gap: 4px 18px !important; }
++html body #app .team-page .tp-chip { display: inline-flex !important; align-items: center !important; gap: 7px !important; height: 28px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: #fff !important; font: var(--gm-weight-regular) 14.5px/1 var(--gm-font) !important; cursor: pointer !important; }
++#app .team-page .tp-chip > span:not(.player-headshot-frame) { text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 4px !important; white-space: nowrap !important; }
++html body #app .team-page .tp-chip:hover > span:not(.player-headshot-frame) { text-decoration-thickness: 2px !important; }
++#app .team-page .tp-chip .player-headshot-frame { display: inline-flex !important; align-items: flex-end !important; width: 30px !important; height: 24px !important; border-radius: 0 !important; overflow: hidden !important; }
++#app .team-page .tp-chip .tp-face { width: 30px !important; height: 24px !important; object-fit: cover !important; object-position: top !important; }
++html body #app .team-page .tp-chip b { background: none !important; color: var(--rating-ink, #fff) !important; font-size: 14.5px !important; font-weight: var(--gm-card-weight-bold) !important; }
++
++/* Standings and staff: rows that light up whole, split by a faint line. */
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standings { --front-row: 26px; display: block !important; height: auto !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standing { height: 26px !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; font-size: 14.5px !important; border-top: 1px solid rgba(255,255,255,.07) !important; border-bottom: 0 !important; cursor: pointer !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standing:hover { background: #1b1b1d !important; }
++html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standing.is-mine { background: #202024 !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-staff-list { display: block !important; list-style: none !important; margin: 0 !important; padding: 0 !important; }
++html body #app .team-page .tp-staff-row { display: grid !important; grid-template-columns: 30px minmax(0, 1fr) 30px auto !important; align-items: center !important; gap: 10px !important; width: 100% !important; height: 40px !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-top: 1px solid rgba(255,255,255,.07) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: #fff !important; text-align: left !important; cursor: pointer !important; }
++html body #app .team-page .tp-staff-row:hover { background: #1b1b1d !important; }
++#app .team-page .tp-staff-photo { display: block !important; width: 30px !important; height: 30px !important; border-radius: 3px !important; overflow: hidden !important; }
++#app .team-page .tp-staff-photo img, #app .team-page .tp-staff-photo .hstaff-face { width: 30px !important; height: 30px !important; object-fit: cover !important; }
++#app .team-page .tp-staff-who { display: flex !important; flex-direction: column !important; min-width: 0 !important; line-height: 17px !important; }
++#app .team-page .tp-staff-who b { font-size: 14.5px !important; font-weight: var(--gm-card-weight-bold) !important; }
++#app .team-page .tp-staff-who small { color: #c4c4cc !important; font-size: 13px !important; }
++html body #app .team-page .tp-staff-row em { font-style: normal !important; font-size: 16px !important; font-weight: var(--gm-card-weight-bold) !important; text-align: center !important; color: color-mix(in srgb, var(--bar-color, #fff) 80%, #fff) !important; }
++#app .team-page .tp-staff-deal { color: #d3d3d9 !important; font-size: 13.5px !important; white-space: nowrap !important; }
++
++/* Playstyle. */
++html body #app .team-page .ti-page .ti-built { display: grid !important; grid-template-columns: auto minmax(0, 1fr) !important; gap: 10px !important; }
++html body #app .team-page .ti-page :is(.ti-built > small, .ti-bars span, .ti-player span) { color: #c4c4cc !important; font-size: 13.5px !important; text-transform: none !important; letter-spacing: -.1px !important; font-weight: var(--gm-weight-regular) !important; }
++html body #app .team-page .ti-page .ti-player { border-radius: 0 !important; font-size: 14.5px !important; }
++
++/* Rivals: one table. */
++html body #app .team-page .tp-rivals table { width: 100% !important; border-collapse: collapse !important; font-size: 14.5px !important; background: none !important; }
++html body #app .team-page .tp-rivals table :is(th, th .sort-label) { color: #c4c4cc !important; -webkit-text-fill-color: #c4c4cc !important; font: var(--gm-weight-regular) 13.5px/18px var(--gm-font) !important; text-transform: none !important; background: none !important; }
++html body #app .team-page .tp-rivals th { height: 29px !important; padding: 0 8px !important; border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.14) !important; white-space: nowrap !important; }
++html body #app .team-page .tp-rivals td { height: 30px !important; padding: 0 8px !important; border: 0 !important; border-top: 1px solid rgba(255,255,255,.07) !important; background: none !important; vertical-align: middle !important; }
++html body #app .team-page .tp-rivals tbody tr:hover td { background: #1b1b1d !important; }
++html body #app .team-page .tp-rivals table :is(th, th .sort-label, td) { text-align: left !important; }
++html body #app .team-page .tp-rivals table :is(th.tp-rival-record, th.tp-rival-record .sort-label, td.tp-rival-record) { text-align: center !important; white-space: nowrap !important; }
++html body #app .team-page .tp-rivals table :is(th:first-child, td:first-child) { width: 90px !important; }
++#app .team-page .tp-rival { display: inline-flex !important; align-items: center !important; gap: 6px !important; white-space: nowrap !important; }
++#app .team-page .tp-rival img { width: 20px !important; height: 20px !important; object-fit: contain !important; }
++#app .team-page .tp-rival-why small { color: #c4c4cc !important; font-size: 13.5px !important; }
++
++@media (max-width: 1500px) {
++  #app .team-page .tp-head, #app .team-page .tp-body { padding-left: 18px !important; padding-right: 18px !important; }
++  #app .team-page .tp-job .tp-group { padding: 0 16px !important; }
++  #app .team-page .tp-facts { gap: 16px !important; }
++  #app .team-page .tp-lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
++  html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-lower .tp-right { grid-row: span 2 !important; }
+ }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card > * { min-width: 0; min-height: 0; }
+-.tp-head { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--gm-space-3); }
+-.tp-head h2 { margin: 0; font: var(--gm-weight-bold) 20px/1.2 var(--gm-font); }
+-.tp-logo { width: 34px; height: 34px; object-fit: contain; }
+-.tp-record { display: inline-flex; align-items: baseline; gap: var(--gm-space-2); }
+-.tp-record b { font-size: 18px; }
+-.tp-record small { color: var(--gm-ink-2); font-size: var(--gm-size-row); }
+-.tp-head-actions { margin-left: auto; display: inline-flex; align-items: center; gap: var(--gm-space-2); }
+-.tp-wait { grid-column: 1 / -1; color: var(--gm-ink-2); }
+-.tp-job { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--gm-space-5); padding: var(--gm-space-2) 0; border-bottom: 1.5px solid var(--gm-line-strong); flex-wrap: wrap; }
+-.tp-job h3 { margin: 0; display: flex; flex-direction: column; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font); }
+-.tp-job h3 small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); font-size: 11px; }
+-.tp-facts { display: flex; gap: var(--gm-space-5); flex-wrap: wrap; }
+-.tp-facts > span { display: flex; flex-direction: column; gap: 2px; }
+-.tp-facts small { color: var(--gm-ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+-.tp-facts b { font-size: var(--gm-size-row); }
+-.tp-rep { min-width: 90px; }
+-.tp-rep .ex-meter-track { display: block; height: 5px; margin-top: 2px; background: color-mix(in srgb, var(--gm-ink) 18%, transparent); border-radius: 3px; overflow: hidden; }
+-.tp-rep .ex-meter-fill { display: block; height: 100%; background: var(--gm-accent); }
+-.tp-note { flex: 1 1 100%; margin: 0; color: var(--gm-ink-2); font-size: 12px; }
+-.tp-depth { grid-column: 1; grid-row: 3 / 5; display: flex; flex-direction: column; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage > .tp-depth { grid-column: 1 !important; grid-row: 3 / 5 !important; overflow: hidden !important; min-height: 0 !important; height: auto !important; }
+-/* The chart here is about half as wide as Home's (UI notes Dec 11). A bench row puts its line under the name, which got
+-   32px beside a 206px line and showed no name at all. With more than one line ticked a starter keeps its column shape
+-   (photo over name) and each line's label sits above it: Home's side-by-side tile ran the ratings into the next tile. */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-lines { padding-left: calc(34px + var(--gm-space-2)); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile { padding: var(--gm-space-2); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter { display: flex !important; flex-direction: column; align-items: center; gap: var(--gm-space-1); text-align: center; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter > .depth-slot { align-self: center; text-align: center; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter > .depth-name { align-self: center; justify-content: center; text-align: center; white-space: normal; overflow: visible; text-overflow: clip; }
+-/* A bench row's lines start at the row's edge under the photo (Home indents them to the name; here that left a line
+-   too little room, so the minutes slider slid under the fatigue dots), and a line that is still too long wraps rather
+-   than running into the next column (a big's ratings with an injury's change beside them). */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label] { padding-left: 64px; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 2px var(--gm-space-3); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="minutes"] { align-items: center; }
+-/* The label is the first item of the line's first row (in the padding), so a line that wraps keeps its label beside the
+-   first row, not halfway down; the outlook's four figures sit two to a row, in columns. */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label]::before { position: static; flex: 0 0 calc(64px - var(--gm-space-3)); margin-left: -64px; transform: none; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"] > .depth-forecast { flex: 0 0 calc(50% - var(--gm-space-3) / 2); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-lines { justify-content: flex-start; justify-items: start; align-items: flex-start; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-line { justify-content: flex-start; text-align: left; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-row .depth-minutes { flex-shrink: 0; }
+-/* Another team's chart is read-only: its rest and give-back buttons, always switched off here, are not drawn. */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth :is(.season-minute-rest, .depth-release) { display: none !important; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-row .depth-line { flex-wrap: wrap; row-gap: 2px; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label] { flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px var(--gm-space-2); padding: var(--gm-space-1) 0; text-align: center; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label]::before { position: static; flex: 0 0 100%; transform: none; text-align: center; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .season-minute-roles { align-items: center; text-align: center; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-starter-tile .depth-minutes { grid-template-columns: minmax(0, 112px) 22px !important; }
+-/* A pop-up has no sideways strip to share the wheel with: the chart scrolls whenever its lines run past the bottom,
+-   without Home's click-to-scroll outline. */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-body { overflow-y: auto; overscroll-behavior: contain; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-scrolling] { outline: none; }
+-.tp-standings { grid-column: 2; grid-row: 3; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+-.tp-standings .front { height: 100%; }
+-.tp-staff-block { grid-column: 2; grid-row: 4 / 6; overflow: hidden; }
+-.tp-staff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+-html body #app .team-page .tp-staff-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px auto; align-items: center; gap: var(--gm-space-2); width: 100%; height: 34px; padding: 0 var(--gm-space-2); background: transparent; border: 0; border-radius: 6px; color: var(--gm-ink); font: inherit; text-align: left; cursor: pointer; }
+-html body #app .team-page .tp-staff-row:hover { background: color-mix(in srgb, var(--gm-ink) 10%, transparent); }
+-.tp-staff-photo { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: block; }
+-.tp-staff-photo img, .tp-staff-photo .hstaff-face { width: 28px; height: 28px; object-fit: cover; }
+-.tp-staff-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+-.tp-staff-who small { color: var(--gm-ink-2); font-size: 11px; }
+-/* The grade in its rating colour, as on Home's staff panel (UI notes Dec 11). */
+-.tp-staff-row em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: center; color: color-mix(in srgb, var(--bar-color, var(--gm-ink)) 90%, #fff); }
+-.tp-staff-deal { color: var(--gm-ink-2); font-size: 12px; }
+-.tp-right { grid-column: 3; grid-row: 3 / 6; display: flex; flex-direction: column; gap: var(--gm-space-3); overflow: hidden; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-tiers.front-block { flex: 0 0 auto; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-market.front-block { flex: 1 1 0; overflow: hidden; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-rivals.front-block { grid-column: 1; grid-row: 5; overflow: hidden; }
+-/* Rivals: the house table (one dark line under small bold headings, striped rows, whole-row hover). */
+-html body #app .team-page .tp-rivals table { width: 100%; border-collapse: collapse; font-size: 12px; }
+-html body #app .team-page .tp-rivals th { padding: 2px 6px; text-align: left; font-size: 11px; font-weight: var(--gm-weight-bold); color: var(--gm-ink); border-bottom: 1.5px solid var(--gm-line-strong); white-space: nowrap; }
+-html body #app .team-page .tp-rivals td { padding: 2px 6px; text-align: left; vertical-align: middle; line-height: 1.3; border: 0; }
+-html body #app .team-page .tp-rivals tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gm-ink) 6%, transparent); }
+-html body #app .team-page .tp-rivals tbody tr:hover { background: color-mix(in srgb, var(--gm-ink) 12%, transparent); }
+-html body #app .team-page .tp-rivals .tp-rival-record { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+-.tp-rival { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+-.tp-rival img { width: 20px; height: 20px; object-fit: contain; }
+-.tp-rival-why small { color: var(--gm-ink-2); font-size: 11px; }
+-.tp-tiers .player-headshot-frame { display: none; }
+-.tp-tiers .tp-chip { padding-left: 7px; }
+-.tp-tier-list { display: grid; gap: var(--gm-space-2); }
+-.tp-tier h4 { margin: 0 0 2px; color: var(--gm-ink-2); font: var(--gm-weight-bold) 11px/1.2 var(--gm-font); text-transform: uppercase; letter-spacing: .04em; }
+-.tp-tier.is-empty { display: none; }
+-.tp-tier em, .tp-block em { color: var(--gm-ink-2); font-style: normal; }
+-.tp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+-html body #app .team-page .tp-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px 1px 2px; height: 24px; border: 1px solid var(--gm-line); border-radius: 12px; background: color-mix(in srgb, var(--gm-ink) 8%, transparent); color: var(--gm-ink); font: inherit; font-size: 12px; cursor: pointer; }
+-html body #app .team-page .tp-chip:hover { background: color-mix(in srgb, var(--gm-ink) 16%, transparent); }
+-.tp-chip .player-headshot-frame { width: 20px; height: 20px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: flex-end; }
+-.tp-chip .tp-face { width: 20px; height: 20px; object-fit: cover; }
+-.tp-chip b { font-size: 11px; }
+-.tp-market h2:not(:first-child) { margin-top: var(--gm-space-2); }
+-.tp-market h2 small { margin-left: var(--gm-space-2); color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }
+-.tp-block, .tp-wants { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; }
+-.tp-block li { display: flex; align-items: center; gap: var(--gm-space-2); }
+-.tp-block small { color: var(--gm-ink-2); }
+-.tp-wants li { display: grid; gap: 2px; }
+-.tp-want { font-weight: var(--gm-weight-semibold); }
+-.tp-fit { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+-html body #app .team-page .tp-fit-asset { padding: 0 7px; height: 20px; display: inline-flex; align-items: center; border: 1px solid var(--gm-line); border-radius: 10px; background: color-mix(in srgb, var(--gm-ink) 8%, transparent); color: var(--gm-ink); font: inherit; font-size: 11px; }
+-html body #app .team-page buttonhtml body #app .team-page .tp-fit-asset { cursor: pointer; }
+-.tp-fit-none, .tp-fit em { color: var(--gm-ink-2); font-style: normal; font-size: 11px; }
++@media (prefers-reduced-motion: reduce) { #app .team-page * { transition: none !important; } }
++}
++
+ html[data-layout="pages"] body.unified-terminal-ui #app .front-standing[data-front-team] { cursor: pointer; }
+ html[data-layout="pages"] body.unified-terminal-ui #app .front-standing[data-front-team]:hover { background: color-mix(in srgb, var(--gm-ink) 10%, transparent); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standings { --front-row: 21px; }
+-.tp-job { gap: var(--gm-space-4); padding-bottom: var(--gm-space-2); }
+-.tp-job h3 { flex: 0 0 auto; }
+-.tp-note { flex: 1 1 260px; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { flex-direction: row; flex: 0 0 auto; align-items: center; flex-wrap: wrap; justify-content: flex-start; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-note { flex: 1 1 260px; text-align: left; }
+-/* The bar under the name: three groups split by thin lines (who runs it, where it is headed, how it plays), each a row
+-   of facts and at most one line under them. A group's line wraps to the width of its facts and never widens it. */
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: 0; padding: var(--gm-space-2) 0 var(--gm-space-3); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group { display: grid; grid-auto-rows: auto; row-gap: var(--gm-space-2); min-width: 0; padding: 0 var(--gm-space-5); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group:first-child { padding-left: 0; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group + .tp-group { border-left: 1px solid color-mix(in srgb, var(--gm-ink) 22%, transparent); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group.is-office { grid-template-columns: auto auto; column-gap: var(--gm-space-5); }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group.is-office > h3 { grid-row: 1 / 3; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group .tp-note { grid-column: -2; width: 0; min-width: 100%; margin: 0; color: var(--gm-ink-2); font-size: 12px; line-height: 1.35; text-align: left; text-wrap: pretty; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-facts { flex-wrap: nowrap; gap: var(--gm-space-5); }
+-/* How it plays: the offense and defense phrases set like the facts (a small label over a bold value). */
+-html body #app .team-page .tp-job .ti-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gm-space-2) var(--gm-space-5); margin: 0; }
+-html body #app .team-page .tp-job .ti-head > span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+-html body #app .team-page .tp-job .ti-head small { color: var(--gm-ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+-html body #app .team-page .tp-job .ti-head b { color: var(--gm-ink); font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); }
+-#app .team-page[hidden] { display: none; }
+ 
+ /* A team's logo or name that opens its team page (data-team-page, from teamPageAttr). Quiet: a pointer, a small lift on
+    a logo, an underline on a name; never a button look. */
+@@ -146,31 +174,4 @@ img[data-team-page]:hover, [data-team-page]:hover > img { transform: scale(1.1);
+ /* A pop-up that was open when a team page was opened from it waits out of sight until the page closes. */
+ body.team-page-over #modalRoot { visibility: hidden; }
+ 
+-/* The pace line beside the record (season_expectations.on_pace). */
+-.tp-pace { display: inline-flex; align-items: baseline; gap: var(--gm-space-2); color: var(--gm-ink-2); font-size: var(--gm-size-row); white-space: nowrap; }
+-.tp-pace b { color: var(--gm-ink); font-size: var(--gm-size-row); }
+-.tp-pace em { font-style: normal; font-weight: var(--gm-weight-bold); }
+-.tp-pace.is-up em { color: var(--gm-good) !important; }
+-.tp-pace.is-down em { color: var(--gm-bad) !important; }
+-
+-/* The shared sort headings and centred cells are written for the light tables: here the text is light and reads left. */
+-html body #app .team-page .tp-rivals table :is(th, th .sort-label) { color: var(--gm-ink) !important; -webkit-text-fill-color: var(--gm-ink) !important; font-size: 11px !important; }
+-html body #app .team-page .tp-rivals table :is(th, th .sort-label, td) { text-align: left !important; }
+-html body #app .team-page .tp-rivals table :is(th.tp-rival-record, th.tp-rival-record .sort-label, td.tp-rival-record) { text-align: right !important; }
+-html body #app .team-page .tp-rivals table :is(th:first-child, td:first-child) { width: 76px; }
+-
+-/* The right column: three tabs (Wants, For sale, Core and roles), one list at a time, the list scrolling inside its room. */
+-.tp-right { gap: var(--gm-space-2); }
+-.tp-tabs { display: flex; gap: 4px; flex: 0 0 auto; }
+-html body #app .team-page .tp-tabs > button { display: inline-flex; align-items: center; height: 26px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill, 13px); background: color-mix(in srgb, var(--gm-ink) 8%, transparent); color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small, 12px)/1 var(--gm-font); cursor: pointer; }
+-html body #app .team-page .tp-tabs > button:hover { color: var(--gm-ink); background: color-mix(in srgb, var(--gm-ink) 16%, transparent); }
+-html body #app .team-page .tp-tabs > button[aria-pressed="true"] { background: var(--gm-glass-button, color-mix(in srgb, var(--gm-ink) 22%, transparent)); border-color: var(--gm-line-strong); color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+-.tp-right-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-right-body .front-block { flex: none; overflow: visible; }
+-.tp-wants { gap: var(--gm-space-2); }
+-.tp-wants li { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--gm-space-2); padding-bottom: var(--gm-space-2); border-bottom: 1px solid color-mix(in srgb, var(--gm-ink) 14%, transparent); }
+-.tp-wants li.front-none { display: block; border: 0; }
+-.tp-wants li > div { display: grid; gap: 4px; min-width: 0; }
+-.tp-want-n { color: var(--gm-ink-2); font-style: normal; font-size: 11px; line-height: 1.6; text-align: right; }
+-.tp-block { gap: var(--gm-space-2); }
+-.tp-block li { display: grid; justify-items: start; gap: 2px; }
++/* A pop-up that was open when a team page was opened from it waits out of sight until the page closes. */
+diff --git a/src/nba_gm_data/gui/team-page.js b/src/nba_gm_data/gui/team-page.js
+index d461ae90..4fa4d546 100644
+--- a/src/nba_gm_data/gui/team-page.js
++++ b/src/nba_gm_data/gui/team-page.js
+@@ -11,6 +11,7 @@
+   let seq = 0;
+   let shown = null;   // {team, payload}
+   let waiting = 0;
++  let sort = null;    // how its roster table is sorted (your own page keeps its own)
+ 
+   const WINDOW_WORDS = {entering: "Window opening", exiting: "Window closing", middle: "In the middle", rebuilding: "Rebuilding", contending: "Contending"};
+   const STRATEGY_WORDS = {push_now: "Pushing now", build: "Building", retool: "Retooling", sell: "Selling", hold: "Holding"};
+@@ -181,18 +182,33 @@
+     if (!el) return;
+     const dash = payload.dashboard || {};
+     const rows = rosterRows(dash);
+-    globalThis.HomeDepth?.setForeign?.({rows, morale: payload.morale, title: "Roster"});
++    globalThis.HomeDepth?.setForeign?.({rows, morale: payload.morale, title: "Roster", team: abbrev,
++      sortGet: () => sort, sortSet: (value) => { sort = value; }, redraw: () => drawRoster(rows)});
+     el.querySelector(".tp-card").innerHTML = `${header(abbrev, payload)}
+-      ${jobBar(payload)}
+-      <section class="season-command-panel tp-depth">${globalThis.HomeDepth.markup(rows, false)}</section>
+-      <section class="season-command-panel tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
+-      ${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}
+-      ${staffBlock(dash)}
+-      <div class="tp-right">${rightColumn(payload)}</div>
+-      ${rivalsBlock(payload)}`;
++      <div class="tp-body">
++        ${jobBar(payload)}
++        <section class="tp-depth">${globalThis.HomeDepth.markup(rows, false)}</section>
++        <div class="tp-lower">
++          <div class="tp-right">${rightColumn(payload)}</div>
++          <section class="tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
++          <div class="tp-people">${staffBlock(dash)}${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}</div>
++          ${rivalsBlock(payload)}
++        </div>
++      </div>`;
+     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);
+     if (typeof wireDashboardStaffCards === "function") wireDashboardStaffCards(el);
+-    el.querySelectorAll(".tp-depth [data-dashboard-player-card]").forEach(() => {});
++  }
++  // A sort redraws the roster alone, where the page is scrolled to.
++  function drawRoster(rows) {
++    const holder = rootEl()?.querySelector(".tp-depth");
++    if (!holder) return;
++    const slid = holder.querySelector(".yt-bench")?.scrollLeft || 0;
++    const held = document.activeElement?.closest?.(".tp-depth [data-team-sort]")?.dataset.teamSort;
++    holder.innerHTML = globalThis.HomeDepth.markup(rows, false);
++    const bench = holder.querySelector(".yt-bench");
++    if (bench) bench.scrollLeft = slid;
++    if (held) holder.querySelector(`[data-team-sort="${held}"]`)?.focus({preventScroll: true});
++    if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(holder);
+   }
+ 
+   async function open(abbrev) {
+@@ -215,6 +231,7 @@
+     document.body.classList.add("team-page-over");
+     // Opened from a player's card while the page was stepped aside: bring it back, now showing this team.
+     if (el.hidden) { el.hidden = false; clearInterval(waiting); }
++    if (shown?.team !== abbrev) sort = null;
+     el.setAttribute("aria-label", `${abbrev} team page`);
+     el.querySelector(".tp-card").innerHTML = `${header(abbrev, null)}<p class="tp-wait">Loading…</p>`;
+     el.querySelector("[data-tp-close]")?.focus({preventScroll: true});
+diff --git a/tests/team_floor.test.cjs b/tests/team_floor.test.cjs
+index 696d9cc8..2aa1a18a 100644
+--- a/tests/team_floor.test.cjs
++++ b/tests/team_floor.test.cjs
+@@ -119,14 +119,26 @@ test('the header keeps every way out of the page, and the minutes buttons', () =
+   assert.ok(html.indexOf('yt-tk') < html.indexOf('depth-body'), 'title, plans and boxes stay put above the part that scrolls');
+ });
+ 
+-test('without team-floor.js, and on another team\'s page, the earlier chart is drawn', () => {
++test('team-floor.js draws the page when it is loaded, before the chart that hands it the pieces', () => {
+   const js = read('home-depth.js');
+-  assert.match(js, /const floor = \(\) => !foreign && globalThis\.TeamFloor \? globalThis\.TeamFloor : null;/);
++  assert.match(js, /const floor = \(\) => globalThis\.TeamFloor \|\| null;/);
+   const index = read('index.html');
+   assert.ok(index.indexOf('/team-floor.js') < index.indexOf('/home-depth.js'));
+   assert.match(index, /\/team-floor\.css\?v=/);
+ });
+ 
++test('another team\'s page uses the same cards and table, with none of your tools', () => {
++  const {scope} = page();
++  const roster = scope.rosterRows();
++  scope.HomeDepth.setForeign({rows: roster, title: 'Roster', team: 'MIA'});
++  const html = scope.HomeDepth.markup(roster, false);
++  assert.match(html, /class="depth yt"/);
++  assert.match(html, /<h2>Roster<\/h2>/);
++  for (const hook of ['data-depth-ahead', 'data-depth-scout', 'data-depth-payroll', 'data-depth-minutes="save"', 'data-coach-desk', 'data-fx-open', 'data-depth-view-go="fit"', 'data-depth-view-go="moves"', 'data-depth-view-go="coaching"']) assert.ok(!html.includes(hook), hook);
++  assert.match(html, /data-team-sort="name"/);
++  assert.doesNotMatch(html, /type="range"(?![^>]*disabled)/, 'their minutes cannot be moved');
++});
++
+ test('the page never cuts a name with dots, and reduced motion is respected', () => {
+   const css = read('team-floor.css');
+   assert.doesNotMatch(css, /text-overflow:\s*ellipsis/);

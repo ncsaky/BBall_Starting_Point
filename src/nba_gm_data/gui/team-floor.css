@@ -18,6 +18,10 @@
 :where(.yt) :where(ul, ol) { list-style: none !important; }
 :where(.yt) :where(button, summary) { appearance: none !important; -webkit-appearance: none !important; cursor: pointer !important; text-align: left !important; }
 :where(.yt) :where(button:disabled) { cursor: default !important; opacity: .32 !important; }
+/* The older chart's labels in front of a card's lines (two or more boxes ticked): each line here has its own. */
+.yt .yt-ln::before { content: none !important; }
+/* "Rotation idea" is its own badge beside "Coach's plan" (the reset above took away its space and divider). */
+.yt .cd-notice { margin-left: 9px !important; padding-left: 9px !important; border-left: 1px solid #ffffff50 !important; color: #a9dbff !important; }
 :where(.yt) :where(button, summary)::before, :where(.yt) :where(button, summary)::after { content: none !important; }
 :where(.yt) :where(img) { display: block !important; }
 :where(.yt) :where(table) { border-collapse: collapse !important; width: 100% !important; }
@@ -250,12 +254,14 @@
 .yt .yt-bench th.is-start { border-left-color: transparent !important; }
 .yt .yt-bench .is-text { text-align: left !important; }
 .yt .yt-bench .yt-why { font-size: 13.5px !important; line-height: 15px !important; white-space: normal !important; }
-.yt .yt-bench td.yt-why > span { display: block !important; width: max-content !important; max-width: 176px !important; }
+/* A status note takes the free width and stays on one line while there is room; a crowded table may still wrap it. */
+.yt .yt-bench :is(th, td).yt-why { width: 100% !important; }
+.yt .yt-bench td.yt-why > span { display: block !important; width: auto !important; min-width: 176px !important; max-width: none !important; }
 .yt .yt-bench .fx-none { font-size: 0 !important; font-size-adjust: none !important; }
 .yt .yt-bench .fx-none::after { content: "—" !important; font-size: 14.5px !important; }
 .yt .yt-bench[data-why="out"] .yt-why { display: none !important; }
 .yt:not([data-depth-views~="minutes"]) .yt-bench[data-why="out"] .yt-why { display: table-cell !important; }
-.yt .yt-bench td.yt-min > .yt-reason { display: block !important; width: max-content !important; max-width: 172px !important; margin: 0 auto !important; font-size: 13.5px !important; line-height: 14px !important; white-space: normal !important; text-align: left !important; }
+.yt .yt-bench td.yt-min > .yt-reason { display: block !important; width: auto !important; min-width: 172px !important; max-width: none !important; margin: 0 auto !important; font-size: 13.5px !important; line-height: 14px !important; white-space: normal !important; text-align: center !important; }
 .yt .yt-bench td.yt-ovr { font-size: 16px !important; font-weight: var(--gm-card-weight-bold) !important; }
 .yt .yt-bench td.yt-min { font-size: 14.5px !important; }
 .yt .yt-bench td.yt-min:has(.depth-minutes) { text-align: left !important; }
@@ -388,4 +394,10 @@ body > .season-rest-menu > small { padding: 6px 14px 4px !important; color: #c4c
 .yt *, .pages-sheet { transition: none !important; }
 .yt .yt-pc:hover { translate: none !important; }
 }
+
+/* ---- Another team's page (team-page.js): the same cards and table, read-only, scrolling with that page. */
+#teamPageRoot .yt.depth { flex: none !important; }
+#teamPageRoot .yt.depth::before { content: none !important; }
+#teamPageRoot .yt .depth-body { flex: none !important; overflow: visible !important; padding: 16px 0 0 !important; }
+#teamPageRoot .yt :is(.season-minute-rest, .depth-release) { display: none !important; }
 }

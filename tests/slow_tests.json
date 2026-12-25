@@ -46,7 +46,6 @@
   "tests.test_foundation.DataFoundationTests.test_ai_extensions_have_leaguewide_volume_and_trade_demand_pressure": 9.738,
   "tests.test_foundation.DataFoundationTests.test_ai_re_signing_respects_each_future_hard_cap_year": 5.932,
   "tests.test_foundation.DataFoundationTests.test_ai_roster_cutdown_moves_waived_player_to_free_agency": 7.005,
-  "tests.test_foundation.DataFoundationTests.test_ai_staff_can_fire_weak_coordinator_before_secure_head_coach": 4.763,
   "tests.test_foundation.DataFoundationTests.test_ai_staff_expiry_retains_elite_staff_within_budget": 5.918,
   "tests.test_foundation.DataFoundationTests.test_ai_staff_hire_logs_one_event_without_duplicate_news": 4.989,
   "tests.test_foundation.DataFoundationTests.test_auto_depth_signing_removes_player_from_free_agent_pool": 6.118,

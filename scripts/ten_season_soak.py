@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from nba_gm_data.app_actions import dispatch_app_action, load_app_canonical
-from nba_gm_data.save import AWARD_LABELS, canonical_with_save, ensure_league_save_defaults, load_save, player_attribute_summary, repair_unpooled_unrostered_players, team_cap_summary
+from nba_gm_data.save import AWARD_LABELS, canonical_with_save, ensure_league_save_defaults, load_save, player_attribute_summary, repair_unpooled_unrostered_players, team_cap_summary, trade_deadline_date
 from nba_gm_data.staff import staff_budget_for_team, staff_budget_salary, staff_grade
 from nba_gm_data.transactions import pick_obligation_validation_errors
 from nba_gm_data.save_recovery import create_export, restore_export
@@ -1013,19 +1013,27 @@ class SoakRunner:
         current = self.load().get("state", {})
         raise RuntimeError(f"Could not reach {phase}; stopped at {current}")
 
+    def advance_through_schedule(self, start_year: int) -> None:
+        """Play to the end of the regular season. The sim stops on the trade deadline until the day is confirmed, as
+        the game's Continue does; without that a "season" ended after about 50 games."""
+        deadline, end = trade_deadline_date(start_year), f"{start_year + 1}-04-13"
+        for _ in range(4):
+            current = str(self.load()["state"]["current_date"])
+            if current >= end:
+                return
+            confirmed = {"trade_deadline_confirmed": current} if current == deadline else {}
+            self.action("advance_save", save_path=self.payload["save_path"], to_date=f"{start_year + 1}-04-15",
+                        checkpoint_days=self.args.checkpoint_days, seed=self.args.seed, **confirmed)
+        if str(self.load()["state"]["current_date"]) < end:
+            raise RuntimeError(f"The regular season did not finish: {self.load()['state']}")
+
     def run_season(self, index: int) -> None:
         save = self.load()
         season = str(save.get("meta", {}).get("season"))
         start_year = int(season.split("-")[0])
         print(f"[{index + 1}/{self.args.seasons}] {season}: regular season", flush=True)
         start_audit = audit_snapshot(self.canonical, save, f"{season} start")
-        self.action(
-            "advance_save",
-            save_path=self.payload["save_path"],
-            to_date=f"{start_year + 1}-04-15",
-            checkpoint_days=self.args.checkpoint_days,
-            seed=self.args.seed,
-        )
+        self.advance_through_schedule(start_year)
         regular_save = self.load()
         regular_audit = audit_snapshot(self.canonical, regular_save, f"{season} regular season complete")
         stats = regular_season_stats(regular_save)

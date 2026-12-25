@@ -835,3 +835,9 @@ body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker { flex: 0 0 aut
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker h4 { margin: 0 0 2px; font: var(--gm-weight-bold) 11.5px Tahoma, Arial, sans-serif; color: inherit; }
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker ul { list-style: none; margin: 0; padding: 0; }
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker li { margin: 0 0 2px; padding: 0; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-locker .tr-price-why { margin: 0 0 4px; font-weight: var(--gm-weight-bold); }
+
+/* PASS18: the way out of a refused trade, and the hard cap a legal one brings, under the payroll line. */
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-salary-note { margin: 0; white-space: normal; font: var(--gm-weight-semibold) var(--gm-size-small)/1.35 var(--gm-font); }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-salary-note.is-bad { color: var(--gm-bad) !important; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-salary-note.is-warn { color: var(--gm-warn) !important; }

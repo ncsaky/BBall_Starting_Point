@@ -78,6 +78,23 @@ class TradeForecastPageTests(unittest.TestCase):
         row = self.ask("team_assets", {"team": "MIN"})["players"][0]
         self.assertTrue({"fg_pct", "fg3_pct", "ts_pct"} <= set(row))
 
+    def test_season_minutes(self):
+        self.assertEqual(19.5, self.actions.season_minutes({"minutes": 39, "games": 2}))
+        self.assertEqual(0.0, self.actions.season_minutes({}))
+        self.assertIn("season_mpg", self.ask("team_assets", {"team": "MIN"})["players"][0])
+
+
+    def test_the_cap_note_is_the_assistants_own(self):
+        from nba_gm_data.cap_consequences import for_trade
+        context = self.actions.dashboard_read_context(self.canonical, self.path)
+        league = self.actions.transaction_read_active(context)
+        teams = {team["abbrev"]: team["id"] for team in league["teams"]}
+        proposal = {"from_team_id": teams["MIN"], "to_team_id": teams["BOS"],
+                    "from_assets": [{"kind": "player", "id": self.mine}],
+                    "to_assets": [{"kind": "player", "id": self.theirs[0]}]}
+        expected = for_trade(league, context["save"], teams["MIN"], {"proposal": proposal})
+        self.assertIsNotNone(expected, "a star swap changes the tax or a limit")
+        self.assertEqual(expected, self.ask("trade_forecast", self.deal)["cap_note"])
 
 if __name__ == "__main__":
     unittest.main()

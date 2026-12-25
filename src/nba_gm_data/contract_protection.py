@@ -172,6 +172,7 @@ def _uncached_season_window(save, season):
 
 def waiver_projection(canonical, save, player, team_id, stamp=None):
     from .schema import CANONICAL_START_DATE
+    from .offseason_calendar import opening_night
     stamp = stamp or save.get('state', {}).get('current_date') or canonical.get('meta', {}).get('current_date') or CANONICAL_START_DATE
     today = date.fromisoformat(stamp)
     clearance = today + timedelta(days=2)
@@ -216,8 +217,9 @@ def waiver_projection(canonical, save, player, team_id, stamp=None):
             clearance_earned = salary*min(1, ((min(clearance, last)-first).days+1)/((last-first).days+1))
         if first and today >= first:
             earned = salary*min(1, ((min(today, last)-first).days+1)/((last-first).days+1))
-        elif not first and int(label[:4]) == current_start and today >= date(current_start, 10, 1) and protected != salary:
-            # Missing schedule cannot justify deleting already-earned money.
+        elif not first and int(label[:4]) == current_start and protected != salary and today >= opening_night(current_start, save):
+            # Missing schedule cannot justify deleting already-earned money. None is earned before opening night: next
+            # season's schedule does not exist until rollover, and a camp deal cut on October 1 costs nothing.
             protected = None
         if protected is not None:
             if not math.isfinite(float(protected)):

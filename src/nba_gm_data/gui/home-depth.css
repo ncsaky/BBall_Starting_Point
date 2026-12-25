@@ -147,7 +147,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
    Auto minutes is on) steps aside so the bar fits (it ran off the right edge). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending { flex: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending > button { white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has(> .depth-pending:not([hidden])),
+/* Only the space between buttons closes up: the row gap stays, or the players below shift as the buttons appear. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has(> .depth-pending:not([hidden])) { column-gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has(> .depth-pending:not([hidden])) > .depth-rule { gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending:not([hidden]) + .depth-rule:not(.is-on) .depth-rule-scale { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rule { margin-left: auto; display: flex; align-items: center; gap: var(--gm-space-3); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }

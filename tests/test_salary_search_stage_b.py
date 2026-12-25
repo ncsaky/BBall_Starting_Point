@@ -210,7 +210,7 @@ class SalaryAwareSearchTests(unittest.TestCase):
         source=tx.trade_search_context(tx.with_transaction_context(fixture()))
         intent=TradeSearchIntent('a','b',({'kind':'player','id':'a0'},),'2027-01-31')
         repairs=[]
-        with patch.object(tx,'trade_salary_legality',return_value={'status':'illegal','issues':['B would move above the hard-cap/apron guardrail.'],'manual_review':[]}), \
+        with patch.object(tx,'trade_salary_legality',return_value={'status':'illegal','issues':["B would be over the second apron, so it can't take back more salary than it sends."],'manual_review':[]}), \
              patch.object(tx,'ai_pick_protection_options',side_effect=AssertionError('Unused protection expanded')), \
              patch.object(tx,'ai_pick_swap_grant_options',side_effect=AssertionError('Unused swap expanded')):
             direct=tx.buyer_offer_packages_for_value(source,source['teams'][1],source['teams'][0],90,10_000_000,1,

@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from nba_gm_data import health, save as sv
+from nba_gm_data import coach_view, health, save as sv
 from nba_gm_data.ratings_model import MODEL_KEY
 
 
@@ -41,6 +41,35 @@ class AiRoleTests(unittest.TestCase):
         self.assertAlmostEqual(sum(projection.values()), 240, delta=.1)
         self.assertEqual(human_before, {pid: saved["rotation_baselines"][pid] for pid in human_before})
         self.assertNotIn("human", saved["ai_role_state"])
+
+    def test_computer_coaches_move_to_overall_as_the_real_minutes_history_fades(self):
+        """PASS82: the same weights as the user's coach, season by season. A first season is unchanged; late in a
+        career high stamina and creation no longer put a clearly weaker player ahead."""
+        real_summary, real_targets = sv.player_attribute_summary, sv.ai_role_targets
+        attrs = {"ai06": {"overall": 55.0, "creation": 80.0, "stamina": 90.0},
+                 "ai11": {"overall": 70.0, "creation": 40.0, "stamina": 40.0}}
+        seen, minutes = [], {}
+
+        def targets(*args, **kwargs):
+            seen.append(kwargs["priority_weights"])
+            return real_targets(*args, **kwargs)
+
+        with patch.object(sv, "player_attribute_summary",
+                          side_effect=lambda view, pid: {**real_summary(view, pid), **attrs.get(pid, {})}), \
+                patch.object(sv, "ai_role_targets", side_effect=targets):
+            for year in (2026, 2028, 2030, 2036):
+                canonical, saved = self.fixture()
+                for player in canonical["players"]:
+                    if player["id"] in attrs:
+                        player["minutes_projection"] = 8
+                saved["rotation_baselines"] = sv.initial_rotation_baselines(canonical)
+                sv.reassess_ai_roles(canonical, saved, f"{year}-10-02")
+                minutes[year] = sv.team_rotation_projection(canonical, saved, "ai")
+        self.assertEqual(seen[0], coach_view.MIXED_WEIGHTS)
+        self.assertEqual(seen, [coach_view.priority_weights(year, 2026) for year in (2026, 2028, 2030, 2036)])
+        self.assertEqual(seen[2:], [coach_view.OVERALL_WEIGHTS] * 2)
+        self.assertGreater(minutes[2026]["ai06"], minutes[2026]["ai11"])
+        self.assertGreater(minutes[2036]["ai11"], minutes[2036]["ai06"] + 5)
 
     def test_reloads_same_day_refreshes_and_months_do_not_reroll_roles(self):
         canonical, saved = self.fixture()

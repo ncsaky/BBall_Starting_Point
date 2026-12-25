@@ -461,7 +461,7 @@ test('coaching staff card keeps payroll only and displays compact single-line co
   loadHouseTables(scope);
   vm.runInContext(cardSource,scope);
   const markup = scope.seasonStaffCard({});
-  assert.match(markup,/STAFF PAYROLL/);
+  assert.match(markup,/Payroll /);
   assert.doesNotMatch(markup,/FILLED ROLES|AVERAGE GRADE|>01<|>02</);
   assert.match(markup,/<strong>\$12\.0M × 1<\/strong>/);
   assert.match(markup,/<strong>\$5\.0M × 3<\/strong>/);

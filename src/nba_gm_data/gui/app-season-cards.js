@@ -827,6 +827,7 @@ const HOUSE_TABLE_COLUMNS = {
   },
   staff: {name: {first: "asc", type: "text", col: 1}, role: {first: "asc", col: 2}, grade: {col: 3}, contract: {col: 4}},
   "home-staff": {role: {first: "asc", col: 1}, name: {type: "text", col: 2}, grade: {col: 3}, contract: {col: 4}},
+  "scout-calls": {year: {col: 1}, prospect: {type: "text", first: "asc", col: 2}, rank: {first: "asc", col: 3}, picked: {first: "asc", col: 4}, now: {col: 5}, best: {col: 6}},
   standings: {seed: {first: "asc", col: 1}, team: {type: "text", col: 2}, record: {col: 3}, pct: {col: 4}, gb: {first: "asc", col: 5}},
   opponent: {
     player: {type: "text", col: 1}, overall: {col: 2}, offense: {col: 3}, defense: {col: 4},
@@ -841,6 +842,7 @@ const HOUSE_TABLE_DEFAULT_SORTS = {
   "staff-market": {key: "grade", direction: "desc"},
   standings: {key: "seed", direction: "asc"},
   opponent: {key: "overall", direction: "desc"},
+  "scout-calls": {key: "year", direction: "desc"},
 };
 const HOUSE_POSITION_ORDER = {PG: 1, G: 1.5, SG: 2, GF: 2.5, SF: 3, F: 3.5, PF: 4, FC: 4.5, C: 5};
 
@@ -1424,7 +1426,7 @@ function seasonProspectsCard(options = {}) {
         <tbody>${rows.map((row) => {
           const confidence = clampNumber(Number(row.scoutedPct ?? Number(row.confidence || 0) * 100), 0, 100);
           return `<tr data-draft-prospect-card="${escapeAttr(row.id)}" title="Open scouting report for ${escapeAttr(row.name)}">
-            ${cell("name", `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><b class="season-prospect-open">${escapeHtml(row.name || "Unknown")}</b><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, { compact: true })}</span>`)}
+            ${cell("name", `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><b class="season-prospect-open">${escapeHtml(row.name || "Unknown")}</b><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}${globalThis.draftLeadCallMark?.(row) ? ` · ${globalThis.draftLeadCallMark(row)}` : ""}</small></span>${prospectInjuryMarkup(row.injuryReport, { compact: true })}</span>`)}
             ${cell("from", `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`)}
             ${options.expanded ? cell("style", globalThis.ProspectComps?.styleCell?.(row) || "—") : ""}
             ${options.expanded ? ["now", "potential", "ceiling", "floor"].map((key) => cell(key, seasonProspectOutlook(row.scout?.[key]))).join("") : ""}
@@ -1451,10 +1453,17 @@ function seasonProspectsCard(options = {}) {
 const HOME_PROSPECT_SORTS = Object.freeze([
   ["rank", "League", "Where the 30 teams' boards put him, best first"],
   ["yours", "Yours", "Your scouts' own board, best first"],
+  ["name", "Name", "By name"],
+  ["position", "Pos", "By position"],
+  ["age", "Age", "By age"],
+  ["from", "School or club", "By school or club"],
+  ["style", "Type", "His likely playstyle at his peak"],
   ["now", "Today", "Your scouts' estimate of his overall today"],
   ["potential", "Peak", "The overall your scouts expect him to reach"],
   ["floor", "Floor", "Your scouts' overall for him if he develops poorly"],
   ["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"],
+  ["range", "Boards", "Where the teams' boards have him: every team, the middle half, the consensus and your scouts"],
+  ["scouted", "Scouted", "How much of him your scouts have seen"],
 ]);
 // Today, Peak, Floor, Ceiling: the game's one order for the outlook fields (UI notes Dec 10).
 const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak"], ["floor", "Floor"], ["ceiling", "Ceiling"]]);
@@ -1462,8 +1471,10 @@ const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak
 function homeProspectsPanel(rows) {
   const stored = state.dashboardProspectSort || {};
   const sort = HOME_PROSPECT_SORTS.some(([key]) => key === stored.key) ? stored : {key: "rank", direction: "asc"};
-  const top = sortSeasonProspectRows(rows || [], sort).slice(0, 6);
-  // One rank scale for the six, so one cell's spread reads against another's.
+  // As many rows as the window has room for (user's screen: about twenty), never fewer than six.
+  const room = typeof window !== "undefined" && window.innerHeight ? Math.floor((window.innerHeight - 320) / 30) : 0;
+  const top = sortSeasonProspectRows(rows || [], sort).slice(0, Math.max(6, Math.min(30, room)));
+  // One rank scale for the rows shown, so one row's spread reads against another's.
   const marks = top.flatMap((row) => [row.consensusWorst, row.draftRangeHigh, row.consensusRank, row.rank]).map(Number).filter(Number.isFinite);
   const maxRank = Math.max(10, Math.ceil(Math.max(1, ...marks) / 5) * 5);
   const place = (value) => clampNumber((Number(value) - 1) / Math.max(1, maxRank - 1) * 100, 0, 100).toFixed(1);
@@ -1476,7 +1487,6 @@ function homeProspectsPanel(rows) {
     const consensus = rank(row.consensusRank), ours = rank(row.rank);
     const low = rank(row.draftRangeLow), high = rank(row.draftRangeHigh);
     const best = rank(row.consensusBest) ?? low, worst = rank(row.consensusWorst) ?? high;
-    const shown = sort.key === "yours" ? ours : consensus ?? ours;
     const move = Number(row.rankChange);
     const title = [
       consensus != null ? `League consensus: #${consensus}` : "",
@@ -1502,12 +1512,13 @@ function homeProspectsPanel(rows) {
     const scouted = scoutedValue == null || scoutedValue === "" || !Number.isFinite(Number(scoutedValue)) ? null : clampNumber(Number(scoutedValue), 0, 100);
     const scoutedPair = `<span class="hpros-scouted" title="${escapeAttr(scouted == null ? "Not scouted yet" : `Your scouts have seen ${scouted.toFixed(0)}% of what they need to know about him`)}"><small>Scouted</small><b>${scouted == null ? "—" : `${scouted.toFixed(0)}%`}</b></span>`;
     const face = String(row?.prospect?.headshot_url || row?.headshot_url || "").trim();
-    const where = [row.position, row.age === "" || row.age == null ? "" : row.age, row.sourceTeam].filter(Boolean).join(" · ");
+    const text = (value) => (value === "" || value == null ? "—" : escapeHtml(value));
     return `<li><button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="${escapeAttr(row.id)}" aria-label="Open scouting report for ${escapeAttr(row.name || "prospect")}">
+      <span class="hstaff-grade"><em class="">${consensus == null ? "—" : `#${consensus}`}</em><em class="is-ours">${ours == null ? "—" : `#${ours}`}</em></span>
       <span class="hstaff-photo"><span class="hstaff-face">${face ? `<img src="${escapeAttr(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span></span>
-      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small>${globalThis.ProspectComps?.cellLine?.(row) || ""}</span>
-      <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}${scoutedPair}</span>
-      <span class="hpros-stats">${stats}</span></button></li>`;
+      <b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b>
+      <span class="hpros-pos">${text(row.position)}</span><span class="hpros-age">${text(row.age)}</span><span class="hpros-school">${text(row.sourceTeam)}</span><span class="hpros-type">${globalThis.ProspectComps?.cellLine?.(row) || "—"}</span>
+      <span class="hpros-stats">${stats}</span>${range}${scoutedPair}</button></li>`;
   }).join("");
   // The symbols key, one line like the staff key's, so the two columns end at the same height and their cells line up
   // row for row. No colour scale under it (user, 2026-12-10: "not necessary").
@@ -1647,7 +1658,7 @@ function staffIdentity(row, index = 0) {
 }
 
 function coachPortraitAssignments(rows) {
-  const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
+  const roles = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"];
   const ordered = [...rows].sort((a, b) => {
     const order = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
     return order(a) - order(b);
@@ -1688,7 +1699,38 @@ function staffActionAttributes(slot, action, permissions) {
   return permission[`can_${action}`] === false ? `disabled title="${escapeAttr(permission[`${action}_reason`] || "Available next season.")}"` : "";
 }
 
-function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = false, permissions, order = 0} = {}) {
+// Where a grade sits among the league's people in that job: one drawing for Home's Staff and for Hire and fire.
+// The line always reaches every box, band and dot drawn on it; a coach not yet proven has a band and no dot.
+function staffGradeScale(values) {
+  const marks = values.filter((value) => value !== null && value !== undefined && value !== "").map(Number).filter(Number.isFinite);
+  const low = Math.max(0, Math.floor((Math.min(...marks, 100) - 3) / 5) * 5), high = Math.min(100, Math.ceil((Math.max(...marks, 0) + 3) / 5) * 5);
+  return (value) => Math.max(0, Math.min(1, (Number(value) - low) / Math.max(1, high - low))) * 100;
+}
+
+function staffRangeMarkup(spread, place, {grade, band, label, title}) {
+  const at = (value) => place(value).toFixed(1);
+  const span = (name, from, to) => `<i class="${name}" style="left:${at(from)}%;width:${(place(to) - place(from)).toFixed(1)}%"></i>`;
+  const ends = [spread[0], spread[4], ...(band || [grade])].map(Number);
+  return `<span class="hstaff-range"${label ? ` role="img" aria-label="${escapeAttr(label)}"` : ""} title="${escapeAttr(title)}">`
+    + span("hstaff-whisker", Math.min(...ends), Math.max(...ends)) + span("hstaff-box", spread[1], spread[3])
+    + `<i class="hstaff-median" style="left:${at(spread[2])}%"></i>`
+    + (band ? span("staff-own-range", band[0], band[1]) : `<b class="hstaff-dot" style="${performanceBarStyle(Number(grade || 0))};left:${at(grade)}%"></b>`)
+    + `</span>`;
+}
+
+const staffSpread = (row, spreads) => {
+  const spread = spreads?.[String(row.slot || row.role || "")];
+  return Array.isArray(spread) && spread.length === 5 ? spread : null;
+};
+
+function staffGradeChart(row, spreads, place) {
+  const spread = staffSpread(row, spreads);
+  if (!spread || !place) return "";
+  return staffRangeMarkup(spread, place, {grade: staffGrade(row), band: row.grade_range,
+    title: `The league's ${staffRoleLabel(row.slot || row.role).toLowerCase()}s grade ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}; the middle half ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`});
+}
+
+function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = false, permissions, order = 0, spreads = null, scale = null} = {}) {
   const name = staffName(row);
   const role = staffRoleLabel(row.slot || row.role);
   const grade = Number(staffGrade(row) || 0);
@@ -1697,12 +1739,12 @@ function seasonStaffRowMarkup(row, portraitId, {actions = false, candidate = fal
   const contract = `${salary ? money(salary) : "—"} × ${years || "—"}`;
   const personAction = candidate ? `data-staff-id="${escapeAttr(row.id)}"` : `data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}"`;
   const actionAttributes = staffActionAttributes(row.slot || row.role, candidate ? "negotiate" : "fire", permissions);
-  const roleRank = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"].indexOf(role);
-  const sortData = `data-house-row data-house-order="${order}"${order % 2 ? " data-house-alt" : ""} data-sort-name="${escapeAttr(name)}" data-sort-role="${roleRank < 0 ? 6 : roleRank}" data-sort-grade="${grade.toFixed(2)}" data-sort-contract="${salary ? Number(salary).toFixed(3) : ""}"`;
+  const roleRank = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"].indexOf(role);
+  const sortData = `data-house-row data-house-order="${order}"${order % 2 ? " data-house-alt" : ""} data-sort-name="${escapeAttr(name)}" data-sort-role="${roleRank < 0 ? 4 : roleRank}" data-sort-grade="${grade.toFixed(2)}" data-sort-contract="${salary ? Number(salary).toFixed(3) : ""}"`;
   return `<div class="season-staff-row${candidate ? " season-staff-candidate-row" : ""}" ${sortData}>
     <button type="button" class="season-staff-person" ${personAction} ${candidate && actionAttributes ? actionAttributes : `title="${escapeAttr(name)}"`} aria-label="${candidate ? "Negotiate with" : "Open coach card for"} ${escapeAttr(name)}">${staffPortraitMarkup(row, portraitId, "season-staff-portrait")}<span><strong title="${escapeAttr(name)}">${escapeHtml(name)}</strong></span></button>
-    <span class="season-staff-role">${escapeHtml(role)}</span>
-    <span class="season-staff-grade" aria-label="Grade ${grade.toFixed(0)}"><em>${grade.toFixed(0)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
+    <span class="season-staff-role">${escapeHtml(candidate && row.first_time_head_coach ? row.background || "First-time head coach" : role)}</span>
+    <span class="season-staff-grade" aria-label="Grade ${staffGradeText(row)}"><em>${staffGradeText(row)}</em>${staffGradeChart(row, spreads, scale) || `<i><b style="${performanceBarStyle(grade)}"></b></i>`}</span>
     <span class="season-staff-contract"><strong>${escapeHtml(contract)}</strong></span>
     ${actions ? `<button type="button" class="season-staff-action" ${actionAttributes} ${candidate ? `data-staff-id="${escapeAttr(row.id)}"` : `data-fire-slot="${escapeAttr(row.slot || row.role)}"`}>${candidate ? "Negotiate" : "Fire"}</button>` : ""}
   </div>`;
@@ -1712,12 +1754,12 @@ function staffPayrollLine(dash, available = null) {
   const payroll = staffBudgetSummary(staffRows(dash), dash);
   const label = payroll.max > 0 ? `${money(payroll.used)}/${money(payroll.max)}` : money(payroll.used);
   return `<div class="season-staff-summary" aria-label="Coaching staff overview">
-      <span><strong>STAFF PAYROLL: ${escapeHtml(label)}${available === null ? "" : ` · ${signedMoney(available)} available`}</strong></span>
+      <span><strong>Payroll ${escapeHtml(label.replace("/", " of "))}${available === null ? "" : ` · ${signedMoney(available)} available`}</strong></span>
     </div>`;
 }
 
 function seasonStaffCard(dash, includeHeader = true, {actions = false, available = null} = {}) {
-  const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
+  const roles = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"];
   const rows = [...staffRows(dash)].sort((a, b) => {
     const order = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
     return order(a) - order(b);
@@ -1731,7 +1773,19 @@ function seasonStaffCard(dash, includeHeader = true, {actions = false, available
     </div>`;
 }
 
-function coachRatingRow(label, value, key, info = {}) {
+// An unproven coach is a range, not a number (the server sends only its middle and ends).
+function staffGradeText(row, digits = 0) {
+  if (row.grade_range) return `${row.grade_range[0]}–${row.grade_range[1]}`;
+  const grade = staffGrade(row);
+  return grade === "" ? "—" : Number(grade).toFixed(digits);
+}
+
+function coachRatingRow(label, value, key, info = {}, hidden = null) {
+  if (hidden) {
+    const text = `${hidden[0]}–${hidden[1]}`;
+    const tip = `${label}: somewhere from ${text}. The exact rating shows once they have coached half a season.`;
+    return `<div class="coach-trait-row coach-trait-unproven" tabindex="0" data-draft-asset-tooltip="${escapeAttr(tip)}" aria-label="${escapeAttr(`${label}: ${text}`)}"><span>${escapeHtml(label)}</span><i aria-hidden="true"><b style="left:${clampNumber(hidden[0],0,100)}%;width:${clampNumber(hidden[1],0,100)-clampNumber(hidden[0],0,100)}%"></b></i><strong>${text}</strong></div>`;
+  }
   const average = info.averages?.[key];
   const display = value == null ? "—" : draftMetric(value);
   const description = info.descriptions?.[key] || "Impacts overall staff grade.";
@@ -1754,26 +1808,151 @@ function coachRatingRow(label, value, key, info = {}) {
   return `<div class="coach-trait-row" tabindex="0" data-draft-asset-tooltip="${escapeAttr(tooltip)}" aria-label="${escapeAttr(`${label}: ${display}`)}"><span>${escapeHtml(label)}</span>${graph}<strong${ink}>${value == null ? "—" : draftMetric(value)}</strong></div>`;
 }
 
-function coachTraitRows(traits = {}, info = {}) {
+function coachTraitRows(traits = {}, info = {}, ranges = null) {
   const entries = Object.entries(traits).filter(([, value]) => value != null && Number.isFinite(Number(value)));
   if (!entries.length) return `<div class="empty">No trait data.</div>`;
-  return entries.map(([key, value]) => coachRatingRow(rowLabel(key), value, key, info)).join("");
+  return entries.map(([key, value]) => coachRatingRow(rowLabel(key), value, key, info, ranges?.[key])).join("");
+}
+
+// PASS86: what a scouting lead called and what became of each name. The GM judges; the table never does.
+function scoutCallsMarkup(calls) {
+  if (!calls) return "";
+  if (!calls.rows.length) return `<section class="coach-calls"><header>Calls</header><p>First call: ${escapeHtml(calls.first_call || "February 1")}</p></section>`;
+  const columns = [["year", "Year"], ["prospect", "Prospect"], ["rank", "League then"], ["picked", "Picked"], ["now", "OVR now"], ["best", "Best PTS · REB · AST"]];
+  const rows = calls.rows.map((row, index) => {
+    const drafted = row.drafted, now = row.now || {};
+    const picked = drafted ? `#${drafted.pick}${drafted.team ? ` ${drafted.team}` : ""}` : row.undrafted ? "Undrafted" : "—";
+    const overall = now.out ? "Out of league" : now.overall != null ? Math.round(now.overall) : "—";
+    const best = row.best ? [row.best.ppg, row.best.rpg, row.best.apg].map((value) => Number(value).toFixed(1)).join(" · ") : "—";
+    const target = now.player_id ? `data-call-player="${escapeAttr(now.player_id)}"` : `data-call-prospect="${escapeAttr(row.prospect_id)}" data-call-year="${escapeAttr(row.draft_year)}"`;
+    const sort = {year: row.draft_year, prospect: row.name, rank: row.league_rank, picked: drafted?.pick ?? "", now: now.overall ?? "", best: row.best?.ppg ?? ""};
+    return `<div role="row" data-house-row data-house-order="${index}"${Object.entries(sort).map(([key, value]) => ` data-sort-${key}="${escapeAttr(value)}"`).join("")}>
+      <span role="cell">${escapeHtml(row.draft_year)}</span><span role="cell"><button type="button" ${target}>${escapeHtml(row.name)}</button></span><span role="cell">#${escapeHtml(row.league_rank)}</span><span role="cell">${escapeHtml(picked)}</span><span role="cell">${escapeHtml(overall)}</span><span role="cell"${row.best ? ` title="${escapeAttr(`${row.best.season}, ${row.best.games} games`)}"` : ""}>${best}</span></div>`;
+  }).join("");
+  return `<section class="coach-calls"><header>Calls</header><div role="table" aria-label="Calls" data-house-table="scout-calls">
+    <div role="row" data-house-head>${columns.map(([key, label]) => houseHeader("scout-calls", key, label)).join("")}</div>${rows}</div></section>`;
+}
+
+// PASS87: the development lead's projects. One row a slot; the same small chooser from here and from a player's card.
+function trainingProjectsMarkup(projects, staffId) {
+  if (!projects) return "";
+  if (!projects.slots) return `<section class="coach-projects"><header>Projects</header><p>No room for a project yet.</p></section>`;
+  const open = (player, text) => `<button type="button" class="ui-command" data-training-focus="${escapeAttr(staffId)}" data-training-player="${escapeAttr(player)}">${text}</button>`;
+  const rows = projects.rows.map(row => {
+    const focus = projects.focuses.find(item => item.key === row.focus)?.label || row.focus;
+    const change = row.locked_until ? `From ${escapeHtml(row.locked_until)}` : open(row.player_id, "Change");
+    return `<div role="row"><span role="cell"><button type="button" class="coach-project-name" data-call-player="${escapeAttr(row.player_id)}">${escapeHtml(row.name)}</button></span><span role="cell">${escapeHtml(row.paused ? `${focus} (paused)` : focus)}</span><span role="cell">${escapeHtml(trainingMonth(row.since))}</span><span role="cell">${change}</span></div>`;
+  });
+  const free = projects.slots - projects.rows.filter(row => !row.paused).length;
+  const startable = projects.candidates.some(row => !row.locked_until);
+  for (let slot = 0; slot < free; slot += 1) {
+    rows.push(`<div role="row"><span role="cell">Open</span><span role="cell">—</span><span role="cell">—</span><span role="cell">${startable ? open("", "Choose player") : "—"}</span></div>`);
+  }
+  return `<section class="coach-projects"><header>Projects</header><div role="table" aria-label="Projects">
+    <div role="row"><span role="columnheader">Player</span><span role="columnheader">Focus</span><span role="columnheader">Since</span><span role="columnheader">Change</span></div>${rows.join("")}</div></section>`;
+}
+
+function trainingMonth(day) {
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const month = names[Number(String(day).slice(5, 7)) - 1];
+  return month ? `${month} ${String(day).slice(0, 4)}` : "—";
+}
+
+// Pick the player (unless one is given), then the focus. Resolves {player_id, focus} or null; focus "" ends a project.
+function askTrainingFocus({players, focuses, cost, lockNote, current = ""}) {
+  return new Promise(resolve => {
+    const previous = document.activeElement;
+    const root = document.createElement("div");
+    root.className = "ask-confirm-root";
+    let player = players.length === 1 ? players[0] : null;
+    const finish = answer => {
+      document.removeEventListener("keydown", onKey, true);
+      root.remove();
+      previous?.focus?.();
+      resolve(answer);
+    };
+    const onKey = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(null); } };
+    const draw = () => {
+      const choices = !player
+        ? players.map(row => `<button type="button" class="ui-command" data-pick-player="${escapeAttr(row.player_id)}"${row.locked_until ? " disabled" : ""}><b>${escapeHtml(row.name)}</b><span>${escapeHtml(row.locked_until ? `From ${row.locked_until}` : [row.position, row.age != null ? `${Math.floor(row.age)} years` : "", row.overall != null ? `OVR ${Number(row.overall).toFixed(1)}` : ""].filter(Boolean).join(" · "))}</span></button>`).join("")
+        : focuses.map(item => `<button type="button" class="ui-command" data-pick-focus="${escapeAttr(item.key)}"${item.key === current ? " disabled" : ""}><b>${escapeHtml(item.label)}${item.key === player.pick ? "<em>Lead’s pick</em>" : ""}</b><span>${escapeHtml([player.better_than?.[item.key] != null ? `Better than ${player.better_than[item.key]}% of ${player.group} his age` : "", item.extra_cost].filter(Boolean).join(" · "))}</span></button>`).join("");
+      root.innerHTML = `<div class="ask-confirm training-chooser" role="dialog" aria-modal="true" aria-labelledby="trainingChooserTitle">
+        <header><h3 id="trainingChooserTitle">${escapeHtml(player ? player.name : "Choose a player")}</h3></header>
+        ${player ? `<p>${escapeHtml(cost)} Set until ${escapeHtml(lockNote)} at least.</p>` : ""}<div class="training-choices">${choices}</div>
+        <footer>${current ? `<button type="button" class="ui-command" data-pick-focus="">End project</button>` : ""}<button type="button" class="ui-command" data-pick-cancel>Cancel</button></footer></div>`;
+      root.querySelector(".training-choices button:not([disabled])")?.focus();
+    };
+    root.addEventListener("click", event => {
+      const who = event.target.closest("[data-pick-player]"), focus = event.target.closest("[data-pick-focus]");
+      if (event.target === root || event.target.closest("[data-pick-cancel]")) return finish(null);
+      if (who) { player = players.find(row => row.player_id === who.dataset.pickPlayer); draw(); event.stopPropagation(); }
+      else if (focus) finish({player_id: player.player_id, focus: focus.dataset.pickFocus});
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(root);
+    draw();
+  });
+}
+
+// From the lead's card (staffId set) or a player's card (staffId empty).
+async function chooseTrainingFocus(staffId, playerId) {
+  let players, focuses, cost, lockNote, current = "";
+  if (staffId) {
+    const projects = (await action("coach_card", {...savePayload(), staff_id:staffId}))?.projects;
+    if (!projects) return;
+    const row = projects.rows.find(item => item.player_id === playerId);
+    players = row ? [row] : projects.candidates;
+    current = row?.focus || "";
+    ({focuses, cost, lock_note:lockNote} = projects);
+  } else {
+    const training = (await action("player_card", {...savePayload(), player_id:playerId}))?.training;
+    if (!training) return;
+    players = [training];
+    current = training.focus || "";
+    ({focuses, cost, lock_note:lockNote} = training);
+  }
+  if (!players.length) return showToast("No player is free to start a project.", true);
+  const answer = await askTrainingFocus({players, focuses, cost, lockNote, current});
+  if (!answer) return;
+  if (!await action("set_training_focus", {...savePayload(), ...answer})) return;
+  if (staffId) return dashboardCoachCard(staffId);
+  await dashboardPlayerCard(answer.player_id);
+  // A card already on screen keeps what it drew: the one line is replaced where it stands.
+  const fresh = (await action("player_card", {...savePayload(), player_id:answer.player_id}))?.training;
+  document.querySelectorAll("[data-training-line]").forEach(line => {
+    if (line.dataset.trainingLine === answer.player_id) line.outerHTML = trainingLine(fresh);
+  });
+}
+
+globalThis.document?.addEventListener?.("click", event => {
+  const button = event.target.closest?.("[data-training-focus]");
+  if (!button) return;
+  chooseTrainingFocus(button.dataset.trainingFocus, button.dataset.trainingPlayer).catch(error => showToast(error.message, true));
+});
+
+async function openScoutedProspect(prospectId, year) {
+  const detail = await action("prospect_card", {...savePayload(), prospect_id:prospectId, year});
+  if (!detail) return;
+  await openPlayerCardOnClipboard({key:`prospect:${prospectId}`, title:`${detail.name || "Prospect"} · Prospect Card`, kind:"prospect", body:approvedPlayerCardBody(detail)});
 }
 
 function coachProfileCardMarkup(staff, portraitId, info = {}, options = {}) {
   const role = staffRoleLabel(staff.slot || staff.role);
+  const firstTime = options.candidate && staff.first_time_head_coach;
   const salary = options.candidate ? Number(staff.asking_salary_millions || staffAav(staff)) : staffAav(staff);
   const years = options.candidate ? Number(staff.asking_years || staffYears(staff)) : staffYears(staff);
-  return `<div class="coach-profile-card">
+  return `<div class="coach-profile-card${options.strip ? " is-strip" : ""}">
     <section class="coach-profile-identity">
       ${staffPortraitMarkup(staff, portraitId, "coach-profile-portrait")}
-      <div class="coach-profile-bio">${options.context ? `<p class="coach-profile-context">${escapeHtml(options.context)}</p>` : ""}<h2>${escapeHtml(staffName(staff))}</h2><p>${escapeHtml(role)}</p>${options.fireSlot ? `<button type="button" class="coach-profile-fire" data-coach-fire="${escapeAttr(options.fireSlot)}" data-coach-name="${escapeAttr(staffName(staff))}" ${options.fireAttributes || ""}>Fire</button>` : ""}</div>
+      <div class="coach-profile-bio">${options.context ? `<p class="coach-profile-context">${escapeHtml(options.context)}</p>` : ""}<h2>${escapeHtml(staffName(staff))}</h2><p>${escapeHtml(firstTime ? [ "First-time head coach", staff.background].filter(Boolean).join(" · ") : role)}</p>${options.fireSlot ? `<button type="button" class="coach-profile-fire" data-coach-fire="${escapeAttr(options.fireSlot)}" data-coach-name="${escapeAttr(staffName(staff))}" ${options.fireAttributes || ""}>Fire</button>` : ""}</div>
       <dl class="coach-profile-contract" aria-label="${options.candidate ? "Candidate asking contract" : "Coach contract"}"><dt>${options.candidate ? "Asking contract" : "Contract"}</dt><dd>${salary ? `${money(salary)} × ${years || "—"}` : "—"}</dd></dl>
-      <div class="coach-profile-overview" aria-label="Coach overview ratings">${coachRatingRow("Grade", staffGrade(staff), "grade", info)}${options.candidate ? (options.gradeChange == null ? "" : `<p class="coach-profile-grade-change"><strong>${options.gradeChange > 0 ? "+" : ""}${options.gradeChange.toFixed(1)}</strong> rating points vs current coach</p>`) : `${coachRatingRow("Morale", staff.morale, "morale", info)}${coachRatingRow("Job security", staff.job_security, "job_security", info)}`}</div>
+      <div class="coach-profile-overview" aria-label="Coach overview ratings">${coachRatingRow("Grade", staffGrade(staff), "grade", info, staff.grade_range)}${options.candidate ? (options.gradeChange == null || staff.grade_range ? "" : `<p class="coach-profile-grade-change"><strong>${options.gradeChange > 0 ? "+" : ""}${options.gradeChange.toFixed(1)}</strong> rating points vs current coach</p>`) : `${coachRatingRow("Morale", staff.morale, "morale", info)}${coachRatingRow("Job security", staff.job_security, "job_security", info)}`}</div>
     </section>
+    <div class="coach-strip">
     <div class="coach-profile-panels">
-      <section class="coach-profile-traits"><header>Coaching Traits</header><div>${coachTraitRows(staff.skill_traits || {}, info)}</div></section>
-      <section class="coach-profile-traits"><header>Working Style</header><div>${coachTraitRows(staff.personality_traits || {}, info)}</div>${(info.staff?.id === staff.id ? info.staff.record || staff.record : staff.record)?.map(line => `<p class="coach-profile-record">${escapeHtml(line)}</p>`).join("") || ""}</section>
+      <section class="coach-profile-traits"><header>Coaching Traits</header><div>${coachTraitRows(staff.skill_traits || {}, info, staff.trait_ranges)}</div></section>
+      <section class="coach-profile-traits"><header>Working Style</header><div>${coachTraitRows(staff.personality_traits || {}, info, staff.trait_ranges)}</div>${(info.staff?.id === staff.id ? info.staff.record || staff.record : staff.record)?.map(line => `<p class="coach-profile-record">${escapeHtml(line)}</p>`).join("") || ""}</section>
+    </div>${info.staff?.id === staff.id ? scoutCallsMarkup(info.calls) + trainingProjectsMarkup(info.projects, staff.id) : ""}
     </div>
     <div class="pc4-legend pc4-legend-range coach-profile-key" aria-label="What the rating graphs show">
       <span><i class="pc4-key whisker"></i>League range</span><span><i class="pc4-key box"></i>Middle half</span><span><i class="pc4-key median"></i>Median</span><span><i class="pc4-key avg"></i>Role average</span><span><i class="pc4-key dot"></i>This coach</span>
@@ -1793,14 +1972,12 @@ async function dashboardCoachCard(staffId) {
   const slot = String(staff.slot || staff.role || "");
   const own = typeof userTeam === "function" && teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam()) === userTeam();
   const options = own && slot ? {fireSlot:slot, fireAttributes:staffActionAttributes(slot, "fire", state.data.dashboard?.staff_action_permissions)} : {};
-  await openPlayerCardOnClipboard({key:`coach:${staff.id}`, title:`${staffName(info.staff)} · Coach Card`, kind:"coach", body:coachProfileCardMarkup(info.staff, portraitId, info, options)});
+  await openPlayerCardOnClipboard({key:`coach:${staff.id}`, title:`${staffName(info.staff)} · Coach Card`, kind:"coach", body:coachProfileCardMarkup(info.staff, portraitId, info, {...options, strip:true})});
 }
 
 function staffRoleLabel(role) {
   return ({
     head_coach: "Head Coach",
-    offensive_coordinator: "Offensive Coordinator",
-    defensive_coordinator: "Defensive Coordinator",
     development_lead: "Development Lead",
     performance_lead: "Performance Lead",
     scouting_lead: "Scouting Lead",
@@ -1811,8 +1988,10 @@ function staffRoleLabel(role) {
 // the person's grade drawn as where it sits among the league's people in that job (the middle half of them, the
 // median, the lowest and the highest; user, 2026-12-08, night). A cell opens the coach's card; Hire and fire opens
 // the staff room as a pop-up.
+const HOME_STAFF_SORTS = Object.freeze([["name", "Name"], ["role", "Role"], ["grade", "Grade"], ["contract", "Contract"]]);
+
 function homeStaffPanel(dash) {
-  const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
+  const roles = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"];
   const rows = [...staffRows(dash)].sort((a, b) => {
     const order = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
     return order(a) - order(b);
@@ -1821,31 +2000,33 @@ function homeStaffPanel(dash) {
   const payroll = staffBudgetSummary(rows, dash);
   const spreads = dash.staff_grade_spreads || {};
   // One scale for every cell, so a coach's range and a scouting lead's can be read against each other.
-  const marks = [...rows.map((row) => Number(staffGrade(row))), ...Object.values(spreads).flat()].filter(Number.isFinite);
-  const low = Math.max(0, Math.floor((Math.min(...marks, 100) - 3) / 5) * 5), high = Math.min(100, Math.ceil((Math.max(...marks, 0) + 3) / 5) * 5);
-  const place = (value) => (Math.max(0, Math.min(1, (Number(value) - low) / Math.max(1, high - low))) * 100).toFixed(1);
-  const body = rows.map((row) => {
+  const place = staffGradeScale([...rows.map(staffGrade), ...Object.values(spreads).flat()]);
+  const sort = HOME_STAFF_SORTS.some(([key]) => key === state.homeStaffSort?.key) ? state.homeStaffSort : {key: "role", direction: "asc"};
+  const roleRank = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
+  const value = (row) => sort.key === "name" ? staffName(row) : sort.key === "grade" ? Number(staffGrade(row) || 0) : sort.key === "contract" ? Number(staffAav(row) || 0) : roleRank(row);
+  const sign = sort.direction === "desc" ? -1 : 1;
+  const ordered = [...rows].sort((a, b) => sign * (sort.key === "name" ? value(a).localeCompare(value(b)) : value(a) - value(b)) || roleRank(a) - roleRank(b));
+  const heads = HOME_STAFF_SORTS.map(([key, label]) => `<button type="button" data-hstaff-sort="${key}" aria-pressed="${sort.key === key}">${label}${sort.key === key ? `<i class="season-prospect-sort-arrow" aria-hidden="true">${sort.direction === "desc" ? "▼" : "▲"}</i>` : ""}</button>`).join("");
+  const body = ordered.map((row) => {
     const slot = String(row.slot || row.role || "");
     const name = staffName(row), role = staffRoleLabel(slot);
     const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
-    const spread = Array.isArray(spreads[slot]) && spreads[slot].length === 5 ? spreads[slot] : null;
+    const spread = staffSpread(row, spreads);
     const range = spread
-      ? `<span class="hstaff-range" role="img" aria-label="${escapeAttr(`Grade ${grade.toFixed(0)}. The middle half of the league's ${role.toLowerCase()}s: ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`)}" title="${escapeAttr(`The middle half of the league's ${role.toLowerCase()}s grade ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}; the middle one ${spread[2].toFixed(0)}; every one ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}`)}">`
-        + `<i class="hstaff-whisker" style="left:${place(spread[0])}%;width:${(place(spread[4]) - place(spread[0])).toFixed(1)}%"></i>`
-        + `<i class="hstaff-box" style="left:${place(spread[1])}%;width:${(place(spread[3]) - place(spread[1])).toFixed(1)}%"></i>`
-        + `<i class="hstaff-median" style="left:${place(spread[2])}%"></i>`
-        + `<b class="hstaff-dot" style="${performanceBarStyle(grade)};left:${place(grade)}%"></b></span>`
+      ? staffRangeMarkup(spread, place, {grade, label: `Grade ${grade.toFixed(0)}. The middle half of the league's ${role.toLowerCase()}s: ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`,
+        title: `The middle half of the league's ${role.toLowerCase()}s grade ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}; the middle one ${spread[2].toFixed(0)}; every one ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}`})
       : `<span class="hstaff-range is-plain"><i class="hstaff-fill" style="${performanceBarStyle(grade)}"></i></span>`;
-    return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
+    return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}" data-name="${escapeAttr(name)}" data-role="${roleRank(row)}" data-grade="${grade}" data-contract="${Number(salary || 0)}">
       <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
       <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(name)}</b><small class="hstaff-job">${escapeHtml(role)}</small></span>
-      <span class="hstaff-grade"><em style="${performanceBarStyle(grade)}">${grade.toFixed(0)}</em>${range}</span>
-      <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` · ${escapeHtml(years)} year${String(years) === "1" ? "" : "s"}` : ""}</span></button></li>`;
+      <span class="hstaff-grade"><em style="${performanceBarStyle(grade)}">${staffGradeText(row)}</em>${range}</span>
+      <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` × ${escapeHtml(years)}` : ""}</span></button></li>`;
   }).join("");
   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
   return `<section class="season-command-panel season-home-staff-panel"><div class="front is-solo hstaff"><section class="front-block">
     <h2><span>Staff</span><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
     <p class="hstaff-pay">Payroll ${pay}</p>
+    <div class="hstaff-heads" role="group" aria-label="Sort staff by">${heads}</div>
     <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol>${staffKeyMarkup()}</section></div></section>`;
 }
 
@@ -1853,7 +2034,7 @@ function homeStaffPanel(dash) {
 // 2026-12-10: "not necessary"); the number and the dot still share the grade's colour.
 function staffKeyMarkup() {
   return `<div class="hstaff-key" role="group" aria-label="How to read a grade">
-    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Him</span></div>
+    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Grade</span></div>
   </div>`;
 }
 

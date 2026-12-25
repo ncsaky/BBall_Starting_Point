@@ -8,12 +8,14 @@ function expandedStaffMarkup(report, slots, market, {popup = false} = {}) {
   // The Hire and fire pop-up lists only who can be hired, under the money line (user, 2026-12-07); your own staff are
   // fired from their coach cards on Home.
   const available = report.budget?.available_millions ?? null;
+  const spreads = dash.staff_grade_spreads || {};
+  const scale = staffGradeScale([...Object.values(spreads).flat(), ...market.flatMap((row) => row.grade_range || [staffGrade(row)])]);
   return `<div class="season-staff-management${popup ? " is-hiring-only" : ""}">
     ${popup ? "" : `<section class="season-staff-current" aria-label="Current coaching staff">${seasonStaffCard(dash, false, {actions:true, available})}</section>`}
     <section class="season-staff-market" aria-label="Available coaching staff">
       ${popup ? staffPayrollLine(dash, available) : ""}
-      <header class="season-staff-market-head"><h3>Available Staff</h3><select id="staffSlot" aria-label="Filter available staff by role"><option value="">All roles</option>${["head_coach", "offensive_coordinator", "defensive_coordinator", "performance_lead", "development_lead", "scouting_lead"].map(slot => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${staffRoleLabel(slot)}</option>`).join("")}</select></header>
-      <div class="season-staff-market-list" data-house-table="staff-market"><div class="season-staff-head" data-house-head>${houseHeader("staff-market", "name", "Staff Member")}${houseHeader("staff-market", "role", "Role", {title:"Sort by role, head coach first"})}${houseHeader("staff-market", "grade", "Grade")}${houseHeader("staff-market", "contract", "Asking Contract", {title:"Sort by asking salary per season"})}<span aria-hidden="true"></span></div>${market.map((row, order) => seasonStaffRowMarkup(row, portraits.get(staffIdentity(row)), {actions:true, candidate:true, permissions:report.staff_action_permissions, order})).join("") || '<div class="empty">No available staff for this role.</div>'}</div>
+      <header class="season-staff-market-head"><h3>Available Staff</h3><select id="staffSlot" aria-label="Filter available staff by role"><option value="">All roles</option>${["head_coach", "performance_lead", "development_lead", "scouting_lead"].map(slot => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${staffRoleLabel(slot)}</option>`).join("")}</select></header>
+      <div class="season-staff-market-list" data-house-table="staff-market"><div class="season-staff-head" data-house-head>${houseHeader("staff-market", "name", "Staff Member")}${houseHeader("staff-market", "role", "Role", {title:"Sort by role, head coach first"})}${houseHeader("staff-market", "grade", "Grade")}${houseHeader("staff-market", "contract", "Asking Contract", {title:"Sort by asking salary per season"})}<span aria-hidden="true"></span></div>${market.map((row, order) => seasonStaffRowMarkup(row, portraits.get(staffIdentity(row)), {actions:true, candidate:true, permissions:report.staff_action_permissions, order, spreads, scale})).join("") || '<div class="empty">No available staff for this role.</div>'}</div>
     </section>
   </div>`;
 }
@@ -50,10 +52,10 @@ function renderStaff(target = els.content) {
           <h3>Staff Market</h3>
           <select id="staffSlot">
             <option value="">All roles</option>
-            ${["head_coach", "offensive_coordinator", "defensive_coordinator", "development_lead", "scouting_lead", "performance_lead"].map((slot) => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${rowLabel(slot)}</option>`).join("")}
+            ${["head_coach", "development_lead", "scouting_lead", "performance_lead"].map((slot) => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${rowLabel(slot)}</option>`).join("")}
           </select>
         </div>
-        ${table(["Name", "Role", "Grade", "Specialty", "Asking contract", ""], market, (candidate) => [candidate.name, rowLabel(candidate.slot), html(`<span class="staff-grade-cell"><i><b style="${performanceBarStyle(Number(candidate.grade||0))}"></b></i>${draftMetric(candidate.grade)}</span>`), candidate.archetype || "—", contractLabel(candidate.asking_salary_millions, candidate.asking_years || 2), html(`<button type="button" data-staff-id="${escapeAttr(candidate.id)}" ${staffActionAttributes(candidate.slot, "negotiate", report.staff_action_permissions)}>Negotiate</button>`)], "staff-market")}
+        ${table(["Name", "Role", "Grade", "Specialty", "Asking contract", ""], market, (candidate) => [candidate.name, rowLabel(candidate.slot), html(`<span class="staff-grade-cell"><i><b style="${performanceBarStyle(Number(candidate.grade||0))}"></b></i>${candidate.grade_range ? staffGradeText(candidate) : draftMetric(candidate.grade)}</span>`), candidate.archetype || "—", contractLabel(candidate.asking_salary_millions, candidate.asking_years || 2), html(`<button type="button" data-staff-id="${escapeAttr(candidate.id)}" ${staffActionAttributes(candidate.slot, "negotiate", report.staff_action_permissions)}>Negotiate</button>`)], "staff-market")}
       </section>
     </div>`;
   wireDashboardStaffCards(target);
@@ -407,7 +409,7 @@ function staffRoleButton(row, editable = true) {
     <span class="staff-role">${escapeHtml(rowLabel(role))}</span>
     <span class="staff-name-row">
       <strong>${escapeHtml(name)}</strong>
-      <em>${grade !== "" ? Number(grade).toFixed(1) : "—"}</em>
+      <em>${staffGradeText(row, 1)}</em>
     </span>
     <span class="staff-meta">
       ${aav ? `${money(aav)}${years ? ` × ${years}` : ""}` : "No contract data"}
@@ -422,8 +424,6 @@ function staffMarketPopover() {
   const roles = [
     ["all", "All Roles"],
     ["head_coach", "Head Coach"],
-    ["offensive_coordinator", "Offensive Coordinator"],
-    ["defensive_coordinator", "Defensive Coordinator"],
     ["development_lead", "Development Lead"],
     ["performance_lead", "Performance Lead"],
     ["scouting_lead", "Scouting Lead"],
@@ -440,8 +440,8 @@ function staffMarketPopover() {
       ${candidates.map((candidate) => {
         const role = String(candidate.slot || candidate.role_preference || "");
         return `<button type="button" class="staff-market-candidate" data-staff-candidate="${escapeAttr(candidate.id || "")}" data-staff-candidate-slot="${escapeAttr(role)}" ${staffActionAttributes(role, "negotiate")}>
-          <span class="staff-market-candidate-main"><strong>${escapeHtml(staffName(candidate))}</strong><small>${escapeHtml(rowLabel(role))}</small></span>
-          <span class="staff-market-candidate-grade">${Number(staffGrade(candidate) || 0).toFixed(1)}</span>
+          <span class="staff-market-candidate-main"><strong>${escapeHtml(staffName(candidate))}</strong><small>${escapeHtml(candidate.first_time_head_coach ? candidate.background || "First-time head coach" : rowLabel(role))}</small></span>
+          <span class="staff-market-candidate-grade">${staffGradeText(candidate, 1)}</span>
           <span class="staff-market-candidate-ask">${money(candidate.asking_salary_millions || staffAav(candidate))} × ${escapeHtml(candidate.asking_years || staffYears(candidate) || 1)}</span>
         </button>`;
       }).join("") || `<div class="empty">No available staff.</div>`}

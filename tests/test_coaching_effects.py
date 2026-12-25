@@ -60,12 +60,12 @@ class CoachingEffectTests(unittest.TestCase):
     def test_save_staff_ratings_have_one_star_per_rating(self):
         slots = [{"team_id": "t", "slot": slot, "skill_traits": traits, "personality_traits": {"communication": 60, "adaptability": 60, "ambition": 60}}
                  for slot, traits in (("head_coach", {"rotation_management": 80, "locker_room": 60, "scheme_balance": 60}),
-                                      ("offensive_coordinator", {"shot_quality": 40, "spacing_design": 60, "player_usage": 60}),
-                                      ("defensive_coordinator", {"coverage_design": 60, "matchup_adjustment": 60, "discipline": 60}))]
+                                      )]
         ratings = save_coach_ratings({"teams": [{"id": "t"}]}, {"staff_slots": slots})["t"].ratings
         self.assertTrue(set(STAFF_EFFECT_KEYS) <= set(ratings))
         self.assertEqual(ratings["rotation_management"], 4.0)
-        self.assertEqual(ratings["shot_quality"], 2.0)
+        self.assertEqual(ratings["shot_quality"], 3.0)
+        self.assertEqual(ratings["coverage_design"], 3.0)
 
 
 if __name__ == "__main__":

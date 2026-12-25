@@ -21,10 +21,10 @@
 (function () {
   "use strict";
   const SAVE_CHANGING = new Set([
-    "owner_choose_plan", "job_offer_answer", "job_skip_ahead", "advance_save", "advance_re_signing", "advance_free_agency",
+    "owner_choose_plan", "owner_talk", "job_offer_answer", "job_skip_ahead", "advance_save", "advance_re_signing", "advance_free_agency",
     "apply_contract", "submit_extension_offer", "contract_talks_act", "player_talk_answer", "apply_trade", "apply_trade_candidate",
-    "draft_apply_current", "draft_sim_current", "draft_reveal_lottery", "draft_sim_all", "draft_sim_to_user", "fantasy_draft_pick", "fantasy_draft_sim_one",
-    "fantasy_draft_sim_all", "fantasy_draft_sim_to_user", "fantasy_draft_watchlist", "fire_staff", "hire_staff", "negotiate_staff",
+    "draft_apply_current", "draft_accept_offer", "draft_sim_current", "draft_reveal_lottery", "draft_sim_all", "draft_sim_to_user", "fantasy_draft_pick", "fantasy_draft_sim_one",
+    "fantasy_draft_sim_all", "fantasy_draft_sim_to_user", "fantasy_draft_watchlist", "fire_staff", "hire_staff", "negotiate_staff", "set_training_focus",
     "process_ai_actions", "respond_user_trade_offer", "resolve_staff_retention", "waive_player", "buyout_player", "claim_waiver",
     "set_rotation_minutes", "set_minutes_plan", "rotation_plan", "coach_handover", "set_player_rest", "set_rest_override", "set_team_block", "set_team_wants", "acknowledge_team_wants",
     "set_starting_five", "set_pair_preference", "simulate_playoff_all", "simulate_playoff_game", "simulate_playoff_round", "submit_free_agent_offer",

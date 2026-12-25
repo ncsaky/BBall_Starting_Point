@@ -5,7 +5,7 @@
    home-depth.js still owns everything the page does (minutes, plans, Auto minutes, rest, roster moves, contracts, fit)
    and hands over the pieces it draws with (`kit`). The hooks it and other files look for are kept on the new markup:
    data-depth-id on every player, .depth-line[data-depth-show] on every fact, .depth-starters, .depth-groups and
-   .depth-body. Another team's page still draws the older chart (home-depth.js markup). */
+   .depth-body. Another team's page (team-page.js) is drawn here too, read-only and with none of your tools. */
 (() => {
   "use strict";
   const g = globalThis;
@@ -16,6 +16,9 @@
   const GROUPS = ["Guards", "Wings", "Bigs"];
   let kit = null;
   let byId = new Map();   // everyone in the bench table as last drawn, for the cells written later
+  // Your page and another team's page (team-page.js) can both be drawn, so each keeps its own pieces and people.
+  const books = {home: null, away: null};
+  const use = (side) => { if (books[side]) ({kit, byId} = books[side]); return books[side]; };
 
   // The club's colour behind the photo, as the player card has it (player-strip.js).
   function teamColor(abbrev) {
@@ -128,7 +131,7 @@
     return list.map(([key, box, label, sort, html, cls = ""]) => ({key, box, label, sort, html, cls}));
   }
   const NAME = {key: "name", box: "", label: "Player", sort: (p) => String(p.row.name || "")};
-  const sorted = () => (typeof state === "object" && state.teamSort) || null;
+  const sorted = () => (kit?.sortGet ? kit.sortGet() : typeof state === "object" && state.teamSort) || null;
 
   function order(people, cols) {
     const by = sorted(), col = by && (by.key === "name" ? NAME : cols.find((c) => c.key === by.key));
@@ -197,20 +200,23 @@
     kit = pieces;
     view.people = people(view);
     byId = new Map([...view.people.map((p) => [String(p.row.id), p]), ...view.starters.map((row) => [String(row.id), {row, note: kit.note(row)}])]);
+    books[view.foreign ? "away" : "home"] = {kit, byId};
     const {shown, offered, editable} = view;
     const link = (cls, data, title, label) => `<button type="button" class="yt-lk ${cls}" ${data} title="${attr(title)}">${label}</button>`;
-    return `<div class="depth yt" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${view.flags} style="--t:${attr(teamColor(view.team))}">
-      <header class="yt-hd"><h2>Your team</h2>${pieces.scopeBar(editable)}
-        <span class="depth-pending"${view.pending ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">${esc(pieces.setLabel())}</button></span>
+    // Another team's page: the same cards and table, under its own heading, with none of your tools.
+    const tools = view.foreign ? "" : `<span class="depth-pending"${view.pending ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">${esc(pieces.setLabel())}</button></span>
         <span class="yt-links">${pieces.coachButton()}${link("depth-ahead-open", "data-depth-ahead", "Open a chart of your players over this season and the next three", "Seasons ahead")}${
           link("", "data-depth-scout", "Compare players around the league with someone on your roster", "Scout upgrades")}${
           link("depth-payroll-open", "data-depth-payroll", "Open your payroll for this season and the next three", "Payroll")}${
-          view.fit ? link("fx-open", "data-fx-open", "All of this five's links at once, with bench previews", "Fit map") : ""}</span></header>
+          view.fit ? link("fx-open", "data-fx-open", "All of this five's links at once, with bench previews", "Fit map") : ""}</span>`;
+    return `<div class="depth yt" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${view.flags} style="--t:${attr(teamColor(view.team))}">
+      <header class="yt-hd"><h2>${view.foreign ? esc(view.title) : "Your team"}</h2>${view.foreign ? "" : pieces.scopeBar(editable)}
+        ${tools}</header>
       <div class="yt-tk"><div class="depth-views" role="group" aria-label="Show with each player">${offered.map(([id, label]) => `<button type="button" class="yt-tick" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>${pieces.ruleControls(editable)}</div>
       <div class="depth-body">
         <ol class="depth-starters yt-five">${view.starters.map((row, index) => card(row, index, view)).join("")}</ol>
         ${table(view)}
-        ${g.TeamIdentity?.homeStrip?.() || ""}
+        ${view.foreign ? "" : g.TeamIdentity?.homeStrip?.() || ""}
       </div>
       ${pieces.fitBar()}
       ${pieces.movesBar()}
@@ -219,9 +225,9 @@
 
   // The outlook and injury answers arrive after the page is drawn: only their own cells are written.
   let last = {};
-  function fill(box) {
-    if (!kit || typeof document === "undefined") return;
-    const chart = document.querySelector(".season-depth-panel .yt");
+  function fill(box, side = "home") {
+    if (!use(side) || typeof document === "undefined") return;
+    const chart = document.querySelector(side === "away" ? "#teamPageRoot .yt" : ".season-depth-panel .yt");
     if (!chart) return;
     const values = [];
     for (const cell of chart.querySelectorAll(`[data-depth-show="${box}"]`)) {
@@ -234,14 +240,16 @@
     }
     // A table sorted by one of these is put in order once its numbers are in.
     const seen = JSON.stringify(values);
-    if (values.length && last[box] !== seen) { last[box] = seen; kit.refresh(); }
+    if (values.length && last[`${side} ${box}`] !== seen) { last[`${side} ${box}`] = seen; kit.refresh(); }
   }
 
   // Highest first, then lowest first, then back to the usual order (a name or a role starts at A).
   const TEXT = new Set(["name", "why", "ro", "rd", "r-part"]);
-  function sortBy(key) {
+  function sortBy(key, side = "home") {
+    use(side);
     const now = sorted(), start = TEXT.has(key) ? 1 : -1;
-    state.teamSort = now?.key !== key ? {key, dir: start} : now.dir === start ? {key, dir: -start} : null;
+    const next = now?.key !== key ? {key, dir: start} : now.dir === start ? {key, dir: -start} : null;
+    if (kit?.sortSet) kit.sortSet(next); else state.teamSort = next;
     kit?.refresh();
   }
 
@@ -264,7 +272,7 @@
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("click", (event) => {
       const head = event.target.closest?.("[data-team-sort]");
-      if (head) sortBy(head.dataset.teamSort);
+      if (head) sortBy(head.dataset.teamSort, head.closest("#teamPageRoot") ? "away" : "home");
     });
     // The names stay in view when a wide table is pushed sideways, over a solid ground only then.
     document.addEventListener("scroll", (event) => {

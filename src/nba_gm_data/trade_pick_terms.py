@@ -13,6 +13,8 @@ from .utils import stable_id
 def pick_rule_lock_reason(pick):
     if pick.get('overall_pick') or pick.get('lottery_slot'):
         return 'The draft position is already known.'
+    if pick.get('_apron_frozen'):
+        return 'This pick is frozen (second apron).'
     if pick.get('_obligation_locked') or pick.get('_obligations'):
         return 'Existing draft obligations cannot be overwritten.'
     protection = clean_pick_protection_summary(pick).lower().strip('. ')

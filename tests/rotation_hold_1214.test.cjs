@@ -83,7 +83,7 @@ test('card-pages and the chart share one list of what acts on its first press', 
   const depth = read('home-depth.js');
   const direct = cards.match(/const DIRECT = "([^"]+)"/)[1];
   assert.ok(depth.includes(`closest?.("${direct}")`), 'home-depth.js must use the same list as card-pages.js DIRECT');
-  assert.ok(read('card-pages.css').includes(':is(input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal) { pointer-events: auto; }'));
+  assert.ok(read('card-pages.css').includes(':is(input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal, [data-fa-edge] button, [data-fa-renounce]) { pointer-events: auto; }'));
 });
 
 test('the veiled area ignores the pointer, so the veil is the only hover effect', () => {

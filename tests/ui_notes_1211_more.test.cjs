@@ -62,12 +62,10 @@ test('minutes: Discard and Set minutes keep one line, and the bar fits while cha
   assert.match(css, /\.depth-head:has\(> \.depth-pending:not\(\[hidden\]\)\) > \.depth-rule \{ gap: var\(--gm-space-2\); \}/);
 });
 
-test('note 2: the scouted figure ends the rank line, so the four numbers keep theirs', () => {
+test('note 2: the scouted figure has its own column after the boards\' range', () => {
   const js = read('app-season-cards.js');
-  assert.match(js, /\$\{range\}\$\{scoutedPair\}<\/span>\n\s*<span class="hpros-stats">\$\{stats\}<\/span>/);
-  const css = read('home-pass.css');
-  assert.match(css, /\.hpros \.hstaff-grade \{ grid-template-columns: 48px minmax\(0, 1fr\) auto; \}/);
-  assert.match(css, /\.hpros \.hstaff-grade > \.hpros-scouted \{[^}]*white-space: nowrap;/);
+  assert.match(js, /<span class="hpros-stats">\$\{stats\}<\/span>\$\{range\}\$\{scoutedPair\}<\/button>/);
+  assert.match(read('card-look.css'), /minmax\(72px, \.8fr\) 52px !important/);
 });
 
 test('note 10: the outlook is Now, Peak, Floor, Ceiling with each heading centred over its number', () => {

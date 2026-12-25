@@ -502,3 +502,7 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip { position: absolute; left: 8px; top: 66px; z-index: 6; height: 28px; padding: 0 12px 0 10px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-button); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip:hover { background: var(--gm-glass-tile); border-color: var(--gm-ink); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+
+/* The prospects heading stays on one line beside its button (its top was cut off at 1440 wide). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .front-block > h2 { flex-wrap: nowrap; gap: 6px; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .front-block > h2 > .hpros-picks { flex: 0 0 auto; padding: 0 6px !important; font-size: var(--gm-size-small) !important; }

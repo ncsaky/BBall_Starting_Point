@@ -27,6 +27,20 @@ class SimulationProgressTests(unittest.TestCase):
         games[0]['playoffs']['series'].clear()
         self.assertEqual(observed,original)
 
+    def test_the_step_before_a_playoff_sim_does_not_say_saved(self):
+        # The playoff sim writes the save once before its games. Announcing that as "saved" left the button on
+        # "Updating Home..." with no Stop for as long as the games took (pass 9.1).
+        fixture = fixtures.PostseasonCalendarTests('runTest')
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        for games_follow, expected in ((True, []), (False, ['saving','saved'])):
+            events = []
+            with patch.object(save_module, 'write_save'), progress_listener(events.append):
+                save_module.advance_save('.', fixture.canonical, 'unused.json', to_date='2027-04-13',
+                    prepared_save=deepcopy(fixture.save), stop_before_postseason_games=True,
+                    playoff_games_follow=games_follow)
+            self.assertEqual([e['kind'] for e in events if e['kind'] in ('saving','saved')], expected)
+
     def test_listener_is_request_local_and_failure_cannot_abort_simulation(self):
         events = []
         saved = {'state':{'current_date':'2027-05-01'}}

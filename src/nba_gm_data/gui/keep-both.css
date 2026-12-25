@@ -1,0 +1,51 @@
+/* keep-both.css (pass 11): "can I keep both?" beside the payroll chart. Table style as docs/UI_STYLE_GUIDE.md.
+   Nothing moves when a row is ticked: fixed columns, fixed row height, a two-line summary. */
+#modalRoot .modal-team-payroll .kb-host { display: flex; flex-direction: column; gap: var(--gm-space-2); min-height: 0; overflow: hidden; }
+#modalRoot .modal-team-payroll .kb-host.is-waiting .kb-summary { opacity: .55; }
+#modalRoot .kb-tabs { display: flex; gap: var(--gm-space-1); }
+#modalRoot .kb-tabs [aria-selected="true"] { background: var(--gm-glass-tile) !important; box-shadow: inset 0 -2px var(--gm-accent); }
+#modalRoot .kb-summary { flex: 0 0 auto; height: calc(2.8 * var(--gm-size-row)); overflow: hidden; }
+#modalRoot .kb-line { margin: 0; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font); }
+#modalRoot .kb-summary.is-two .kb-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#modalRoot .kb-line em { font-style: normal; font-weight: var(--gm-weight-bold); color: var(--gm-bad); }
+#modalRoot .kb-line.is-bad { color: var(--gm-bad); }
+#modalRoot .kb-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+#modalRoot .kb-limits { flex: 1 1 0; min-height: 0; overflow: auto; }
+#modalRoot .kb-table { width: 100%; table-layout: fixed; border-collapse: collapse; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); }
+#modalRoot .kb-col-tick { width: 26px; }
+#modalRoot .kb-col-age, #modalRoot .kb-col-overall { width: 30px; }
+#modalRoot .kb-col-price { width: 164px; }
+#modalRoot .kb-col-years { width: 48px; }
+#modalRoot .kb-col-talk { width: 50px; }
+#modalRoot .kb-table th { position: sticky; top: 0; z-index: 1; padding: var(--gm-space-1) 2px; text-align: right; background: var(--gm-glass-popup); border-bottom: 1px solid var(--gm-ink-3); }
+#modalRoot .kb-table th button { all: unset; cursor: pointer; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); color: var(--gm-ink); }
+#modalRoot .kb-table th button:focus-visible { outline: 2px solid var(--gm-accent); }
+#modalRoot .kb-table th i { font-style: normal; margin-left: 2px; }
+#modalRoot .kb-table th.kb-name { text-align: left; padding-left: var(--gm-space-1); }
+#modalRoot .kb-table th.kb-price { text-align: center; }
+#modalRoot .kb-table td { vertical-align: middle; box-sizing: border-box; height: 48px; padding: 2px; overflow: hidden; white-space: nowrap; text-align: right; }
+#modalRoot .kb-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--gm-glass-tile) 55%, transparent); }
+#modalRoot .kb-table tbody tr:hover td { background: var(--gm-glass-tile); }
+#modalRoot .kb-table td.kb-name { text-align: left; padding-left: var(--gm-space-1); }
+#modalRoot .kb-table td.kb-deal { text-align: center; }
+#modalRoot .kb-name > div { display: flex; align-items: center; gap: var(--gm-space-1); height: 44px; }
+#modalRoot .kb-face { flex: 0 0 30px; align-self: flex-end; height: 30px; margin-bottom: -2px; }
+#modalRoot .kb-face img { width: 30px; height: 30px; object-fit: cover; object-position: bottom; display: block; }
+#modalRoot .kb-who { flex: 1; min-width: 0; text-align: left; }
+#modalRoot .kb-table .kb-who b, #modalRoot .kb-table .kb-who small { text-align: left; }
+#modalRoot .kb-table td.kb-deal small { text-align: center; }
+#modalRoot .kb-who b, #modalRoot .kb-table small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#modalRoot .kb-table small { min-height: 1.2em; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+#modalRoot .kb-table small.kb-refused { color: var(--gm-bad); }
+#modalRoot .kb-figure { display: block; }
+#modalRoot .kb-price { display: flex; align-items: center; gap: var(--gm-space-1); height: 22px; }
+#modalRoot .kb-price input[type="range"] { flex: 1; min-width: 0; width: 60px; accent-color: var(--gm-accent); }
+#modalRoot .kb-amount { display: flex; align-items: center; font-weight: var(--gm-weight-bold); }
+#modalRoot .kb-table .kb-amount input { box-sizing: border-box; width: 42px !important; min-width: 0 !important; min-height: 0 !important; height: 22px !important; margin: 0 !important; padding: 0 2px !important; text-align: right; color: var(--gm-ink); background: var(--gm-glass-tile); border: 1px solid var(--gm-ink-3); border-radius: 4px; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+#modalRoot .kb-table tr.is-refused .kb-amount, #modalRoot .kb-table tr.is-refused input[type="range"] { opacity: .5; }
+#modalRoot .kb-table td.kb-tick { text-align: center; overflow: visible; padding: 0; }
+#modalRoot .kb-table td.kb-tick input { margin: 0; }
+#modalRoot .kb-table td.kb-talk, #modalRoot .kb-table th.kb-talk { padding-right: 0; }
+#modalRoot .kb-table .kb-talk button { min-width: 0 !important; padding-inline: var(--gm-space-2) !important; }
+#modalRoot .kb-table select { min-width: 0; width: 44px; padding-inline: var(--gm-space-1) !important; }
+#modalRoot .kb-table .kb-talk button:disabled { opacity: .45; cursor: default; }

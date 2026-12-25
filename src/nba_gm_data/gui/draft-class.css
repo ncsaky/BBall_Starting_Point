@@ -1,0 +1,18 @@
+/* PASS13: your draft class (that night, a year later) and your lead's call on the board. */
+.draft-board-table td > .draft-lead-call { display: block; font-size: var(--gm-size-small); line-height: 1.2; }
+.draft-lead-call { font-style: normal; color: #f2c65a !important; white-space: nowrap; }
+.draft-class-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.draft-class-tab { width: auto !important; min-height: 0 !important; height: auto !important; padding: 4px 12px !important; border: 1px solid var(--gm-line-strong) !important; border-radius: 14px !important; background: transparent !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.draft-class-tab.is-active { background: color-mix(in srgb, var(--gm-accent) 30%, transparent) !important; font-weight: var(--gm-weight-bold) !important; }
+.draft-class-note { flex: 0 0 auto; margin: 0 0 8px; padding: 0 8px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table col.draft-class-col-pick { width: 56px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table col.draft-class-col-name { width: 24%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table td.draft-class-col-name { text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table tbody tr:nth-child(even) > td { background: color-mix(in srgb, var(--gm-ink) 4%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table tbody tr.is-after > td { color: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table tbody tr.is-after > td strong { font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table tbody tr.is-yours > td { border-top: 1px solid var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table tbody tr:hover > td { background: var(--gm-glass-tile) !important; }
+/* The results table's own rules size and align by column number; this table has other columns. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table thead th[class] { width: auto; text-align: center !important; padding-left: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-class-table thead th.draft-class-col-name { text-align: left !important; padding-left: var(--gm-space-1) !important; }

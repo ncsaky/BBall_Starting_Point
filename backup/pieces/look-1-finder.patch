@@ -1,0 +1,1575 @@
+diff --git a/docs/UI_STYLE_GUIDE.md b/docs/UI_STYLE_GUIDE.md
+index 83dfb931..bdd9e73f 100644
+--- a/docs/UI_STYLE_GUIDE.md
++++ b/docs/UI_STYLE_GUIDE.md
+@@ -418,6 +418,7 @@ its sections share the page's width and height. The rules live in `gui/full-page
+ - One page: Builder, Finder, Offers, Pocketed. A tab for each team on top, one large list, one tall payroll chart on the right, the deal in a drawer, the buttons in one bar that never move.
+ - No two-line rows, no pills, no charts in the list, no color bands for send and get. Every column sorts. The user picks which column groups show.
+ - Four Factors on every deal, in place of depth, spacing and the like. The assistant is only in the Builder.
++- Finder: rows to browse, cards to study one deal. Deals stand under what they cost you. A pocketed deal leaves the list. No assistant advice there.
+ - Why a deal is refused stands in the team's tab; what would fix it stands beside Make offer.
+ 
+ ## The trade room's steps (user, 2026-11-26)
+diff --git a/docs/agents/tasks/palate-trade-finder.md b/docs/agents/tasks/palate-trade-finder.md
+new file mode 100644
+index 00000000..86dad228
+--- /dev/null
++++ b/docs/agents/tasks/palate-trade-finder.md
+@@ -0,0 +1,25 @@
++# PALATE-TRADE-FINDER
++
++Progress: 6/7 - fitted onto `day-all-4.patch`, checked and tested; merges once the user approves that update (user, Dec 24: "Add it after the update")
++
++**Ask:** "Build the Trade Finder page next." The Finder and Found trades the user chose in Palate (`.palate/DESIGN-BRIEF.md`, sections 5 and 6; pictures `.palate/design-trade-finder.html`, `.palate/design-found-trades.html`).
++
++**How it is built**
++- `trade-desk-deals.js`: the list of deals and the opened deal's cards, shared by Offers and the Finder. Moved out of `trade-desk-offers.js`, which now only says where offers come from and what their buttons do.
++- `trade-desk-find.js`: the Finder. The Shopping / Getting list, and found deals grouped under what they cost you.
++- It draws and never decides: `runTradeSearch`, `askFinderElse`, `inspectFinderTrade`, `TradeOffer.make`. `setTradeFinderMode` was lifted out of the older Finder's select so both use it.
++- The older Finder is still drawn if the new styles fail to load.
++- Pick conditions: one pop-up for the Builder and the Finder (`TD.openTerms` in `trade-desk.js`).
++- Columns narrow with the window; only with extra columns ticked does the list slide, with name and value staying put.
++
++**Engine, read only:** pieces in offers and found deals now carry `season_mpg` (`season_minutes`). Without it the MIN column fell back to a projection.
++
++**Added beyond the picture, because today's Finder has them:** team chooser, Getting another team's player, Anything else?, Send elsewhere, Trade analysis, Injury risk, the not-legal-yet deals, Just get rid of it.
++
++**Good to know**
++- "Not interested" hides deals in this search only. No team is told, and a new search starts clean.
++- `.gp` is the Builder's games-played column: the Finder's section heads are `.sgp`.
++
++**Tests:** `tests/trade_desk_find.test.cjs`, `tests/trade_desk_page.test.cjs`; `test_season_minutes` in `tests/test_trade_forecast_page.py` and 14 more trade test files, plus the cap, second-apron and frozen-pick ones. Checked at 1280x720, 1440x900 and 1668x900.
++
++**With the update underneath:** the tax and apron note shows on an opened deal; your frozen first-round pick is listed without a tick box; in a save with three frozen picks, 30 found deals had none of them and all were legal.
+diff --git a/docs/agents/tasks/palate-trade-room.md b/docs/agents/tasks/palate-trade-room.md
+index e93aaa28..0480ce6e 100644
+--- a/docs/agents/tasks/palate-trade-room.md
++++ b/docs/agents/tasks/palate-trade-room.md
+@@ -9,7 +9,7 @@ Progress: 7/7 - built, checked in the running game, committed and merged (user's
+ **How it is built**
+ - One page in a shadow root on `#tradeDesk`, inside the `tradeRoom` modal, so the older Trade Room styles do not reach it. `trade-desk.js` = frame, tabs, payroll chart and shared parts; `trade-desk-offers.js` = Offers and Pocketed; `trade-desk-build.js` = Builder. `trade-desk.css` is read into the shadow root; `trade-desk-frame.css` styles the window around it.
+ - It draws and never decides. The deal, talks, checks and money are still `app-trades.js`, `trade-offer.js`, `trade-talks.js`, `trade-pocket.js`. They hand over in `tradeRoomModalBody`, `wireTradeRoom` and `renderTradeRoom`. If the new styles fail to load, the older window is drawn.
+-- Finder and Trade Market are the older pages, drawn inside the new frame (a slot). Pop-ups from other files use the slot named `pop`.
++- The Finder is its own view now (`palate-trade-finder.md`), and the list and cards it shares with Offers are in `trade-desk-deals.js`. Trade Market is the older page, drawn inside the new frame (a slot). Pop-ups from other files use the slot named `pop`.
+ - The offers list is a tab now (`state.tradeOffersOpen`), not its own window. Code that asks "are the offers open" also asks `TradeDesk.inbox()`.
+ - Engine, read only: new `trade_forecast` action (`trade_forecast.py`: net rating, Four Factors, league rank by season, minutes, before and after); `lineup_fit` takes `trade: true` for the other team's five; asset rows and offers carry FG%, 3P% and TS%.
+ 
+diff --git a/src/nba_gm_data/app_actions.py b/src/nba_gm_data/app_actions.py
+index 7623539e..2e6edd57 100644
+--- a/src/nba_gm_data/app_actions.py
++++ b/src/nba_gm_data/app_actions.py
+@@ -2480,6 +2480,11 @@ def shooting_line(totals: dict[str, Any]) -> dict[str, Any]:
+             "ts_pct": round(points / (2.0 * load) * 100, 1) if load else None}
+ 
+ 
++def season_minutes(totals: dict[str, Any]) -> float:
++    """Minutes a game this season for a player in a trade list, an offer or a found deal."""
++    return round(float((totals or {}).get("minutes") or 0.0) / max(1, int((totals or {}).get("games") or 0)), 1)
++
++
+ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: str) -> dict[str, Any]:
+     context = dashboard_read_context(canonical, save_path)
+     save = context["save"]
+@@ -2532,7 +2537,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query:
+                 "rpg": round(float(totals.get("rebounds") or 0.0) / games, 1) if totals else 0.0,
+                 "apg": round(float(totals.get("assists") or 0.0) / games, 1) if totals else 0.0,
+                 "gp": int(totals.get("games") or 0),
+-                "season_mpg": round(float(totals.get("minutes") or 0.0) / games, 1) if totals else 0.0,
++                "season_mpg": season_minutes(totals),
+                 **shooting_line(totals),
+                 "team_games": team_games,
+                 "health": health_label(health.get(player["id"]), current_date),
+@@ -9555,6 +9560,7 @@ def enhance_trade_candidate(
+                         "rebounds_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "rebounds"),
+                         "assists_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "assists"),
+                         **shooting_line(save.get("player_season_stats", {}).get(asset_id) or {}),
++                        "season_mpg": season_minutes(save.get("player_season_stats", {}).get(asset_id) or {}),
+                     }
+                     context["player_evidence"][asset_id] = evidence
+                 # Returned offers must never share mutable evidence with the cache.
+diff --git a/src/nba_gm_data/gui/app-trades.js b/src/nba_gm_data/gui/app-trades.js
+index f36ce64b..08383099 100644
+--- a/src/nba_gm_data/gui/app-trades.js
++++ b/src/nba_gm_data/gui/app-trades.js
+@@ -489,6 +489,24 @@ async function setTradeWorkspaceTeam(team) {
+   renderTradeRoom();
+ }
+ 
++// The Finder searches with your assets (shop them) or another team's (get them). Your own pick is kept for coming back.
++async function setTradeFinderMode(acquire) {
++  if (acquire) {
++    state.tradeFinderShopSelection = [...state.selectedFrom];
++    state.tradeFinderTargetTeam = state.tradePartner;
++    state.selectedTo = [];
++    await loadTradeRoomAssets();
++  } else {
++    state.tradeFinderTargetTeam = null;
++    state.selectedFrom = [...(state.tradeFinderShopSelection || state.selectedFrom)];
++    state.selectedTo = [];
++  }
++  state.tradeResults = [];
++  state.tradeSearchCompleted = false;
++  pruneTradePickRules();
++  renderTradeRoom();
++}
++
+ async function stepTradeWorkspaceTeam(direction) {
+   const finderShop = state.tradeTab === "finder" && !state.tradeFinderTargetTeam;
+   const teams = state.teams.filter(team => team.abbrev !== userTeam() && (state.tradeTab !== "builder" || !(state.tradeAdditionalTeams || []).includes(team.abbrev))).map(team => team.abbrev);
+@@ -540,22 +558,7 @@ function wireTradeRoom() {
+     renderTradeRoom();
+   }));
+   root.querySelector("[data-back-finder]")?.addEventListener("click", () => handle(switchTradeWorkspace("finder")));
+-  root.querySelector("#tradeFinderMode")?.addEventListener("change", event => handle((async () => {
+-    if (event.target.value === "acquire") {
+-      state.tradeFinderShopSelection = [...state.selectedFrom];
+-      state.tradeFinderTargetTeam = state.tradePartner;
+-      state.selectedTo = [];
+-      await loadTradeRoomAssets();
+-    } else {
+-      state.tradeFinderTargetTeam = null;
+-      state.selectedFrom = [...(state.tradeFinderShopSelection || state.selectedFrom)];
+-      state.selectedTo = [];
+-    }
+-    state.tradeResults = [];
+-    state.tradeSearchCompleted = false;
+-    pruneTradePickRules();
+-    renderTradeRoom();
+-  })()));
++  root.querySelector("#tradeFinderMode")?.addEventListener("change", event => handle(setTradeFinderMode(event.target.value === "acquire")));
+   root.querySelector(".tabs")?.addEventListener("click", (event) => {
+     if (event.target.closest("button[data-trade-pocket]")) return globalThis.TradePocket?.open?.();
+     const button = event.target.closest("button[data-trade-tab]");
+@@ -1075,7 +1078,7 @@ function tradePickRuleSummary(pickId) {
+ }
+ function tradePickTermsPopover() {
+   const pickId = state.tradePickTermsFor;
+-  if (!pickId || state.tradeTab === "finder" || !globalThis.TradePickTerms) return "";
++  if (!pickId || (state.tradeTab === "finder" && !globalThis.TradeDesk?.on?.()) || !globalThis.TradePickTerms) return "";
+   const rows = tradePickParticipants();
+   const owner = rows.find(row => (row.selected || []).some(asset => asset.kind === "pick" && asset.id === pickId));
+   const pick = owner?.selected.find(asset => asset.id === pickId);
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index 812e6934..9e5e032b 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -270,15 +270,17 @@
+     <script src="/app-free-agency.js?v=pass16-4" defer></script>
+     <script src="/app-cutdown.js?v=pass4-k1" defer></script>
+     <script src="/app-phase-actions.js?v=notes1211-day1" defer></script>
+-    <script src="/app-trades.js?v=day3" defer></script>
++    <script src="/app-trades.js?v=find2" defer></script>
+     <script src="/trade-talks.js?v=desk1" defer></script>
+     <script src="/trade-offer.js?v=desk1" defer></script>
+     <script src="/trade-help.js?v=p62a" defer></script>
+     <script src="/trade-pocket.js?v=desk1" defer></script>
+     <script src="/trade-fresh.js?v=desk1" defer></script>
+-    <script src="/trade-desk.js?v=desk2" defer></script>
+-    <script src="/trade-desk-offers.js?v=desk1" defer></script>
+-    <script src="/trade-desk-build.js?v=desk1" defer></script>
++    <script src="/trade-desk.js?v=find2" defer></script>
++    <script src="/trade-desk-deals.js?v=find2" defer></script>
++    <script src="/trade-desk-offers.js?v=find2" defer></script>
++    <script src="/trade-desk-build.js?v=find2" defer></script>
++    <script src="/trade-desk-find.js?v=find2" defer></script>
+     <script src="/app-clipboard.js?v=day2" defer></script>
+     <script src="/app-player-card.js?v=day3" defer></script>
+     <script src="/player-compare.js?v=compare-pick-1206" defer></script>
+diff --git a/src/nba_gm_data/gui/trade-desk-build.js b/src/nba_gm_data/gui/trade-desk-build.js
+index f4f58376..29148f4b 100644
+--- a/src/nba_gm_data/gui/trade-desk-build.js
++++ b/src/nba_gm_data/gui/trade-desk-build.js
+@@ -8,8 +8,8 @@
+   const TD = globalThis.TradeDesk;
+   if (!TD) return;
+   const {D, kit} = TD;
+-  const {capNote, call, st, esc, num, one, signed, clamp, me, label, idOf, calm, handle, teamColor, logo, face, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, offdef, overall, line, outlookSummary, askOutlook, pick, legsOf, builderLegs, forecast, fit, numbersMarkup, set, M} = kit;
+-  const B = {kind: "players", sort: "val", dir: -1, drawer: "", tab: "fit", sel: "", menu: "", terms: "", picking: null, busy: "", read: new Map(), wantKey: "", saw: "", order: ["ratings", "contract", "stats", "outlook", "roles", "risk", "size"], off: new Set(["roles", "risk", "size"])};
++  const {capNote, call, st, esc, num, one, signed, clamp, me, label, idOf, calm, handle, teamColor, logo, face, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, role, ties, offdef, overall, line, outlookSummary, askOutlook, pick, legsOf, builderLegs, forecast, fit, numbersMarkup, set, M} = kit;
++  const B = {kind: "players", sort: "val", dir: -1, drawer: "", tab: "fit", sel: "", menu: "", picking: null, busy: "", read: new Map(), wantKey: "", saw: "", order: ["ratings", "contract", "stats", "outlook", "roles", "risk", "size"], off: new Set(["roles", "risk", "size"])};
+   try { const kept = JSON.parse(localStorage.getItem("trade-desk-columns") || "null"); if (kept) { const known = B.order; B.order = [...kept.order.filter((x) => known.includes(x)), ...known.filter((x) => !kept.order.includes(x))]; B.off = new Set(kept.off); } } catch { /* storage off */ }
+   const keepColumns = () => { try { localStorage.setItem("trade-desk-columns", JSON.stringify({order: B.order, off: [...B.off]})); } catch { /* storage off */ } };
+   const paint = () => TD.repaint();
+@@ -19,7 +19,6 @@
+   const texts = (value) => (typeof value === "string" ? value : call("textValue", value) || "");
+ 
+   // ------------------------------------------------------------------ the columns
+-  const role = (key) => { const [name] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [key]; return name || ""; };
+   const stat = (key, name, width, title, digits = 1) => ({key, name, width, title, read: (a) => (num(a.gp ?? a.games) ? line(a)[key] : null), cell: (a, v) => (v === null ? "—" : v.toFixed(digits))});
+   const ahead = (key, name, title, field) => ({key, name, width: 46, title, read: (a) => num(outlookSummary(a)?.[field]), cell: (a, v) => (field === "peakAge" ? (v === null ? "—" : Math.floor(v)) : rating(v))});
+   const GROUPS = {
+@@ -78,7 +77,6 @@
+     const h = (c) => `<button class="${c.key} ${c.text ? "tx" : ""} ${B.sort === c.key ? "on" : ""}" data-act="sort" data-key="${c.key}" data-text="${c.text ? 1 : ""}" ${c.title ? `title="${esc(c.title)}"` : ""}>${c.name}${B.sort === c.key ? `<u>${B.dir < 0 ? "▼" : "▲"}</u>` : ""}</button>`;
+     const salary = (a) => { const e = options?.entries?.get(idOf(a)); if (!e || chosen.has(idOf(a))) return ""; const match = !e.remove && options.singles > 0 && e.preview.fits; return match || (e.partners.length && options.pairMarks) ? `<em class="fits" title="${esc(match ? "Salaries fit with him in the deal" : `Salaries fit with him and ${e.partners.map((p) => p.name).join(" or ")}`)}">${match ? "$" : "$2"}</em>` : ""; };
+     const want = (a) => { const m = call("tradeWantMark", r.side, a); return m ? `<em class="want" title="${esc(m.title)}">✓</em>` : ""; };
+-    const ties = (a) => (a.ties || []).length ? `<em class="${a.ties.some((t) => t.kind === "bad") ? "bad" : "good"}" title="${esc(a.ties.map((t) => t.text).join(". "))}">${a.ties.some((t) => t.kind === "bad") ? "ϟ" : "♥"}</em>` : "";
+     const cell = (c, a) => `<span class="${c.key} ${c.text ? "tx" : ""}">${c.cell(a, c.read(a))}</span>`;
+     return `<div class="tb" style="${grid}"><div class="gh"><span style="grid-column:span 6"></span>${groups.map((g) => `<span></span><span style="grid-column:span ${g.cols.length}">${g.name}</span>`).join("")}</div><div class="th2"><span></span><span></span>${FIXED.map(h).join("")}${groups.map((g) => `<span></span>${g.cols.map(h).join("")}`).join("")}</div>${sorted.map((a) => {
+       const id = idOf(a), v = num(a.trade_value);
+@@ -262,14 +260,6 @@
+     if (B.wantKey !== key && all[1]?.payload?.assets) { B.wantKey = key; Promise.resolve(call("refreshTradeWantHighlights")).then(() => TD.redraw()); }
+     if (fresh) globalThis.TradeOffer?.active?.();
+   }
+-  function popups() {
+-    const s = st(), html = B.terms && s.tradePickTermsFor === B.terms ? call("tradePickTermsPopover") : "", open = D.host.querySelector(":scope > .tdk-pop[data-terms]");
+-    if (!html) { B.terms = ""; open?.remove(); return; }
+-    const box = open || Object.assign(document.createElement("div"), {className: "tdk-pop"});
+-    box.dataset.terms = "1"; box.innerHTML = html;
+-    if (!open) D.host.append(box);
+-    call("wireTradePickTermsPopover", box); call("wireTradePickTerms", box);
+-  }
+ 
+   // ------------------------------------------------------------------ what the buttons do
+   async function waitFor(kind, task) {
+@@ -303,7 +293,7 @@
+     if (name === "drawer") { B.drawer = b.dataset.to; return paint(); }
+     if (name === "dtab") { B.tab = b.dataset.tab; return paint(); }
+     if (name === "who") { B.sel = b.dataset.id; return paint(); }
+-    if (name === "terms") { B.terms = s.tradePickTermsFor = b.dataset.id; return paint(); }
++    if (name === "terms") return TD.openTerms(b.dataset.id);
+     if (name === "elsewhere") return elsewhere(b.dataset.id);
+     if (name === "undo") return helper().querySelector(".th-undo")?.click();
+     if (name === "years") { const box = helper(); return TD.layer((host) => { host.append(...box.childNodes); host.querySelector(".tr-terms-pop").addEventListener("click", (e) => { if (e.target.classList.contains("tr-terms-pop")) e.target.remove(); }); host.querySelector(".th-open").click(); }); }
+@@ -329,7 +319,6 @@
+   D.views.builder = {
+     head, draw, foot, legs: builderLegs, act,
+     leave() { B.menu = ""; B.picking = null; },
+-    after: popups,
+     change(event) {
+       const t = event.target, d = t.dataset || {};
+       if ("partner" in d) return handle(call("setTradeWorkspaceTeam", t.value));
+diff --git a/src/nba_gm_data/gui/trade-desk-deals.js b/src/nba_gm_data/gui/trade-desk-deals.js
+new file mode 100644
+index 00000000..adaa27fe
+--- /dev/null
++++ b/src/nba_gm_data/gui/trade-desk-deals.js
+@@ -0,0 +1,338 @@
++/* trade-desk-deals.js: the Trade Room's lists of deals (Palate, Dec 23; frame in trade-desk.js). Offers and the Finder
++   show the same thing, so they share it: a line for every piece of every deal, and a click that opens one in place as
++   cards, with its answers, the team numbers, the court, and a step to the next.
++
++   TD.deals(src) makes one such list. The source says where its deals come from (items, id), what one of them is (read:
++   blocks, legs, partner, moves, words) and what its buttons do (run, ask, act); it can add section headers (before),
++   the line above and below the list (top, foot), panels of its own (panels, panel) and words for an empty list. */
++(() => {
++  "use strict";
++  const TD = globalThis.TradeDesk;
++  if (!TD) return;
++  const {D, kit} = TD;
++  const {capNote, st, esc, num, one, signed, clamp, ord, me, idOf, calm, handle, EASE, teamColor, logo, face, rating, last, hurt, hurtWords, cross, seasons, shortSeason, contract, contractTitle, optionTag, optionYears, role, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, flow, forecast, fit, payload, numbersMarkup, change, set, seasonWords, M} = kit;
++
++  // The two sides of a deal as blocks: what you get (from each team), what you send, and what others send each other.
++  TD.blocksOf = (legs) => {
++    const blocks = [];
++    const from = [...new Set(legs.filter((l) => l.to === me()).map((l) => l.from))];
++    from.forEach((t) => blocks.push({title: from.length > 1 ? `${t} sends you` : "You get", team: t, coming: true, assets: legs.filter((l) => l.to === me() && l.from === t).flatMap((l) => l.assets)}));
++    const to = [...new Set(legs.filter((l) => l.from === me()).map((l) => l.to))];
++    to.forEach((t) => blocks.push({title: to.length > 1 ? `You send ${t}` : "You send", team: me(), assets: legs.filter((l) => l.from === me() && l.to === t).flatMap((l) => l.assets)}));
++    legs.filter((l) => l.from !== me() && l.to !== me()).forEach((l) => blocks.push({title: `${l.from} sends ${l.to}`, team: l.from, assets: l.assets}));
++    return blocks;
++  };
++
++  TD.deals = (src) => {
++    const O = {open: "", panel: "", menu: "", picking: null, busy: "", hold: null, other: "", swaps: {}, bench: {}, fit: true, chosen: "", pocketed: new Set(), wheel: 0, wheelAt: 0, seen: new Map(), top: 0};
++    let shown = new Set(src.shown);
++    try { const kept = JSON.parse(localStorage.getItem(src.key) || "null"); if (Array.isArray(kept)) shown = new Set(kept); } catch { /* storage off: the usual ones */ }
++    const list = () => src.items().filter((o) => !O.pocketed.has(src.id(o)) || src.id(o) === O.open);
++    const now = () => { const o = list().find((x) => src.id(x) === O.open); return o ? src.read(o) : null; };
++
++    // ------------------------------------------------------------------ the list
++    const COLS = () => [["name", "", "minmax(215px,1fr)"], ["pos", "Pos", "34px"], ["age", "Age", "32px"], ["ht", "Ht", "46px"],
++      ...(shown.has("ratings") ? [["ovr", "OVR", "52px"], ["off", "OFF", "44px"], ["def", "DEF", "44px"]] : []),
++      ...(shown.has("outlook") ? [...seasons().slice(1).map((s, i) => [`n${i + 1}`, shortSeason(s), "50px"]), ["ceil", "Ceiling", "54px"]] : []),
++      ...(shown.has("contract") ? [["con", "Contract", `${O.con || 116}px`]] : []),
++      ...(shown.has("stats") ? [["min", "MIN", "40px"], ["pts", "PTS", "40px"], ["reb", "REB", "38px"], ["ast", "AST", "38px"], ["fg", "FG%", "42px"], ["tp", "3P%", "42px"], ["ts", "TS%", "42px"]] : []),
++      ...(shown.has("roles") ? [["orole", "Offense role", "136px"], ["drole", "Defense role", "120px"]] : []), ...(shown.has("risk") ? [["risk", "Injury risk", "74px"]] : []), ["val", "Value", "58px"]];
++    // One piece of a deal on its line. `lead` stands before the name and `extra` after it (the Finder's own list).
++    function row(a, b, {lead = "", extra = "", attrs = "", cls = ""} = {}) {
++      if (a.kind !== "player") {
++        const p = pick(a, b.coming);
++        return `<div class="rw pk ${cls}" ${attrs} ${p.full ? `title="${esc(p.full)}"` : ""}>${lead}<span class="nm">${p.teams.slice(0, 2).map((t) => logo(t)).join("")}<b>${esc(p.year ? `${p.year} ${src.round ? src.round(a) : p.round}` : p.short)}</b>${extra}</span><i class="pt2">${esc([p.swap ? "Swap right" : "", p.note].filter(Boolean).join(": "))}</i><span class="val">${one(a.trade_value)}</span></div>`;
++      }
++      const s = line(a), path = outlook(a), sum = outlookSummary(a), was = (i) => num(path[i]?.overall);
++      const cell = {pos: esc(a.position || "—"), age: a.age == null ? "—" : Math.floor(a.age), ht: esc(a.height || "—"), ovr: rating(overall(a)), off: one(offdef(a, "offense")), def: one(offdef(a, "defense")), con: `<span title="${esc(contractTitle(a))}">${esc(contract(a))}${optionYears(a)}</span>`, val: one(a.trade_value),
++        min: s.gp === 0 ? "—" : one(s.min), pts: one(s.gp === 0 ? null : s.pts), reb: one(s.gp === 0 ? null : s.reb), ast: one(s.gp === 0 ? null : s.ast), fg: one(s.fg), tp: one(s.tp), ts: one(s.ts), ceil: rating(sum?.high), orole: esc(role(a.primary_off_role) || "—"), drole: esc(role(a.primary_def_role) || "—"), risk: one(a.health_risk)};
++      [1, 2, 3].forEach((i) => { const v = was(i), p = was(i - 1), d = v === null || p === null ? 0 : v - p; cell[`n${i}`] = v === null ? "—" : `<span class="gr ${d > .15 ? "up" : d < -.15 ? "dn" : ""}">${rating(v)}</span>`; });
++      return `<div class="rw ${cls}" ${attrs}>${lead}${COLS().map(([k]) => (k === "name" ? `<span class="nm">${face(a)}<button data-act="card" data-id="${esc(idOf(a))}" class="${hurt(a) ? "hu" : ""}">${esc(a.name || a.label)}</button>${cross(a)}${extra}</span>` : `<span class="${k}">${cell[k]}</span>`)).join("")}</div>`;
++    }
++    // One side of a deal: the team's logo, the column names, a line for each piece.
++    function table(b, after = "", heads = true) {
++      return `<div class="bl ${b.team === me() ? "mine" : ""}"><span class="gt">${logo(b.team)}</span><div><div class="hr"><span class="nm">${esc(b.title)}${after}</span>${heads ? COLS().slice(1).map(([k, name]) => `<span class="${k}">${name}</span>`).join("") : ""}</div>${b.assets.map((a) => row(a, b)).join("")}</div></div>`;
++    }
++    function closedRow(m) {
++      const rows = (m.rows || m.blocks).map((b, i) => table(b, i ? "" : links(m), !i || src.heads)).join("") || `<div class="bl"><span class="gt">${logo(m.partner)}</span><div><div class="hr"><span class="nm">${esc(m.text)}${links(m)}</span></div></div></div>`;
++      return `${rows}${m.line ? `<p class="ln3 ${m.line.bad ? "bad" : ""}">${esc(m.line.text)}</p>` : ""}`;
++    }
++    function links(m) {
++      return `<span class="lk">${m.deal ? `<button data-act="pocket" data-id="${esc(m.id)}">Pocket</button>` : ""}${m.over ? `<button data-act="dismiss" data-id="${esc(m.id)}">Close</button>` : m.moves.decline.length ? `<span class="dm"><button data-act="menu" data-id="${esc(m.id)}">${src.decline}</button>${O.menu === m.id && O.open !== m.id ? menu(m) : ""}</span>` : ""}${m.tag ? `<em class="${m.tag.bad ? "bad" : ""}" title="${esc(m.tag.title || "")}">${esc(m.tag.text)}</em>` : ""}${m.mark || ""}</span>`;
++    }
++    const menu = (m) => `<span class="mn" role="menu">${src.declineTitle ? `<small>${src.declineTitle}</small>` : ""}${m.moves.decline.map((d, i) => `<button role="menuitem" data-act="decline" data-id="${esc(m.id)}" data-i="${i}" title="${esc(d.title || "")}">${d.mark || ""}${esc(d.label)}</button>`).join("")}</span>`;
++
++    // ------------------------------------------------------------------ the open deal
++    function cardFor(a, team, coming, i, m) {
++      const locked = O.picking && !O.picking.ids.has(idOf(a)), chosen = O.picking?.chosen.has(idOf(a));
++      const cls = `${O.picking ? (locked ? "lock" : "can") : ""} ${chosen ? "rej" : ""}`;
++      if (a.kind !== "player") {
++        const p = pick(a, coming), gone = D.y && Number(p.year) - Number(seasons()[0].slice(0, 4)) <= D.y;
++        return `<article class="cd pk ${cls} ${gone ? "gone" : ""}" style="--t:${teamColor(p.teams[0] || team)};--i:${i}" data-piece="${esc(idOf(a))}"><div class="im">${logo(p.teams[0] || team, "big")}</div><header><b>${esc(p.year || "")}</b><span>${p.round}</span></header><div class="bd"><p title="${esc(p.full || "")}">${esc(gone ? "Drafted" : [p.swap ? "Swap right" : "", p.note].filter(Boolean).join(". "))}</p><div class="kv" data-k="val"><span>Value</span><b>${one(a.trade_value)}</b></div></div></article>`;
++      }
++      const s = line(a), path = outlook(a), sum = outlookSummary(a), h = hurtWords(a), v = [0, 1, 2, 3].map((k) => (k ? num(path[k]?.overall) : overall(a)));
++      const y = (x) => (x === null ? 7 : 7 - clamp((x - v[0]) * 1.1, -5.5, 5.5)).toFixed(1), end = v[3] ?? v[0], trend = end - v[0] > .3 ? "up" : end - v[0] < -.3 ? "dn" : "fl";
++      const top = `<div class="im">${logo(team, "bk")}${face(a, "big")}</div>${h ? `<em class="hx" title="${esc(h.title)}">✚ ${esc(h.text || "Out")}</em>` : ""}<header><b class="${h ? "hu" : ""}" data-act="card" data-id="${esc(idOf(a))}">${esc(a.name || a.label)}</b><span><i>${esc(a.position || "")}</i><i>${a.age == null ? "" : Math.floor(a.age) + D.y}</i><i>${esc(a.height || "")}</i>${D.y ? "" : src.under?.(a, m, coming) || ""}</span></header>`;
++      const shell = (body) => `<article class="cd ${cls}" style="--t:${teamColor(team)};--i:${i}" data-piece="${esc(idOf(a))}">${top}<div class="bd">${body}</div></article>`;
++      if (D.y) {
++        const s0 = seasons(), pay = (q) => num(a.salary_by_year?.[s0[q]]) || 0, free = !pay(D.y);
++        return shell(`<div class="ov" data-k="ovr">${rating(v[D.y], "bg")}<span class="df ${change(v[0], v[D.y])}">${v[D.y] === null || v[0] === null ? "" : `${v[D.y] - v[0] >= 0 ? "+" : "−"}${Math.abs(v[D.y] - v[0]).toFixed(1)}`}</span></div><p class="fa">${free ? "Free agent" : "Under contract"}</p><div class="ys">${s0.map((q, k) => `<div class="${k === D.y ? "on" : ""}" data-act="season" data-y="${k}"><span>${shortSeason(q)}</span>${rating(v[k])}<span>${pay(k) ? `${M(pay(k))}${optionTag(a, q)}` : "—"}</span></div>`).join("")}</div>`);
++      }
++      const kv = (k, name, value, title = "") => `<div class="kv" data-k="${k}"${title ? ` title="${esc(title)}"` : ""}><span>${name}</span><b>${value}</b></div>`;
++      const box = (k, name, value) => `<span data-k="${k}">${name}<b>${s.gp === 0 && !["fg", "tp", "ts"].includes(k) ? "—" : one(value)}</b></span>`;
++      return shell(`<div class="ov"><span data-k="ovr" title="Overall">${rating(overall(a), "bg")}</span><span class="od"><span data-k="off">OFF<b>${one(offdef(a, "offense"))}</b></span><span data-k="def">DEF<b>${one(offdef(a, "defense"))}</b></span></span></div>
++        <div class="yr"><div class="y3">${[1, 2, 3].map((k) => `<span data-k="y${k}">${shortSeason(seasons()[k])}${rating(v[k])}</span>`).join("")}<svg class="${trend}" viewBox="0 0 90 14" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(v[0])}L15 ${y(v[1])}L45 ${y(v[2])}L75 ${y(v[3])}L90 ${y(v[3])}" vector-effect="non-scaling-stroke"/></svg></div><span class="cl" data-k="ceil" title="His best season over the next five if things go well">Ceiling${rating(sum?.high)}</span></div>
++        ${kv("con", "Contract", `${esc(contract(a))}${optionYears(a)}`, contractTitle(a))}${kv("val", "Value", one(a.trade_value))}
++        <div class="bx">${box("pts", "PTS", s.pts)}${box("reb", "REB", s.reb)}${box("ast", "AST", s.ast)}${box("fg", "FG%", s.fg)}${box("tp", "3P%", s.tp)}${box("ts", "TS%", s.ts)}</div>`);
++    }
++    function hand(m) {
++      const done = m.held?.done, sides = m.blocks.filter((b) => b.assets.length);
++      const mine = sides.filter((b) => b.team === me()), theirs = sides.filter((b) => b.team !== me());
++      const order = done ? [...theirs, ...mine] : [...mine, ...theirs];
++      let i = 0;
++      return order.map((b, n) => { const many = b.assets.length > 5, w = b.assets.reduce((x, a) => x + (a.kind === "player" ? 1 : many ? .5 : .68), 0); return `${n ? `<span class="ar" aria-hidden="true">${b.team !== me() && !done ? "⇄" : done ? "⇄" : ""}</span>` : ""}<div class="sd" style="--w:${Math.max(w, .9)}"><h4>${esc(done ? b.title.replace("You get", "You got").replace("You send", "You sent") : b.title)}</h4><div class="cs">${b.assets.map((a) => cardFor(a, b.team, b.coming, i++, m)).join("")}</div></div>`; }).join("");
++    }
++    function message(m) {
++      if (m.held?.done) return `<span class="ms"><b>Trade done.</b></span>`;
++      const subject = m.blocks.flatMap((b) => b.assets).find((a) => idOf(a) === m.key)?.name || "";
++      const text = esc(m.text).split(esc(subject || "\u0000")).join(`<b>${esc(subject)}</b>`);
++      return `<span class="ms">${text}${m.note ? ` <i>${esc(m.note)}</i>` : ""}</span>`;
++    }
++    function bar(m) {
++      const off = O.busy ? "disabled" : "", chip = m.chip || "", feel = m.feel || "";
++      let acts;
++      if (m.held?.done) acts = `<button class="bt go" data-act="finish">Close</button>`;
++      else if (O.picking) acts = `<button class="ln" data-act="unpick">Cancel</button><button class="bt go" data-act="askelse" ${O.picking.chosen.size && !O.busy ? "" : "disabled"}>Ask for something else</button>`;
++      else {
++        const main = m.moves.main.map((b, i) => `<button class="${b.move === "walk_away" || b.dismiss ? "ln" : `bt ${b.primary ? "go" : ""}`}" data-act="move" data-i="${i}" title="${esc(b.title || "")}" ${b.disabled ? "disabled" : off}>${esc(b.label)}</button>`).join("");
++        acts = `${m.deal ? `<button class="ln" data-act="pocket" data-id="${esc(m.id)}">Pocket it</button>` : ""}${src.more?.(m, off) || ""}${m.moves.decline.length > 1 ? `<span class="dm"><button class="ln" data-act="menu" data-id="${esc(m.id)}" ${off}>${src.decline}</button>${O.menu === m.id ? menu(m) : ""}</span>` : m.moves.decline.length ? `<button class="ln" data-act="decline" data-id="${esc(m.id)}" data-i="0" title="${esc(m.moves.decline[0].title || "")}" ${off}>${esc(m.moves.decline[0].label)}</button>` : ""}${main}`;
++      }
++      return `<div class="br" data-act="shut" style="--t:${teamColor(m.partner)}"><span class="cv2" aria-hidden="true">⌄</span>${logo(m.partner)}${O.picking ? `<span class="ms">${O.picking.words}</span>` : message(m)}${chip && !O.picking && !m.held?.done ? `<em class="ch" title="${esc(feel)}">${esc(chip)}</em>` : feel && !O.picking ? `<em class="ch">${esc(feel)}</em>` : ""}<span class="ac">${acts}</span></div>`;
++    }
++    function strip(m) {
++      const rows = list(), at = rows.findIndex((o) => src.id(o) === m.id), other = otherTeam(m);
++      const entry = m.legs.length ? forecast(m.legs) : null, teams = [me(), other].map((t) => entry?.data?.teams.find((x) => x.abbrev === t)).filter(Boolean);
++      const arrow = (b, a, cls) => (cls ? `<s>${b}</s> → <b class="${cls}">${a}</b>` : `<b>${a}</b>`);
++      const net = teams.map((t) => `${t.abbrev} ${arrow(signed(t.before.net), signed(t.after.net), change(t.before.net, t.after.net))}`).join("<i></i>");
++      const rank = teams.map((t) => { const r = t.seasons?.[D.y]; return r && num(r.after) !== null ? `${t.abbrev} ${arrow(ord(r.before), ord(r.after), r.after < r.before ? "up" : r.after > r.before ? "dn" : "")}` : ""; }).filter(Boolean).join("<i></i>");
++      const tog = (id, name) => `<button data-act="panel" data-panel="${id}" class="${O.panel === id ? "on" : ""}" aria-expanded="${O.panel === id}">${name} <u>⌄</u></button>`;
++      const extra = m.legs.length ? [...new Set(m.legs.flatMap((l) => [l.from, l.to]))].filter((t) => t !== me()) : [];
++      return `<div class="sp">${m.legs.length ? tog("team", "Team numbers") + tog("court", "Court") : ""}${(src.panels?.(m) || []).map(([id, name]) => tog(id, name)).join("")}${extra.length > 1 ? `<span class="tg">${extra.map((t) => `<button data-act="other" data-team="${esc(t)}" class="${t === other ? "on" : ""}">${logo(t)}</button>`).join("")}</span>` : ""}<span class="sn2">${entry && !entry.data ? `<span class="wait">${entry.status === "error" ? "" : "Working out both teams…"}</span>` : `${net ? `<span><em>Net rating</em>${net}</span>` : ""}${rank ? `<span><em>League rank ${shortSeason(seasons()[D.y])}</em>${rank}</span>` : ""}`}</span><span class="ps">${at + 1} of ${rows.length}<button data-act="step" data-by="-1" aria-label="Previous deal" ${at <= 0 ? "disabled" : ""}>⌃</button><button data-act="step" data-by="1" aria-label="Next deal" ${at >= rows.length - 1 ? "disabled" : ""}>⌄</button></span></div>`;
++    }
++    const otherTeam = (m) => { const all = [...new Set(m.legs.flatMap((l) => [l.from, l.to]))].filter((t) => t !== me()); return all.includes(O.other) ? O.other : all.includes(m.partner) ? m.partner : all[0] || m.partner; };
++    function warn(m) {
++      const words = [...(m.legal || m.over || !m.deal ? [] : m.issues.map(String)), ...(m.warnings?.length ? [globalThis.ContractTalks?.breakLine?.(m.warnings) || "This breaks a promise you made."] : []), ...m.owner.map((w) => w?.text).filter(Boolean)];
++      if (m.held?.done) return "";
++      return `${words.length ? `<p class="wn">${esc(words.join(" "))}</p>` : ""}${m.deal && m.legal && !m.over ? capNote(forecast(m.legs)?.data?.cap_note) : ""}`;
++    }
++
++    // ------------------------------------------------------------------ the court
++    const SPOT = [[40, 45], [29, 18], [30, 59], [17, 36], [9, 55]];
++    const PLACE = (p) => { const s = String(p || "").toUpperCase(); return s.startsWith("PG") ? 0 : s.startsWith("SG") || s === "G" ? 1 : s.startsWith("SF") ? 2 : s === "F" ? 2.5 : s.startsWith("PF") ? 3 : 4; };
++    function lineup(m, team, right) {
++      const entry = fit(team, m.legs), data = entry?.data;
++      if (!data) return null;
++      const {out, in: coming} = flow(m.legs, team), joins = new Set(coming.map(idOf)), roster = payload(team);
++      const info = (id) => { const a = [...coming, ...out, ...(roster?.players || []), ...(roster?.assets || [])].find((x) => idOf(x) === id) || {}, p = data.players?.[id] || {}; return {...p, ...a, id, name: a.name || p.name || "", minutes: num(p.minutes ?? data.minutes?.[id]) || 0, fresh: joins.has(id)}; };
++      const key = `${m.id}|${team}`, base = (data.five?.ids || []).map(String), rest = Object.keys(data.players || {}).filter((id) => !base.includes(id) && !out.some((a) => idOf(a) === id)).map(info).sort((a, b) => b.minutes - a.minutes).map((p) => p.id);
++      let ids = O.swaps[key];
++      if (!ids || ids.length !== base.length + rest.length) ids = O.swaps[key] = [...base.map(info).sort((a, b) => PLACE(a.position) - PLACE(b.position)).map((p) => p.id), ...rest];
++      if (O.bench[key]) ids = [...ids.slice(5, 10), ...ids.slice(0, 5), ...ids.slice(10)];
++      const shownIds = ids.slice(0, 14);
++      const people = shownIds.map((id, i) => { const n = Math.min(shownIds.length, 14) - 5, x = i < 5 ? SPOT[i][0] : 4 + (i - 5) * (42 / Math.max(6, n - 1)), y = i < 5 ? SPOT[i][1] : 87; return {...info(id), x: right ? 100 - x : x, y, bench: i >= 5}; });
++      return {data, key, people, out: out.filter((a) => a.kind === "player")};
++    }
++    function court(m) {
++      const other = otherTeam(m), sides = [lineup(m, me(), false), lineup(m, other, true)], C = globalThis.FitMap?.LABELS || ["Complement", "Cover", "Overlap", "Competition"], INK = ["#79b8a8", "#83a9cc", "#ab9acb", "#cf9c78"];
++      if (sides.some((s) => !s)) return `<div class="ct wait"><p class="quiet">Setting both lineups…</p></div>`;
++      const net = forecast(m.legs)?.data?.teams || [];
++      const links = O.fit ? sides.map((s) => {
++        const on = s.people.filter((p) => !p.bench || p.id === O.chosen), at = new Map(on.map((p) => [p.id, p]));
++        return (s.data.pairs || []).filter((r) => at.has(String(r.a)) && at.has(String(r.b)) && (!O.chosen || !at.has(O.chosen) || [String(r.a), String(r.b)].includes(O.chosen))).map((r) => { const a = at.get(String(r.a)), b = at.get(String(r.b)); return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${INK[r.cat] || INK[0]}" stroke-width="${2 + clamp(num(r.strength) || 0, 0, 1) * 2}" vector-effect="non-scaling-stroke"><title>${esc(r.text || C[r.cat])}</title></line>`; }).join("");
++      }).join("") : "";
++      const token = (p, s) => `<button class="tn ${p.bench ? "bn" : ""} ${p.fresh ? "new" : ""} ${O.chosen === p.id ? "pick" : ""}" style="left:${p.x}%;top:${p.y}%" data-act="token" data-side="${esc(s.key)}" data-id="${esc(p.id)}" title="${esc(p.name)}">${face(p)}${p.fresh ? "<u>New</u>" : ""}<span>${esc(last(p.name))} ${rating(overall(p))}</span>${p.bench ? "" : `<em>${hurt(p) ? cross(p) : `${Math.round(p.minutes)} min`}</em>`}</button>`;
++      const head = (t, s, side) => { const r = net.find((x) => x.abbrev === t); return `<span class="nr ${side}">${logo(t)}${r ? `<b class="${change(r.before.net, r.after.net)}">${signed(r.after.net)}</b>` : ""}</span><button class="sw2 ${side}" data-act="bench" data-side="${esc(s.key)}">${O.bench[s.key] ? "Starters" : "Bench five"}</button>${s.out.length ? `<span class="lv ${side}">${s.out.map((a) => `<span title="${esc(a.name)}">${face(a)}${esc(last(a.name))} leaves</span>`).join("")}</span>` : ""}`; };
++      return `<div class="ct" style="--a:${teamColor(me())};--b:${teamColor(other)}"><svg viewBox="0 0 100 80" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V77M0 77H100M0 25H15V54H0M100 25H85V54H100M0 9H11Q32 12 32 40T11 71H0M100 9H89Q68 12 68 40T89 71H100" vector-effect="non-scaling-stroke"/><ellipse cx="50" cy="40" rx="5" ry="11.5" vector-effect="non-scaling-stroke"/></svg><svg class="ln2" viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg><span class="nt">Net rating</span>${head(me(), sides[0], "l")}${head(other, sides[1], "r")}${sides.map((s) => s.people.map((p) => token(p, s)).join("")).join("")}<label class="ft"><input type="checkbox" data-fit ${O.fit ? "checked" : ""}> Fit</label>${O.fit ? `<span class="lg2">${C.map((n, i) => `<i style="--c:${INK[i]}">${n}</i>`).join("")}</span>` : ""}</div>`;
++    }
++    function openDeal(m) {
++      const own = (src.panels?.(m) || []).some(([id]) => id === O.panel), panel = m.legs.length || own ? O.panel : "";
++      return `${bar(m)}<div class="in ${panel === "court" ? "short" : ""}"><div class="hand">${hand(m)}</div>${warn(m)}${strip(m)}${panel ? `<div class="pn ${panel}">${own ? src.panel(panel, m) : panel === "team" ? numbersMarkup(m.legs, [me(), otherTeam(m)]) : court(m)}</div>` : ""}</div>`;
++    }
++
++    // ------------------------------------------------------------------ drawing
++    const ticks = () => `<span class="tk2">${src.groups.map(([id, name]) => `<label><input type="checkbox" data-group="${id}" ${shown.has(id) ? "checked" : ""}> ${name}</label>`).join("")}</span>`;
++    // The contract column is as wide as the longest contract on the page.
++    const fitContracts = (assets) => { O.con = Math.max(116, ...assets.filter((a) => a.kind === "player").map((a) => contract(a).length * 7.1 + (optionYears(a) ? 30 : 6))); };
++    const widths = (box, lead = "") => {
++      const size = (w) => Number(/\d+/.exec(w)[0]), edge = (lead ? 44 : 80) + 4, sum = (list) => list.reduce((n, w) => n + size(w), 0) + edge;
++      let cols = COLS().map(([, , w]) => w);
++      // A small window: narrower columns first, two-part contracts on two lines; only then a list that slides.
++      const tight = sum(cols) > box.clientWidth + 1, rest = COLS().slice(1).map(([k, , w]) => (k === "con" ? 116 : size(w))), fit = clamp((box.clientWidth - edge - 206) / rest.reduce((n, w) => n + w, 0), .85, 1);
++      if (tight) cols = ["minmax(206px,1fr)", ...rest.map((w) => `${Math.floor(w * fit)}px`)];
++      const need = sum(cols);
++      box.classList.toggle("tight", tight);
++      box.style.setProperty("--c", `${lead}${cols.join(" ")}`);
++      box.style.setProperty("--w", `${need}px`);
++      box.classList.toggle("wide", !O.open && need > box.clientWidth + 1);
++    };
++    function draw(main, fresh) {
++      if (O.save !== st().currentSave) Object.assign(O, {save: st().currentSave, open: "", panel: "", picking: null, hold: null, menu: "", busy: "", pocketed: new Set(), top: 0});
++      const rows = list().map(src.read);
++      if (O.open && !rows.some((m) => m.id === O.open)) { O.open = ""; O.picking = null; }
++      const assets = rows.flatMap((m) => m.blocks.flatMap((b) => b.assets));
++      askOutlook(assets);
++      fitContracts(assets);
++      if (!main.querySelector(`:scope > .ofs[data-of="${src.key}"]`)) { main._html = ""; main.innerHTML = `<div class="ofs" data-of="${src.key}"><div class="tp"></div><div class="ls"></div><p class="ft2"></p></div>`; O.seen = new Map(); O.was = undefined; }
++      const right = O.open ? seasonWords() : rows.length ? ticks() : "";
++      set(main.querySelector(".tp"), src.top ? src.top(right) : right);
++      const box = main.querySelector(".ls");
++      box.classList.toggle("open", Boolean(O.open));
++      widths(box);
++      // Sections are kept by id, so a deal that stays keeps its place, its photos and its scroll.
++      const kept = [...box.children].filter((n) => n.dataset.offer), before = new Map(kept.map((n) => [n.dataset.offer, n.getBoundingClientRect()])), scroll = fresh ? O.top || 0 : box.scrollTop, nodes = new Map(kept.map((n) => [n.dataset.offer, n]));
++      const items = rows.flatMap((m, i) => [...(src.before?.(m, rows[i - 1]) || []), {id: m.id, m}]);
++      items.forEach((item, i) => {
++        const {m, id} = item, open = Boolean(m) && id === O.open;
++        let node = nodes.get(id);
++        if (!node) { node = document.createElement("section"); node.dataset.offer = id; }
++        nodes.delete(id);
++        node.className = m ? `of ${open ? "on" : ""} ${open && O.panel ? "pan" : ""} ${m.over ? "over" : ""} ${m.held?.done ? "done" : ""}` : item.cls;
++        set(node, m ? (open ? openDeal(m) : closedRow(m)) : item.html);
++        if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null);
++      });
++      nodes.forEach((n) => n.remove());
++      const none = rows.length ? "" : src.empty();
++      let blank = box.querySelector(".none");
++      if (!none) blank?.remove(); else { if (!blank) { blank = document.createElement("div"); blank.className = "none"; box.append(blank); } set(blank, none); }
++      const foot = src.foot?.() || "";
++      set(main.querySelector(".ft2"), foot);
++      main.querySelector(".ft2").hidden = !foot;
++      const node = O.open && box.querySelector(".of.on"), state_ = `${O.open}|${O.panel}|${rows.length}`;
++      if (O.was !== state_) {
++        const moved = O.was !== undefined; O.was = state_;
++        // A deal still sliding shut would be measured mid-way: end its slide first (the new one starts from there).
++        kept.forEach((n) => n.getAnimations?.().forEach((a) => { if (!a.animationName) a.cancel(); }));
++        if (node) {
++          const h = box.clientHeight;
++          node.style.height = `${O.panel ? h - 4 : Math.min(h - 58, 560)}px`;
++          box.scrollTop = clamp(node.offsetTop - (O.panel ? 2 : Math.max(2, (h - node.offsetHeight) / 2)), 0, box.scrollHeight);
++        } else box.scrollTop = scroll;
++        box.querySelectorAll(".of:not(.on)").forEach((n) => { n.style.height = ""; });
++        if (moved && !calm() && !document.hidden) kept.filter((n) => n.isConnected).forEach((n) => {
++          const a = before.get(n.dataset.offer), b = n.getBoundingClientRect();
++          if (!a || (Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1)) return;
++          n.animate([{transform: `translateY(${a.top - b.top}px)`, height: `${a.height}px`}, {transform: "none", height: `${b.height}px`}], {duration: 380, easing: EASE});
++        });
++      } else if (box.scrollTop !== scroll) box.scrollTop = scroll;
++      // A menu near the bottom of the list opens upward.
++      const menu_ = box.querySelector(".lk .mn");
++      if (menu_ && menu_.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom) menu_.classList.add("up3");
++    }
++    const paint = () => TD.repaint();
++
++    function open(id) { O.open = id; O.menu = ""; O.picking = null; O.chosen = ""; if (!id) { O.panel = ""; TD.stopPlay(); D.y = 0; } paint(); }
++    function step(by) {
++      const rows = list(), at = rows.findIndex((o) => src.id(o) === O.open), next = rows[at + by];
++      if (!next || at < 0) return false;
++      const m = src.read(next);
++      if (!m.legs.length && !(src.panels?.(m) || []).some(([id]) => id === O.panel)) O.panel = "";
++      open(src.id(next));
++      return true;
++    }
++
++
++    function act(name, b, event) {
++      const m = b.dataset.id && name !== "token" ? list().map(src.read).find((x) => x.id === b.dataset.id) : now();
++      if (src.act?.(name, b, m, event)) return;
++      if (name === "shut") { if (!event.target.closest("button,.mn")) open(""); return; }
++      if (name === "menu") { O.menu = O.menu === b.dataset.id ? "" : b.dataset.id; return paint(); }
++      if (name === "panel") { O.panel = O.panel === b.dataset.panel ? "" : b.dataset.panel; return paint(); }
++      if (name === "other") { O.other = b.dataset.team; return paint(); }
++      if (name === "step") return step(Number(b.dataset.by));
++      if (name === "pocket" && m) return pocketOffer(m);
++      if (name === "showpocketed") { O.pocketed.clear(); return paint(); }
++      if (name === "finish") { O.hold = null; O.panel = ""; return open(""); }
++      if (name === "unpick") { O.picking = null; return paint(); }
++      if (name === "askelse" && m) return handle(src.ask(m, [...O.picking.chosen]));
++      if (name === "decline" && m) { const d = m.moves.decline[Number(b.dataset.i)]; return d && handle(src.run(m, d)); }
++      if (name === "move" && m) { const d = m.moves.main[Number(b.dataset.i)]; return d && handle(src.run(m, d)); }
++      if (name === "bench") { const k = b.dataset.side; O.bench[k] = !O.bench[k]; return paint(); }
++      if (name === "token") return token(b.dataset.side, b.dataset.id);
++    }
++    // "Anything else?": the pieces of the deal that can be ruled out, picked on the cards.
++    function pickPieces(m) {
++      const groups = src.pieces(m) || [];
++      if (!groups.length) return;
++      const part = new Map(groups.flatMap((g) => g.assets.map((a) => [idOf(a), g.part])));
++      O.picking = {ids: new Set(part.keys()), part, chosen: new Set(), words: `Pick what you'd ${groups.every((g) => g.label === "Rather keep") ? "rather keep" : groups.every((g) => g.label === "Not interested in") ? "rather not get" : "like changed"}.`};
++      O.panel = "";
++      paint();
++    }
++    function pocketOffer(m) {
++      TD.layer((box) => globalThis.TradePocket?.ask?.(box, {deal: globalThis.TradeOffer.pocketDeal(m.pocket || m.deal, m.partner), name: m.pocketName || `${m.partner}'s offer`, done: () => { O.pocketed.add(m.id); if (O.open === m.id) open(""); else paint(); }}));
++    }
++    // On the court: click one player, then another on the same team, and they trade places.
++    function token(side, id) {
++      const first = O.chosen, ids = O.swaps[side];
++      if (first && first !== id && ids?.includes(first) && ids.includes(id)) { const a = ids.indexOf(first), b = ids.indexOf(id); [ids[a], ids[b]] = [ids[b], ids[a]]; O.chosen = ""; }
++      else O.chosen = first === id ? "" : id;
++      paint();
++    }
++
++    // Tilt a card under the pointer, and light up the same number on every card.
++    let tilted = null, lit = "";
++    function level() { if (tilted) { tilted.style.transform = ""; tilted.classList.remove("up2"); tilted = null; } }
++    const view = {
++      head: () => "", legs: () => { const m = now(); return m && !m.held?.done ? m.legs : []; }, draw,
++      leave() { O.top = D.root.querySelector(`.ofs[data-of="${src.key}"] .ls`)?.scrollTop || 0; Object.assign(O, {open: "", panel: "", menu: "", picking: null, was: undefined}); if (O.hold?.done) O.hold = null; D.y = 0; },
++      act, change(event) {
++        const t = event.target;
++        if (t.dataset?.group) { if (t.checked) shown.add(t.dataset.group); else shown.delete(t.dataset.group); try { localStorage.setItem(src.key, JSON.stringify([...shown])); } catch { /* storage off */ } paint(); }
++        if (t.dataset && "fit" in t.dataset) { O.fit = t.checked; paint(); }
++      },
++      click(event) {
++        const t = event.target;
++        if (O.menu && !t.closest?.(".dm")) { O.menu = ""; paint(); }
++        if (t.closest?.("label,input")) return;
++        const card = t.closest?.(".cd");
++        if (O.picking && card) {
++          const id = card.dataset.piece, p = O.picking;
++          if (!p.ids.has(id)) return;
++          if (!p.chosen.has(id) && [...p.chosen].some((x) => p.part.get(x) !== p.part.get(id))) p.chosen.clear();
++          if (p.chosen.has(id)) p.chosen.delete(id); else p.chosen.add(id);
++          return paint();
++        }
++        const section = t.closest?.(".of:not(.on)");
++        if (section && !O.busy) open(section.dataset.offer);
++      },
++      pointermove(event) {
++        if (calm() || event.pointerType === "touch") return;
++        const c = event.target.closest?.(".cd"), k = event.target.closest?.("[data-k]")?.dataset.k || "";
++        if (k !== lit) { lit = k; D.root.querySelectorAll(".cd .lit").forEach((n) => n.classList.remove("lit")); if (k) D.root.querySelectorAll(`.cd [data-k="${k}"]`).forEach((n) => n.classList.add("lit")); }
++        if (c !== tilted) level();
++        if (!c || O.panel === "court") return;
++        const r = c.getBoundingClientRect(), x = (event.clientX - r.left) / r.width - .5, y = (event.clientY - r.top) / r.height - .5;
++        tilted = c; c.classList.add("up2"); c.style.transform = `perspective(1100px) translateY(-5px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg) scale(1.018)`;
++      },
++      pointerout(event) { if (!event.relatedTarget) level(); },
++      wheel(event) {
++        if (!O.open || (O.panel && O.panel !== "team" && O.panel !== "court") || O.picking || event.target.closest?.(".pay")) return;
++        event.preventDefault();
++        const t = performance.now();
++        if (t - O.wheelAt > 130 && t > (O.cool || 0)) O.wheel = 0;
++        O.wheelAt = t;
++        if (t < (O.cool || 0)) return;
++        O.wheel += event.deltaY;
++        if (Math.abs(O.wheel) > 45) { const by = Math.sign(O.wheel); O.wheel = 0; O.cool = t + 420; step(by); }
++      },
++      key(event) {
++        if (event.key === "Escape") { if (O.menu) { O.menu = ""; paint(); return true; } if (O.picking) { O.picking = null; paint(); return true; } if (O.open) { if (O.hold?.done) O.hold = null; open(""); return true; } return false; }
++        if (!O.open || event.metaKey || event.ctrlKey) return false;
++        if (event.key === "ArrowDown") { step(1); return true; }
++        if (event.key === "ArrowUp") { step(-1); return true; }
++        return false;
++      },
++    };
++    return {O, view, open, paint, list, now, row, table, cols: COLS, ticks, widths, fitContracts, pickPieces, otherTeam, shown};
++  };
++})();
+diff --git a/src/nba_gm_data/gui/trade-desk-find.js b/src/nba_gm_data/gui/trade-desk-find.js
+new file mode 100644
+index 00000000..73b5bdec
+--- /dev/null
++++ b/src/nba_gm_data/gui/trade-desk-find.js
+@@ -0,0 +1,263 @@
++/* trade-desk-find.js: the Trade Room's Finder (Palate, Dec 23; frame in trade-desk.js, the list and the cards in
++   trade-desk-deals.js).
++
++   Two pages in one place. "Shopping" opens the list you pick from: your players and picks, or another team's. The
++   deals the game found stand under what they would cost you, and one opens as cards. The search, its rules and what
++   happens to a deal are the game's own: runTradeSearch, askFinderElse, inspectFinderTrade, TradeOffer.make. */
++(() => {
++  "use strict";
++  const TD = globalThis.TradeDesk;
++  if (!TD?.deals) return;
++  const {D, kit} = TD;
++  const {call, st, esc, num, me, idOf, fail, handle, logo, face, last, line, holdMark, ties, role, seasons, offdef, overall, outlook, outlookSummary, askOutlook, pick, legsOf, set} = kit;
++  const F = {snap: null, sort: "val", dir: -1, sending: ""};
++  const gone = new WeakMap();   // a list of found deals -> the ones you turned down, newest last
++  const textOf = (html) => { const t = document.createElement("template"); t.innerHTML = html || ""; return t.content.textContent.replace(/\s+/g, " ").trim(); };
++
++  // ------------------------------------------------------------------ what is on the page
++  const getting = () => Boolean(st().tradeFinderTargetTeam);
++  const chosen = () => (getting() ? st().selectedTo : st().selectedFrom) || [];
++  const team = () => (getting() ? st().tradeFinderTargetTeam : st().tradeFinderScope || "");
++  const here = () => st().tradeTab === "finder";
++  const kept = () => { const d = st().tradeWorkspaceDrafts?.finder; return d?.save === st().currentSave ? d : null; };
++  const found = () => (here() ? st().tradeResults : kept()?.results) || [];
++  const near = () => ((here() ? st().tradeSearchCompleted && st().tradeNearLegal : kept()?.searchCompleted && kept()?.nearLegal) || []);
++  const searching = () => Boolean(st().tradeFinderSearching);
++  const picking = () => !(st().tradeFinderView === "results" && (st().tradeSearchCompleted || searching()));
++  const idFor = (c) => String(c?.proposal?.id || "");
++  const turned = () => { const key = found(); if (!gone.has(key)) gone.set(key, []); return gone.get(key); };
++  const away = () => new Set(turned().flat());
++
++  // ------------------------------------------------------------------ one found deal, read once per draw
++  // "GSW wants Miles McBride": which pieces answer what the team getting them is looking for.
++  function wants(c, legs) {
++    const pieces = new Map(legs.flatMap((l) => l.assets.map((a) => [idOf(a), {a, to: l.to}]))), said = {}, sure = new Set((c.wants_matches || []).filter((w) => w.status === "exact").map((w) => String(w.asset_id)));
++    for (const id of new Set((c.wants_matches || []).map((w) => String(w.asset_id)))) {
++      const p = pieces.get(id), exact = sure.has(id);
++      if (p) (said[`${exact ? 1 : 0}|${p.to}`] ||= {exact, who: p.to === me() ? "You want" : `${p.to} wants`, names: []}).names.push(p.a.kind === "player" ? p.a.name || p.a.label : pickName(p.a, p.to === me()));
++    }
++    return Object.values(said).map(({exact, who, names}) => (exact ? `${who} ${names.join(" and ")}` : `${names.join(" and ")}: close to what ${who.replace("You", "you")}`)).join(" · ");
++  }
++  function read(c) {
++    const p = c.proposal || {}, legs = legsOf(p).filter((l) => l.assets.length), blocks = TD.blocksOf(legs), short = near().includes(c), dead = Boolean(globalThis.TradeFresh?.cardGone?.(c));
++    const others = [...new Set(legs.flatMap((l) => [l.from, l.to]))].filter((t) => t && t !== me());
++    const partner = getting() && others.includes(team()) ? team() : legs.find((l) => l.from === me())?.to || others[0] || "";
++    // The side every deal shares stands once above them: what you send, or the player you are after.
++    const head = blocks.filter((b) => (getting() ? b.coming : b.team === me())), rows = blocks.filter((b) => !head.includes(b));
++    if (!rows.some((b) => (getting() ? b.team === me() : b.coming))) rows.unshift({title: getting() ? "You send nothing" : "You get nothing", team: partner, assets: []});
++    const rules = (c.near_legal?.rules || []).map((r) => String(r.text || "")), none = (here() ? st().tradeFinderNoElse : kept()?.noElse)?.[idFor(c)] || "";
++    const stale = dead ? c.fresh_gone : c.fresh_changed ? `${c.fresh_changed_words} Opening it checks it again.` : "";
++    const words = [stale, ...rules, c.anything_else ? "Their other offer" : ""].filter(Boolean), want = wants(c, legs);
++    const about = rows.filter((b) => (getting() ? b.team === me() : b.coming)).flatMap((b) => b.assets.map((a) => ({a, coming: b.coming})));
++    const no = [{label: "This deal", ids: () => [idFor(c)]}, ...about.map(({a, coming}) => ({label: a.kind === "player" ? a.name || a.label : pickName(a, coming), mark: a.kind === "player" ? face(a) : logo(pick(a, coming).teams[0]), ids: () => all().filter((x) => piecesOf(x).has(idOf(a))).map(idFor)})),
++      ...others.filter((t) => !(getting() && t === team())).map((t) => ({label: t, mark: logo(t), ids: () => all().filter((x) => legsOf(x.proposal).some((l) => l.from === t || l.to === t)).map(idFor)}))];
++    return {id: idFor(c), c, near: short, dead, deal: p, legs, blocks, rows, head, partner, key: "", over: false, legal: short ? false : (c.legality?.status || "legal") === "legal",
++      group: `${short ? "n" : "f"}|${head.flatMap((b) => b.assets.map(idOf)).sort().join()}`, text: others.join(" and "), note: [none, ...words.filter((w) => !rules.includes(w)), want].filter(Boolean).join(" · ").replace(`${others.join(" and ")} `, ""),
++      line: words.length ? {text: words.join(" "), bad: dead || short} : null, mark: want ? `<em class="want" title="${esc(want)}">✓</em>` : "", issues: rules.length ? rules : [...(c.legality?.issues || []), ...(c.legality?.manual_review || [])], warnings: c.promise_warnings || [], owner: c.owner_warnings || [],
++      pocket: asBuilt(c), pocketName: `Deal with ${others.join(" and ")}`,
++      moves: {main: [{label: "Change the deal", run: "change", primary: short, disabled: dead}, ...(short ? [] : [{label: "Make offer", run: "send", primary: true, disabled: dead, title: `Send it to ${partner}`}])], decline: no}};
++  }
++  const pickName = (a, coming) => { const p = pick(a, coming); return p.year ? `${p.year} R${Number(a.round) === 2 ? 2 : 1}${p.teams.length ? ` ${p.teams.join("/")}` : ""}` : p.short; };
++  const piecesOf = (c) => new Set(legsOf(c.proposal).filter((l) => (getting() ? l.from === me() : l.to === me())).flatMap((l) => l.assets.map(idOf)));
++  // A pick the deal puts new conditions on is pocketed as the pick and its conditions (as inspectFinderTrade opens it).
++  function asBuilt(c) {
++    const terms = (c.pick_obligation_terms || []).filter((t) => t.pending_asset_grant), swap = (list) => (list || []).map((a) => { const t = terms.find((x) => x.id === (a.id || a.value)); return t ? {kind: "pick", id: t.primary_pick_id || t.team_a_pick_id} : a; });
++    const p = c.proposal || {}, rules = {pick_rules: c.ui_pick_rules || []};
++    return p.transfers ? {...p, ...rules, transfers: p.transfers.map((l) => ({...l, assets: swap(l.assets)}))} : {...p, ...rules, from_assets: swap(p.from_assets), to_assets: swap(p.to_assets)};
++  }
++
++  // Deals that ask for the same things stand together, in the order the search ranked them.
++  const all = () => [...found(), ...near()];
++  function items() {
++    const no = away(), groups = new Map();
++    for (const c of all()) if (!no.has(idFor(c))) { const {group} = read(c); groups.set(group, [...(groups.get(group) || []), c]); }
++    return [...groups.values()].flat();
++  }
++  const count = () => { const no = away(), pocketed = L.O.save === st().currentSave ? L.O.pocketed : new Set(); return found().filter((c) => !no.has(idFor(c)) && !pocketed.has(idFor(c))).length; };
++
++  // ------------------------------------------------------------------ the deals
++  const L = TD.deals({
++    key: "trade-desk-finder-columns", groups: [["outlook", "Outlook"], ["contract", "Contract"], ["stats", "Stats"], ["roles", "Roles"], ["risk", "Injury risk"]], shown: ["ratings", "outlook", "contract", "stats"],
++    decline: "Not interested", declineTitle: "Not interested in", heads: true, id: idFor, items, read, round: (a) => `R${Number(a.round) === 2 ? 2 : 1}`,
++    top: (right) => bar(right),
++    before(m, prev) {
++      const out = [];
++      if (m.near && !prev?.near) { if (!prev) out.push({id: "none", cls: "sgn", html: nothing()}); out.push({id: "near", cls: "sgn", html: "<h4>We’d do these if you can make them legal</h4>"}); }
++      if (m.group !== prev?.group) out.push({id: `g:${m.group}`, cls: "sgp", html: m.head.map((b) => L.table(b)).join("")});
++      return out;
++    },
++    empty: () => (searching() ? `<p class="wait" role="status">Finding trades…</p>` : all().length ? "<p>No deals left.</p>" : nothing()),
++    foot() {
++      const n = away().size, pocketed = all().filter((c) => L.O.pocketed.has(idFor(c)) && idFor(c) !== L.O.open).length;
++      return searching() ? "" : `${n ? `<span>${n} hidden</span><button data-act="undo">Undo</button>` : ""}${pocketed ? `<span>${pocketed} pocketed</span><button data-act="showpocketed">Show</button>` : ""}`;
++    },
++    more: (m, off) => (!m.near && !m.dead && call("finderElseGroups", m.deal)?.length ? `<button class="ln" data-act="else" ${off} title="${getting() ? "Say what of yours you’d rather keep; they look for something else of about the same value" : "Say what you don’t want; they look for something else of about the same value"}">Anything else?</button>` : ""),
++    pieces: (m) => call("finderElseGroups", m.deal),
++    under: (a, m, coming) => (coming && !m.near && !m.dead && !m.deal.transfers ? `<button class="el sx" data-act="elsewhere" data-who="${esc(idOf(a))}" title="Open this trade and send him straight to a third team">Send elsewhere</button>` : ""),
++    panels: (m) => ((m.c.evaluations || []).length ? [["why", "Trade analysis"]] : []),
++    panel: (id, m) => analysis(m),
++    async ask(m, unwanted) {
++      const list = st().tradeResults, at = list.indexOf(m.c);
++      if (at < 0) return;
++      L.O.busy = m.id; L.paint();
++      try {
++        await call("askFinderElse", at, unwanted, {querySelectorAll: () => []});
++        if (L.O.open === m.id && list[at] !== m.c) L.O.open = idFor(list[at]);
++      } finally { L.O.busy = ""; L.O.picking = null; L.paint(); }
++    },
++    async run(m, d) {
++      if (d.ids) return hide(m, d.ids());
++      if (L.O.busy) return;
++      L.O.busy = m.id; L.O.menu = ""; L.paint();
++      try {
++        await openInBuilder(m);
++        if (d.run === "send" && st().tradeTab === "builder") D.views.builder.act("offer", {dataset: {}});
++      } finally { L.O.busy = ""; L.paint(); }
++    },
++    act(name, b, m) {
++      if (name === "undo") { turned().pop(); L.paint(); return true; }
++      if (name === "else" && m) { L.pickPieces(m); return true; }
++      if (name === "elsewhere" && m) { handle(openInBuilder(m).then(() => { if (st().tradeTab === "builder") D.views.builder.act("elsewhere", {dataset: {id: b.dataset.who}}); })); return true; }
++      return shop(name, b);
++    },
++  });
++  const openInBuilder = (m) => (m.near ? call("inspectFinderTrade", near().indexOf(m.c), near()) : call("inspectFinderTrade", found().indexOf(m.c)));
++  // Turned down: the deal, everything with that player or pick, or everything with that team. The next one opens.
++  function hide(m, ids) {
++    const before = L.list().map(idFor), was = L.O.open, at = before.indexOf(was);
++    turned().push(ids);
++    L.O.menu = "";
++    if (!was || !ids.includes(was)) return L.paint();
++    const no = away(), next = before.slice(at).find((id) => !no.has(id)) || before.slice(0, at).reverse().find((id) => !no.has(id)) || "";
++    return L.open(next);
++  }
++  // Your side of the value sum, and what the search knows of the others (tradeEvaluationPanel decides what may be shown).
++  function analysis(m) {
++    const cols = (m.c.evaluations || []).map((e) => {
++      const box = document.createElement("template");
++      box.innerHTML = call("tradeEvaluationPanel", e) || "";
++      const q = (sel) => [...box.content.querySelectorAll(sel)], text = (n) => n?.textContent.replace(/\s+/g, " ").trim() || "";
++      const [name, answer] = q("header > *").map(text), pairs = [...q(".trade-evaluation-score").map((n) => [...n.children].map(text)), ...q("dl > div").map((n) => [...n.children].map(text))], said = [...q(".trade-evaluation-refusal"), ...q("li")].map(text), help = q(".trade-value-help p").map(text).filter(Boolean);
++      return `<section><h5>${logo(name)}${esc(name)}<span>${esc(answer || "")}</span></h5><dl>${pairs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${said.map((t) => `<p>${esc(t)}</p>`).join("")}${help.length ? `<details><summary>Why this decision?</summary>${help.map((t) => `<p>${esc(t)}</p>`).join("")}</details>` : ""}</section>`;
++    });
++    return `<div class="why">${cols.join("")}</div>`;
++  }
++  // An empty search says why, and offers the one thing left to try.
++  function nothing() {
++    const s = st(), blocked = s.tradeFinderBlocked || [];
++    if (blocked.length) { const box = document.createElement("template"); box.innerHTML = call("tradeResultCards", []) || ""; const read = (sel) => textOf(box.content.querySelector(sel)?.innerHTML); return `<b>Can’t be traded yet</b><p>${esc(read(".trade-results-empty p"))}</p>`; }
++    if (s.tradeFinderGaveAway && !getting()) return "<b>No takers</b><p>No team would take this package, even for less. Adding a pick to it may help.</p>";
++    return `<b>No matching offers</b><p>No team had a legal trade for this. Try another team, or change what you ${getting() ? "ask for" : "send"}.</p>${getting() ? "" : `<button class="bt" data-act="giveaway" title="Search again, allowing offers worth less than what you are shopping">Just get rid of it</button>`}`;
++  }
++
++  // ------------------------------------------------------------------ the line above: what you shop, and to whom
++  function bar(right) {
++    const s = st(), open = picking(), mine = call("tradeTilesMerged", chosen()) || chosen(), names = mine.map((a) => (a.kind === "player" ? a.name || a.label : pickName(a, getting())));
++    const said = !names.length ? (open ? "" : "Pick") : names.length > (open ? 2 : 3) ? `${names.length} players and picks` : names.join(names.length > 2 ? ", " : " and ");
++    const people = `${mine.slice(0, 4).map((a) => (a.kind === "player" ? face(a) : logo(pick(a, getting()).teams[0]))).join("")}<b>${esc(said)}</b>`;
++    const teams = (s.teams || []).filter((t) => t.abbrev !== me()), at = team();
++    const who = `<span class="wt2"><small>${getting() ? "from" : "with"}</small><button data-act="fstep" data-by="-1" aria-label="Previous team">‹</button><span class="sel">${at ? logo(at) : ""}<b>${esc(at || "Any team")}</b><select data-fteam aria-label="${getting() ? "Team to get from" : "Teams to search"}">${getting() ? "" : `<option value="">Any team</option>`}${teams.map((t) => `<option value="${esc(t.abbrev)}" ${t.abbrev === at ? "selected" : ""}>${esc(`${t.abbrev} ${t.name || ""}`)}</option>`).join("")}</select></span><button data-act="fstep" data-by="1" aria-label="Next team">›</button></span>`;
++    const left = open ? `<nav class="t2"><button data-act="fmode" data-get="" class="${getting() ? "" : "on"}">Shopping</button><button data-act="fmode" data-get="1" class="${getting() ? "on" : ""}">Getting</button></nav><span class="sh8 at">${people}</span>${who}`
++      : `<button class="sh8" data-act="shop" aria-expanded="false"><small>${getting() ? "Getting" : "Shopping"}</small>${people}<u aria-hidden="true">⌄</u></button>${who}`;
++    const errors = (call("tradePickRuleErrors") || []).length;
++    const end = open ? `<span class="fe"><button class="ln" data-act="fclear" ${chosen().length ? "" : "disabled"}>Clear</button>${F.snap ? `<button class="ln" data-act="fcancel">Cancel</button>` : ""}<button class="bt go sm" data-act="find" ${chosen().length && !errors ? "" : "disabled"}>Find deals</button></span>` : "";
++    return `<div class="fb">${left}<span class="sp8"></span>${right}${end}</div>`;
++  }
++
++  // ------------------------------------------------------------------ the list you pick from
++  const inches = (a) => { const m = /(\d+)\D+(\d+)?/.exec(a.height || ""); return m ? Number(m[1]) * 12 + Number(m[2] || 0) : null; };
++  const played = (k) => (a) => { const s = line(a); return s.gp === 0 ? null : s[k]; };
++  const READ = {name: (a) => last(a.name), pos: (a) => a.position || "", age: (a) => num(a.age), ht: inches, ovr: overall, off: (a) => offdef(a, "offense"), def: (a) => offdef(a, "defense"),
++    n1: (a) => num(outlook(a)[1]?.overall), n2: (a) => num(outlook(a)[2]?.overall), n3: (a) => num(outlook(a)[3]?.overall), ceil: (a) => num(outlookSummary(a)?.high), con: (a) => num(a.salary_by_year?.[seasons()[0]]),
++    min: played("min"), pts: played("pts"), reb: played("reb"), ast: played("ast"), fg: played("fg"), tp: played("tp"), ts: played("ts"), orole: (a) => role(a.primary_off_role), drole: (a) => role(a.primary_def_role), risk: (a) => num(a.health_risk), val: (a) => num(a.trade_value)};
++  const FROZEN = "Frozen by the second apron. It can't be traded.";
++  function roster(box) {
++    const data = st().data?.[getting() ? "tradePartner" : "tradeUser"], owner = getting() ? team() : me(), on = new Set(chosen().map(idOf));
++    if (!data?.assets) return `<p class="none wait">Loading ${esc(owner)}…</p>`;
++    const people = data.assets.filter((a) => a.kind === "player"), by = READ[F.sort] || READ.val;
++    askOutlook(people);
++    L.fitContracts(people);
++    L.widths(box, "44px ");
++    const sorted = people.map((a) => ({a, v: by(a)})).sort((x, y) => (x.v === null || x.v === "" ? 1 : y.v === null || y.v === "" ? -1 : (typeof x.v === "string" ? x.v.localeCompare(y.v) : x.v - y.v) * F.dir) || (num(y.a.trade_value) || 0) - (num(x.a.trade_value) || 0)).map((x) => x.a);
++    const merged = call("tradeSwapMergedIds", data) || new Set(), own = data.assets.filter((a) => a.kind !== "player" && !merged.has(a.id)), have = new Set(own.map(idOf));
++    const picks = [...own, ...(data.draft_assets || []).filter((a) => a.frozen && !have.has(idOf(a)))].sort((a, b) => (num(b.trade_value) || 0) - (num(a.trade_value) || 0));
++    const head = (name, sort) => `<div class="hr rh ${sort ? "" : "two"}"><span></span>${sort ? L.cols().map(([k, text]) => `<button class="${k === "name" ? "nm" : k} ${F.sort === k ? "on" : ""}" data-act="fsort" data-key="${k}">${k === "name" ? name : text}${F.sort === k ? `<u>${F.dir < 0 ? "▼" : "▲"}</u>` : ""}</button>`).join("") : `<span class="nm">${name}</span>`}</div>`;
++    const tick = (a, name) => `<i class="bx2" role="checkbox" aria-checked="${on.has(idOf(a))}" tabindex="0" aria-label="${esc(name)}"></i>`;
++    const want = (a) => { const m = call("tradeWantMark", getting() ? "to" : "from", a); return m ? `<em class="want" title="${esc(m.title)}">✓</em>` : ""; };
++    const attrs = (a) => `data-act="tick" data-kind="${esc(a.kind)}" data-id="${esc(idOf(a))}"`, cls = (a) => (on.has(idOf(a)) ? "sel" : "");
++    const terms = (a) => (on.has(idOf(a)) && globalThis.TradePickTerms?.eligible?.(a) ? `<button class="el" data-act="fterms" data-id="${esc(idOf(a))}">${(st().tradePickRules || []).some((r) => r.pick_id === idOf(a) && r.enabled !== false) ? "Conditions" : "Add conditions"}</button>` : "");
++    const errors = (call("tradePickRuleErrors") || []).map((e) => `<p class="wn">${esc(e.message)}</p>`).join("");
++    return `<div class="ros">${errors}${head("Players", true)}${sorted.map((a) => L.row(a, {coming: getting()}, {lead: tick(a, a.name), extra: `${want(a)}${ties(a)}${holdMark(a)}`, attrs: attrs(a), cls: cls(a)})).join("")}${picks.length ? head("Picks") : ""}${picks.map((a) => (a.frozen && !on.has(idOf(a)) ? L.row(a, {coming: getting()}, {lead: "<i></i>", extra: /frozen/i.test(a.condition_summary || "") ? "" : `<em class="fz" title="${esc(FROZEN)}">Frozen</em>`, cls: "ice"}) : L.row(a, {coming: getting()}, {lead: tick(a, pickName(a, getting())), extra: `${want(a)}${terms(a)}`, attrs: attrs(a), cls: cls(a)}))).join("")}</div>`;
++  }
++
++  // What Cancel goes back to: the search as it stood, while nothing in the league has moved since.
++  const moment = () => `${st().currentSave}|${st().home?.save?.current_date || ""}|${globalThis.TradeFresh?.known ?? ""}|${st().data?.tradeUser?.assets?.length || 0}`;
++  const FIELDS = ["tradeFinderTargetTeam", "tradeFinderScope", "tradeResults", "tradeSearchCompleted", "tradeNearLegal", "tradeFinderNoElse", "tradeFinderGaveAway", "tradeFinderBlocked", "tradeFinderBlockedFrom", "tradePartner"];
++  const keep = () => { const s = st(); F.snap = {at: moment(), fields: Object.fromEntries(FIELDS.map((k) => [k, s[k]])), from: [...s.selectedFrom], to: [...s.selectedTo], rules: [...(s.tradePickRules || [])]}; };
++  async function back() {
++    const s = st(), snap = F.snap;
++    F.snap = null;
++    if (!snap || snap.at !== moment()) return L.paint();
++    const partner = s.tradePartner;
++    Object.assign(s, snap.fields, {selectedFrom: snap.from, selectedTo: snap.to, tradePickRules: snap.rules, tradeFinderView: "results"});
++    if (partner !== s.tradePartner) { s.data.tradePartner = {}; L.paint(); await call("loadTradeRoomAssets"); }
++    L.paint();
++  }
++  async function search(options) {
++    const s = st();
++    F.snap = null;
++    L.O.open = ""; L.O.top = 0;
++    s.tradeFinderSearching = true; s.tradeFinderView = "results";
++    L.paint();
++    D.root.querySelector(".ls")?.scrollTo?.(0, 0);
++    try { await call("runTradeSearch", options); } catch (error) { fail(error); } finally { s.tradeFinderSearching = false; L.paint(); }
++  }
++  function shop(name, b) {
++    const s = st();
++    if (name === "shop") { keep(); L.O.open = ""; L.O.menu = ""; TD.stopPlay(); D.y = 0; s.tradeFinderView = "pick"; L.paint(); }
++    else if (name === "fcancel") handle(back());
++    else if (name === "fclear") { s.tradePickRules = []; s.selectedFrom = []; s.selectedTo = []; s.tradeResults = []; s.tradeSearchCompleted = false; s.tradeFinderView = "pick"; L.paint(); }
++    else if (name === "fmode") { if (Boolean(b.dataset.get) !== getting()) handle(call("setTradeFinderMode", Boolean(b.dataset.get))); }
++    else if (name === "fstep") handle(call("stepTradeWorkspaceTeam", Number(b.dataset.by)));
++    else if (name === "fsort") { const key = b.dataset.key; F.dir = F.sort === key ? -F.dir : ["name", "pos", "age", "orole", "drole"].includes(key) ? 1 : -1; F.sort = key; L.paint(); }
++    else if (name === "tick") call("toggleAsset", getting() ? "to" : "from", b.dataset.kind, b.dataset.id);
++    else if (name === "fterms") TD.openTerms(b.dataset.id);
++    else if (name === "find") handle(search());
++    else if (name === "giveaway") handle(search({giveAway: true}));
++    else return false;
++    return true;
++  }
++
++  // ------------------------------------------------------------------ the view
++  function draw(main, fresh) {
++    if (F.save !== st().currentSave) Object.assign(F, {save: st().currentSave, snap: null});
++    if (!picking()) return L.view.draw(main, fresh);
++    if (!main.querySelector(":scope > .ofs[data-of=shop]")) { main._html = ""; main.innerHTML = `<div class="ofs" data-of="shop"><div class="tp"></div><div class="ls"></div></div>`; }
++    set(main.querySelector(".tp"), bar(L.ticks()));
++    const box = main.querySelector(".ls"), who = `${getting()}|${team()}`;
++    set(box, roster(box));
++    if (getting() && box.dataset.who && box.dataset.who !== who) box.scrollTop = 0;
++    box.dataset.who = who;
++  }
++  const sum = (list) => list.reduce((n, a) => n + (num(a.trade_value) || 0), 0);
++  D.views.finder = {...L.view, draw, count,
++    legs: () => (picking() ? (chosen().length ? [getting() ? {from: team(), to: me(), assets: chosen()} : {from: me(), to: team(), assets: chosen()}] : []) : L.view.legs()),
++    // The open deal's value, side against side, along the bottom.
++    foot() {
++      const m = picking() ? null : L.now();
++      if (!m) return "";
++      const out = sum(m.legs.filter((l) => l.from === me()).flatMap((l) => l.assets)), got = sum(m.legs.filter((l) => l.to === me()).flatMap((l) => l.assets)), share = out + got ? out / (out + got) * 100 : 50;
++      return `<i class="vl" title="Value: you send ${out.toFixed(1)}, you get ${got.toFixed(1)}"><u style="flex:${share}"></u><u style="flex:${100 - share}"></u></i>`;
++    },
++    change(event) { if ("fteam" in (event.target.dataset || {})) return handle(call("setTradeWorkspaceTeam", event.target.value)); L.view.change(event); },
++    key(event) {
++      if (picking()) {
++        if (event.key === "Escape" && F.snap) { handle(back()); return true; }
++        const box = event.key === " " || event.key === "Enter" ? event.composedPath()[0] : null;
++        if (box?.matches?.(".bx2")) { box.closest("[data-act]").click(); return true; }
++        return false;
++      }
++      return L.view.key(event);
++    },
++  };
++})();
+diff --git a/src/nba_gm_data/gui/trade-desk-offers.js b/src/nba_gm_data/gui/trade-desk-offers.js
+index 90fec8b4..28ef4264 100644
+--- a/src/nba_gm_data/gui/trade-desk-offers.js
++++ b/src/nba_gm_data/gui/trade-desk-offers.js
+@@ -1,20 +1,17 @@
+ /* trade-desk-offers.js: the Trade Room's Offers and Pocketed tabs (Palate, Dec 23; frame in trade-desk.js).
+ 
+-   Offers is a list with a line for every piece of every deal. A click opens one: the deal as cards, the other team's
+-   words beside the ways to answer, and three panels (team numbers, the court, the talk so far). The answers are the
+-   game's own moves for that talk (TradeTalks.parts.movesList and declineList), sent by TradeTalks.send. */
++   Offers is a list of deals (trade-desk-deals.js) with what this tab has of its own: the other team's words beside the
++   ways to answer, and the talk so far. The answers are the game's own moves for that talk (TradeTalks.parts.movesList
++   and declineList), sent by TradeTalks.send. */
+ (() => {
+   "use strict";
+   const TD = globalThis.TradeDesk;
+-  if (!TD) return;
++  if (!TD?.deals) return;
+   const {D, kit} = TD;
+-  const {capNote, call, st, esc, num, one, signed, clamp, ord, me, label, idOf, calm, handle, EASE, teamColor, logo, face, rating, last, hurt, hurtWords, cross, seasons, shortSeason, contract, contractTitle, optionTag, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, legsOf, flow, forecast, fit, payload, numbersMarkup, change, set, offers, seasonWords, M} = kit;
+-  const O = {open: "", panel: "", menu: "", picking: null, busy: "", hold: null, other: "", swaps: {}, bench: {}, fit: true, chosen: "", pocketed: new Set(), wheel: 0, wheelAt: 0, seen: new Map()};
+-  const GROUPS = [["ratings", "Ratings"], ["outlook", "Outlook"], ["contract", "Contract"], ["stats", "Stats"]];
+-  let shown = new Set(["ratings", "outlook", "contract", "stats"]);
+-  try { const kept = JSON.parse(localStorage.getItem("trade-desk-offer-columns") || "null"); if (Array.isArray(kept)) shown = new Set(kept); } catch { /* storage off: all of them */ }
++  const {call, st, esc, num, signed, clamp, me, label, calm, handle, logo, legsOf, flow, set, offers} = kit;
++  const textOf = (html) => { const t = document.createElement("template"); t.innerHTML = html || ""; return t.content.textContent.trim(); };
+ 
+-  // ------------------------------------------------------------------ one offer, read once per draw
++  let O = {};
+   const offerId = (offer) => String(offer?.proposal?.id || offer?.id || "");
+   function movesOf(talk, offer) {
+     if (O.hold?.done && offerId(offer) === O.hold.id) return {main: [], decline: []};
+@@ -25,6 +22,11 @@
+       primary: b.classList.contains("is-primary"), pieces: b.hasAttribute("data-talk-else"), build: b.hasAttribute("data-talk-build") || b.hasAttribute("data-talk-counter"), dismiss: b.hasAttribute("data-talk-dismiss")});
+     return {main: [...box.content.querySelectorAll("button")].filter((b) => !b.closest(".tt-decline")).map(read), decline: [...box.content.querySelectorAll(".tt-decline button")].map(read)};
+   }
++  // The chip by a talk ("Day 2 of 5"), short for the list and whole in the open deal, and how they feel about it.
++  function words(talk, offer) {
++    const chip = talk ? textOf(globalThis.TradeTalks?.parts?.chip?.(talk)) : "", said = chip || (Number(offer.repeat_count) > 1 ? `Sent ${offer.repeat_count} times` : "");
++    return {chip, feel: talk?.standing ? textOf(globalThis.TradeTalks?.parts?.feelMarkup?.(talk.standing)) : "", tag: said ? {text: said.replace(/^Taking offers · d/, "D"), title: said} : null};
++  }
+   function read(offer) {
+     const talk = offer.talk || null, held = O.hold?.id === offerId(offer) ? O.hold : null;
+     const current = talk ? (talk.stage === "offer" ? talk.current : null) : offer;
+@@ -32,215 +34,55 @@
+     const legs = held?.legs || legsOf(deal).filter((l) => l.assets?.length);
+     const partner = talk?.partner_abbrev || legs.map((l) => (l.from === me() ? l.to : l.from)).find((t) => t !== me()) || "";
+     const mine = flow(legs, me());
+-    const blocks = [];
++    let blocks = [];
+     if (deal || held) {
+-      const from = [...new Set(legs.filter((l) => l.to === me()).map((l) => l.from))];
+-      from.forEach((t) => blocks.push({title: from.length > 1 ? `${t} sends you` : "You get", team: t, coming: true, assets: legs.filter((l) => l.to === me() && l.from === t).flatMap((l) => l.assets)}));
+-      const to = [...new Set(legs.filter((l) => l.from === me()).map((l) => l.to))];
+-      to.forEach((t) => blocks.push({title: to.length > 1 ? `You send ${t}` : "You send", team: me(), assets: legs.filter((l) => l.from === me() && l.to === t).flatMap((l) => l.assets)}));
+-      legs.filter((l) => l.from !== me() && l.to !== me()).forEach((l) => blocks.push({title: `${l.from} sends ${l.to}`, team: l.from, assets: l.assets}));
++      blocks = TD.blocksOf(legs);
+     } else if (talk?.options?.length) {
+       const theirs = talk.kind === "sell";
+       blocks.push({title: theirs ? "They offer" : "They ask about", team: theirs ? partner : me(), coming: theirs, assets: talk.options});
+     }
+     const said = [...(talk?.thread || [])].reverse().find((l) => l.who === "them") || (talk?.thread || []).at(-1);
+     const key = String(talk?.chosen || talk?.subject_id || "");
+-    return {id: offerId(offer), offer, talk, current, deal, legs, partner, mine, blocks, key, held, over: talk?.stage === "over", text: String(said?.text || offer.headline || offer.summary || ""), note: String(said?.note || ""), moves: movesOf(talk, offer),
++    return {id: offerId(offer), offer, talk, current, deal, legs, partner, mine, blocks, key, held, over: talk?.stage === "over", text: String(said?.text || offer.headline || offer.summary || ""), note: String(said?.note || ""), moves: movesOf(talk, offer), ...words(talk, offer),
+       legal: (current?.legality?.status || "legal") === "legal", issues: [...(current?.legality?.issues || []), ...(current?.legality?.manual_review || [])], warnings: current?.promise_warnings || offer.promise_warnings || [], owner: current?.owner_warnings || offer.owner_warnings || []};
+   }
+-  function list() {
+-    const rows = [...(st().modal?.offers || offers())];
+-    if (O.hold && !rows.some((o) => offerId(o) === O.hold.id)) rows.splice(Math.min(O.hold.index, rows.length), 0, O.hold.offer);
+-    return rows.filter((o) => !O.pocketed.has(offerId(o)) || offerId(o) === O.open);
+-  }
+-  const now = () => { const o = list().find((x) => offerId(x) === O.open); return o ? read(o) : null; };
+-  const textOf = (html) => { const t = document.createElement("template"); t.innerHTML = html || ""; return t.content.textContent.trim(); };
+-
+-  // ------------------------------------------------------------------ the list
+-  const COLS = () => [["name", "", "minmax(215px,1fr)"], ["pos", "Pos", "34px"], ["age", "Age", "32px"], ["ht", "Ht", "46px"],
+-    ...(shown.has("ratings") ? [["ovr", "OVR", "52px"], ["off", "OFF", "44px"], ["def", "DEF", "44px"]] : []),
+-    ...(shown.has("outlook") ? [...seasons().slice(1).map((s, i) => [`n${i + 1}`, shortSeason(s), "50px"]), ["ceil", "Ceiling", "54px"]] : []),
+-    ...(shown.has("contract") ? [["con", "Contract", `${O.con || 116}px`]] : []),
+-    ...(shown.has("stats") ? [["min", "MIN", "40px"], ["pts", "PTS", "40px"], ["reb", "REB", "38px"], ["ast", "AST", "38px"], ["fg", "FG%", "42px"], ["tp", "3P%", "42px"], ["ts", "TS%", "42px"]] : []), ["val", "Value", "58px"]];
+-  function row(a, b) {
+-    if (a.kind !== "player") {
+-      const p = pick(a, b.coming);
+-      return `<div class="rw pk" ${p.full ? `title="${esc(p.full)}"` : ""}><span class="nm">${p.teams.slice(0, 2).map((t) => logo(t)).join("")}<b>${esc(p.year ? `${p.year} ${p.round}` : p.short)}</b><i>${esc([p.swap ? "Swap right" : "", p.note].filter(Boolean).join(", "))}</i></span><span class="val">${one(a.trade_value)}</span></div>`;
+-    }
+-    const s = line(a), path = outlook(a), sum = outlookSummary(a), was = (i) => num(path[i]?.overall);
+-    const cell = {pos: esc(a.position || "—"), age: a.age == null ? "—" : Math.floor(a.age), ht: esc(a.height || "—"), ovr: rating(overall(a)), off: one(offdef(a, "offense")), def: one(offdef(a, "defense")), con: `<span title="${esc(contractTitle(a))}">${esc(contract(a))}</span>`, val: one(a.trade_value),
+-      min: s.gp === 0 ? "—" : one(s.min), pts: one(s.gp === 0 ? null : s.pts), reb: one(s.gp === 0 ? null : s.reb), ast: one(s.gp === 0 ? null : s.ast), fg: one(s.fg), tp: one(s.tp), ts: one(s.ts), ceil: rating(sum?.high)};
+-    [1, 2, 3].forEach((i) => { const v = was(i), p = was(i - 1), d = v === null || p === null ? 0 : v - p; cell[`n${i}`] = v === null ? "—" : `<span class="gr ${d > .15 ? "up" : d < -.15 ? "dn" : ""}">${rating(v)}</span>`; });
+-    return `<div class="rw">${COLS().map(([k]) => (k === "name" ? `<span class="nm">${face(a)}<button data-act="card" data-id="${esc(idOf(a))}" class="${hurt(a) ? "hu" : ""}">${esc(a.name || a.label)}</button>${cross(a)}</span>` : `<span class="${k}">${cell[k]}</span>`)).join("")}</div>`;
+-  }
+-  function closedRow(m) {
+-    const head = (b, i) => `<div class="hr"><span class="nm">${esc(b.title)}${i ? "" : links(m)}</span>${i ? "" : COLS().slice(1).map(([k, name]) => `<span class="${k}">${name}</span>`).join("")}</div>`;
+-    return `${m.blocks.map((b, i) => `<div class="bl ${b.team === me() ? "mine" : ""}"><span class="gt">${logo(b.team)}</span><div>${head(b, i)}${b.assets.map((a) => row(a, b)).join("")}</div></div>`).join("") || `<div class="bl"><span class="gt">${logo(m.partner)}</span><div><div class="hr"><span class="nm">${esc(m.text)}${links(m)}</span></div></div></div>`}`;
+-  }
+-  function links(m) {
+-    const chip = m.talk ? textOf(globalThis.TradeTalks?.parts?.chip?.(m.talk)) : Number(m.offer.repeat_count) > 1 ? `Sent ${m.offer.repeat_count} times` : "", words = chip.replace(/^Taking offers · d/, "D");
+-    return `<span class="lk">${m.deal ? `<button data-act="pocket" data-id="${esc(m.id)}">Pocket</button>` : ""}${m.over ? `<button data-act="dismiss" data-id="${esc(m.id)}">Close</button>` : m.moves.decline.length ? `<span class="dm"><button data-act="menu" data-id="${esc(m.id)}">Decline</button>${O.menu === m.id && O.open !== m.id ? menu(m) : ""}</span>` : ""}${words ? `<em title="${esc(chip)}">${esc(words)}</em>` : ""}</span>`;
+-  }
+-  const menu = (m) => `<span class="mn" role="menu">${m.moves.decline.map((d, i) => `<button role="menuitem" data-act="decline" data-id="${esc(m.id)}" data-i="${i}" title="${esc(d.title)}">${esc(d.label)}</button>`).join("")}</span>`;
+-
+-  // ------------------------------------------------------------------ the open deal
+-  function cardFor(a, team, coming, i) {
+-    const locked = O.picking && !O.picking.ids.has(idOf(a)), chosen = O.picking?.chosen.has(idOf(a));
+-    const cls = `${O.picking ? (locked ? "lock" : "can") : ""} ${chosen ? "rej" : ""}`;
+-    if (a.kind !== "player") {
+-      const p = pick(a, coming), gone = D.y && Number(p.year) - Number(seasons()[0].slice(0, 4)) <= D.y;
+-      return `<article class="cd pk ${cls} ${gone ? "gone" : ""}" style="--t:${teamColor(p.teams[0] || team)};--i:${i}" data-piece="${esc(idOf(a))}"><div class="im">${logo(p.teams[0] || team, "big")}</div><header><b>${esc(p.year || "")}</b><span>${p.round}</span></header><div class="bd"><p title="${esc(p.full || "")}">${esc(gone ? "Drafted" : [p.swap ? "Swap right" : "", p.note].filter(Boolean).join(". "))}</p><div class="kv" data-k="val"><span>Value</span><b>${one(a.trade_value)}</b></div></div></article>`;
+-    }
+-    const s = line(a), path = outlook(a), sum = outlookSummary(a), h = hurtWords(a), v = [0, 1, 2, 3].map((k) => (k ? num(path[k]?.overall) : overall(a)));
+-    const y = (x) => (x === null ? 7 : 7 - clamp((x - v[0]) * 1.1, -5.5, 5.5)).toFixed(1), end = v[3] ?? v[0], trend = end - v[0] > .3 ? "up" : end - v[0] < -.3 ? "dn" : "fl";
+-    const top = `<div class="im">${logo(team, "bk")}${face(a, "big")}</div>${h ? `<em class="hx" title="${esc(h.title)}">✚ ${esc(h.text || "Out")}</em>` : ""}<header><b class="${h ? "hu" : ""}" data-act="card" data-id="${esc(idOf(a))}">${esc(a.name || a.label)}</b><span><i>${esc(a.position || "")}</i><i>${a.age == null ? "" : Math.floor(a.age) + D.y}</i><i>${esc(a.height || "")}</i></span></header>`;
+-    const shell = (body) => `<article class="cd ${cls}" style="--t:${teamColor(team)};--i:${i}" data-piece="${esc(idOf(a))}">${top}<div class="bd">${body}</div></article>`;
+-    if (D.y) {
+-      const s0 = seasons(), pay = (q) => num(a.salary_by_year?.[s0[q]]) || 0, free = !pay(D.y);
+-      return shell(`<div class="ov" data-k="ovr">${rating(v[D.y], "bg")}<span class="df ${change(v[0], v[D.y])}">${v[D.y] === null || v[0] === null ? "" : `${v[D.y] - v[0] >= 0 ? "+" : "−"}${Math.abs(v[D.y] - v[0]).toFixed(1)}`}</span></div><p class="fa">${free ? "Free agent" : "Under contract"}</p><div class="ys">${s0.map((q, k) => `<div class="${k === D.y ? "on" : ""}" data-act="season" data-y="${k}"><span>${shortSeason(q)}</span>${rating(v[k])}<span>${pay(k) ? `${M(pay(k))}${optionTag(a, q)}` : "—"}</span></div>`).join("")}</div>`);
+-    }
+-    const kv = (k, name, value, title = "") => `<div class="kv" data-k="${k}"${title ? ` title="${esc(title)}"` : ""}><span>${name}</span><b>${value}</b></div>`;
+-    const box = (k, name, value) => `<span data-k="${k}">${name}<b>${s.gp === 0 && !["fg", "tp", "ts"].includes(k) ? "—" : one(value)}</b></span>`;
+-    return shell(`<div class="ov"><span data-k="ovr" title="Overall">${rating(overall(a), "bg")}</span><span class="od"><span data-k="off">OFF<b>${one(offdef(a, "offense"))}</b></span><span data-k="def">DEF<b>${one(offdef(a, "defense"))}</b></span></span></div>
+-      <div class="yr"><div class="y3">${[1, 2, 3].map((k) => `<span data-k="y${k}">${shortSeason(seasons()[k])}${rating(v[k])}</span>`).join("")}<svg class="${trend}" viewBox="0 0 90 14" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${y(v[0])}L15 ${y(v[1])}L45 ${y(v[2])}L75 ${y(v[3])}L90 ${y(v[3])}" vector-effect="non-scaling-stroke"/></svg></div><span class="cl" data-k="ceil" title="His best season over the next five if things go well">Ceiling${rating(sum?.high)}</span></div>
+-      ${kv("con", "Contract", esc(contract(a)), contractTitle(a))}${kv("val", "Value", one(a.trade_value))}
+-      <div class="bx">${box("pts", "PTS", s.pts)}${box("reb", "REB", s.reb)}${box("ast", "AST", s.ast)}${box("fg", "FG%", s.fg)}${box("tp", "3P%", s.tp)}${box("ts", "TS%", s.ts)}</div>`);
+-  }
+-  function hand(m) {
+-    const done = m.held?.done, sides = m.blocks.filter((b) => b.assets.length);
+-    const mine = sides.filter((b) => b.team === me()), theirs = sides.filter((b) => b.team !== me());
+-    const order = done ? [...theirs, ...mine] : [...mine, ...theirs];
+-    let i = 0;
+-    return order.map((b, n) => { const many = b.assets.length > 5, w = b.assets.reduce((x, a) => x + (a.kind === "player" ? 1 : many ? .5 : .68), 0); return `${n ? `<span class="ar" aria-hidden="true">${b.team !== me() && !done ? "⇄" : done ? "⇄" : ""}</span>` : ""}<div class="sd" style="--w:${Math.max(w, .9)}"><h4>${esc(done ? b.title.replace("You get", "You got").replace("You send", "You sent") : b.title)}</h4><div class="cs">${b.assets.map((a) => cardFor(a, b.team, b.coming, i++)).join("")}</div></div>`; }).join("");
+-  }
+-  function message(m) {
+-    if (m.held?.done) return `<span class="ms"><b>Trade done.</b></span>`;
+-    const subject = m.blocks.flatMap((b) => b.assets).find((a) => idOf(a) === m.key)?.name || "";
+-    const text = esc(m.text).split(esc(subject || "\u0000")).join(`<b>${esc(subject)}</b>`);
+-    return `<span class="ms">${text}${m.note ? ` <i>${esc(m.note)}</i>` : ""}</span>`;
+-  }
+-  function bar(m) {
+-    const off = O.busy ? "disabled" : "", chip = m.talk ? textOf(globalThis.TradeTalks?.parts?.chip?.(m.talk)) : "", feel = m.talk?.standing ? textOf(globalThis.TradeTalks?.parts?.feelMarkup?.(m.talk.standing)) : "";
+-    let acts;
+-    if (m.held?.done) acts = `<button class="bt go" data-act="finish">Close</button>`;
+-    else if (O.picking) acts = `<button class="ln" data-act="unpick">Cancel</button><button class="bt go" data-act="askelse" ${O.picking.chosen.size ? "" : "disabled"}>Ask for something else</button>`;
+-    else {
+-      const main = m.moves.main.map((b, i) => `<button class="${b.move === "walk_away" || b.dismiss ? "ln" : `bt ${b.primary ? "go" : ""}`}" data-act="move" data-i="${i}" title="${esc(b.title)}" ${b.disabled ? "disabled" : off}>${esc(b.label)}</button>`).join("");
+-      acts = `${m.deal ? `<button class="ln" data-act="pocket" data-id="${esc(m.id)}">Pocket it</button>` : ""}${m.moves.decline.length > 1 ? `<span class="dm"><button class="ln" data-act="menu" data-id="${esc(m.id)}" ${off}>Decline</button>${O.menu === m.id ? menu(m) : ""}</span>` : m.moves.decline.length ? `<button class="ln" data-act="decline" data-id="${esc(m.id)}" data-i="0" title="${esc(m.moves.decline[0].title)}" ${off}>${esc(m.moves.decline[0].label)}</button>` : ""}${main}`;
+-    }
+-    return `<div class="br" data-act="shut" style="--t:${teamColor(m.partner)}"><span class="cv2" aria-hidden="true">⌄</span>${logo(m.partner)}${O.picking ? `<span class="ms">${O.picking.words}</span>` : message(m)}${chip && !O.picking && !m.held?.done ? `<em class="ch" title="${esc(feel)}">${esc(chip)}</em>` : feel && !O.picking ? `<em class="ch">${esc(feel)}</em>` : ""}<span class="ac">${acts}</span></div>`;
+-  }
+-  function strip(m) {
+-    const rows = list(), at = rows.findIndex((o) => offerId(o) === m.id), other = otherTeam(m);
+-    const entry = m.legs.length ? forecast(m.legs) : null, teams = [me(), other].map((t) => entry?.data?.teams.find((x) => x.abbrev === t)).filter(Boolean);
+-    const arrow = (b, a, cls) => (cls ? `<s>${b}</s> → <b class="${cls}">${a}</b>` : `<b>${a}</b>`);
+-    const net = teams.map((t) => `${t.abbrev} ${arrow(signed(t.before.net), signed(t.after.net), change(t.before.net, t.after.net))}`).join("<i></i>");
+-    const rank = teams.map((t) => { const r = t.seasons?.[D.y]; return r && num(r.after) !== null ? `${t.abbrev} ${arrow(ord(r.before), ord(r.after), r.after < r.before ? "up" : r.after > r.before ? "dn" : "")}` : ""; }).filter(Boolean).join("<i></i>");
+-    const tog = (id, name) => `<button data-act="panel" data-panel="${id}" class="${O.panel === id ? "on" : ""}" aria-expanded="${O.panel === id}">${name} <u>⌄</u></button>`;
+-    const extra = m.legs.length ? [...new Set(m.legs.flatMap((l) => [l.from, l.to]))].filter((t) => t !== me()) : [];
+-    return `<div class="sp">${m.legs.length ? tog("team", "Team numbers") + tog("court", "Court") : ""}${(m.talk?.thread || []).length > 1 ? tog("talk", "Talk so far") : ""}${extra.length > 1 ? `<span class="tg">${extra.map((t) => `<button data-act="other" data-team="${esc(t)}" class="${t === other ? "on" : ""}">${logo(t)}</button>`).join("")}</span>` : ""}<span class="sn2">${entry && !entry.data ? `<span class="wait">${entry.status === "error" ? "" : "Working out both teams…"}</span>` : `${net ? `<span><em>Net rating</em>${net}</span>` : ""}${rank ? `<span><em>League rank ${shortSeason(seasons()[D.y])}</em>${rank}</span>` : ""}`}</span><span class="ps">${at + 1} of ${rows.length}<button data-act="step" data-by="-1" aria-label="Previous offer" ${at <= 0 ? "disabled" : ""}>⌃</button><button data-act="step" data-by="1" aria-label="Next offer" ${at >= rows.length - 1 ? "disabled" : ""}>⌄</button></span></div>`;
+-  }
+-  const otherTeam = (m) => { const all = [...new Set(m.legs.flatMap((l) => [l.from, l.to]))].filter((t) => t !== me()); return all.includes(O.other) ? O.other : all.includes(m.partner) ? m.partner : all[0] || m.partner; };
+-  function warn(m) {
+-    const words = [...(m.legal || m.over || !m.deal ? [] : m.issues.map(String)), ...(m.warnings?.length ? [globalThis.ContractTalks?.breakLine?.(m.warnings) || "This breaks a promise you made."] : []), ...m.owner.map((w) => w?.text).filter(Boolean)];
+-    if (m.held?.done) return "";
+-    return `${words.length ? `<p class="wn">${esc(words.join(" "))}</p>` : ""}${m.deal && m.legal && !m.over ? capNote(forecast(m.legs)?.data?.cap_note) : ""}`;
+-  }
+-
+-  // ------------------------------------------------------------------ the court
+-  const SPOT = [[40, 45], [29, 18], [30, 59], [17, 36], [9, 55]];
+-  const PLACE = (p) => { const s = String(p || "").toUpperCase(); return s.startsWith("PG") ? 0 : s.startsWith("SG") || s === "G" ? 1 : s.startsWith("SF") ? 2 : s === "F" ? 2.5 : s.startsWith("PF") ? 3 : 4; };
+-  function lineup(m, team, right) {
+-    const entry = fit(team, m.legs), data = entry?.data;
+-    if (!data) return null;
+-    const {out, in: coming} = flow(m.legs, team), joins = new Set(coming.map(idOf)), roster = payload(team);
+-    const info = (id) => { const a = [...coming, ...out, ...(roster?.players || []), ...(roster?.assets || [])].find((x) => idOf(x) === id) || {}, p = data.players?.[id] || {}; return {...p, ...a, id, name: a.name || p.name || "", minutes: num(p.minutes ?? data.minutes?.[id]) || 0, fresh: joins.has(id)}; };
+-    const key = `${m.id}|${team}`, base = (data.five?.ids || []).map(String), rest = Object.keys(data.players || {}).filter((id) => !base.includes(id) && !out.some((a) => idOf(a) === id)).map(info).sort((a, b) => b.minutes - a.minutes).map((p) => p.id);
+-    let ids = O.swaps[key];
+-    if (!ids || ids.length !== base.length + rest.length) ids = O.swaps[key] = [...base.map(info).sort((a, b) => PLACE(a.position) - PLACE(b.position)).map((p) => p.id), ...rest];
+-    if (O.bench[key]) ids = [...ids.slice(5, 10), ...ids.slice(0, 5), ...ids.slice(10)];
+-    const shownIds = ids.slice(0, 14);
+-    const people = shownIds.map((id, i) => { const n = Math.min(shownIds.length, 14) - 5, x = i < 5 ? SPOT[i][0] : 4 + (i - 5) * (42 / Math.max(6, n - 1)), y = i < 5 ? SPOT[i][1] : 87; return {...info(id), x: right ? 100 - x : x, y, bench: i >= 5}; });
+-    return {data, key, people, out: out.filter((a) => a.kind === "player")};
+-  }
+-  function court(m) {
+-    const other = otherTeam(m), sides = [lineup(m, me(), false), lineup(m, other, true)], C = globalThis.FitMap?.LABELS || ["Complement", "Cover", "Overlap", "Competition"], INK = ["#79b8a8", "#83a9cc", "#ab9acb", "#cf9c78"];
+-    if (sides.some((s) => !s)) return `<div class="ct wait"><p class="quiet">Setting both lineups…</p></div>`;
+-    const net = forecast(m.legs)?.data?.teams || [];
+-    const links = O.fit ? sides.map((s) => {
+-      const on = s.people.filter((p) => !p.bench || p.id === O.chosen), at = new Map(on.map((p) => [p.id, p]));
+-      return (s.data.pairs || []).filter((r) => at.has(String(r.a)) && at.has(String(r.b)) && (!O.chosen || !at.has(O.chosen) || [String(r.a), String(r.b)].includes(O.chosen))).map((r) => { const a = at.get(String(r.a)), b = at.get(String(r.b)); return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${INK[r.cat] || INK[0]}" stroke-width="${2 + clamp(num(r.strength) || 0, 0, 1) * 2}" vector-effect="non-scaling-stroke"><title>${esc(r.text || C[r.cat])}</title></line>`; }).join("");
+-    }).join("") : "";
+-    const token = (p, s) => `<button class="tn ${p.bench ? "bn" : ""} ${p.fresh ? "new" : ""} ${O.chosen === p.id ? "pick" : ""}" style="left:${p.x}%;top:${p.y}%" data-act="token" data-side="${esc(s.key)}" data-id="${esc(p.id)}" title="${esc(p.name)}">${face(p)}${p.fresh ? "<u>New</u>" : ""}<span>${esc(last(p.name))} ${rating(overall(p))}</span>${p.bench ? "" : `<em>${hurt(p) ? cross(p) : `${Math.round(p.minutes)} min`}</em>`}</button>`;
+-    const head = (t, s, side) => { const r = net.find((x) => x.abbrev === t); return `<span class="nr ${side}">${logo(t)}${r ? `<b class="${change(r.before.net, r.after.net)}">${signed(r.after.net)}</b>` : ""}</span><button class="sw2 ${side}" data-act="bench" data-side="${esc(s.key)}">${O.bench[s.key] ? "Starters" : "Bench five"}</button>${s.out.length ? `<span class="lv ${side}">${s.out.map((a) => `<span title="${esc(a.name)}">${face(a)}${esc(last(a.name))} leaves</span>`).join("")}</span>` : ""}`; };
+-    return `<div class="ct" style="--a:${teamColor(me())};--b:${teamColor(other)}"><svg viewBox="0 0 100 80" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0V77M0 77H100M0 25H15V54H0M100 25H85V54H100M0 9H11Q32 12 32 40T11 71H0M100 9H89Q68 12 68 40T89 71H100" vector-effect="non-scaling-stroke"/><ellipse cx="50" cy="40" rx="5" ry="11.5" vector-effect="non-scaling-stroke"/></svg><svg class="ln2" viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg><span class="nt">Net rating</span>${head(me(), sides[0], "l")}${head(other, sides[1], "r")}${sides.map((s) => s.people.map((p) => token(p, s)).join("")).join("")}<label class="ft"><input type="checkbox" data-fit ${O.fit ? "checked" : ""}> Fit</label>${O.fit ? `<span class="lg2">${C.map((n, i) => `<i style="--c:${INK[i]}">${n}</i>`).join("")}</span>` : ""}</div>`;
+-  }
++  const L = TD.deals({
++    key: "trade-desk-offer-columns", groups: [["ratings", "Ratings"], ["outlook", "Outlook"], ["contract", "Contract"], ["stats", "Stats"]], shown: ["ratings", "outlook", "contract", "stats"], decline: "Decline",
++    id: offerId, read,
++    items() {
++      const rows = [...(st().modal?.offers || offers())];
++      if (O.hold && !rows.some((o) => offerId(o) === O.hold.id)) rows.splice(Math.min(O.hold.index, rows.length), 0, O.hold.offer);
++      return rows;
++    },
++    empty: () => "No offers right now.",
++    foot() {
++      const off = st().data?.dashboardOffers?.off_market || st().data?.offers?.off_market || [], hidden = offers().filter((o) => O.pocketed.has(offerId(o)) && offerId(o) !== O.open).length;
++      return `${off.length ? `<span>Off the market</span>${off.map((p) => `<b>${esc(p.name)}</b><button data-act="putback" data-id="${esc(p.player_id)}">Put back</button>`).join("")}` : ""}${hidden ? `<span>${hidden} pocketed</span><button data-act="showpocketed">Show</button>` : ""}`;
++    },
++    panels: (m) => ((m.talk?.thread || []).length > 1 ? [["talk", "Talk so far"]] : []),
++    panel: (id, m) => talkPanel(m),
++    pieces: (m) => call("unwantedGroups", m.deal, {buying: m.talk?.kind === "sell", locked: [m.talk?.chosen || m.talk?.subject_id]}),
++    ask: (m, unwanted) => send(m, "anything_else", {unwanted}),
++    run(m, d) {
++      if (d.dismiss) return dismiss(m);
++      if (d.pieces) return L.pickPieces(m);
++      if (d.build) return globalThis.TradeTalks.openInBuilder(m.offer);
++      return send(m, d.move, m.talk ? {player_id: d.player || undefined, all: d.all || undefined, scope: d.scope || undefined} : {});
++    },
++    act(name, b, m) {
++      if (name === "putback") { handle(globalThis.TradeTalks?.putBack?.(b.dataset.id)); return true; }
++      if (name === "dismiss" && m) { dismiss(m); return true; }
++      return false;
++    },
++  });
++  O = L.O;
++  const {open, paint} = L;
+   const talkPanel = (m) => `<div class="th">${(m.talk?.thread || []).map((l) => `<p class="${esc(l.who)}"><span>${l.who === "them" ? esc(m.partner) : l.who === "you" ? "You" : ""}</span>${esc(l.text)}${l.note ? ` <i>${esc(l.note)}</i>` : ""}${l.date ? `<em>${esc(call("shortDate", l.date) || l.date)}</em>` : ""}</p>`).join("")}</div>`;
+ 
+-  function openDeal(m) {
+-    const panel = !m.legs.length && O.panel !== "talk" ? "" : O.panel;
+-    return `${bar(m)}<div class="in ${panel === "court" ? "short" : ""}"><div class="hand">${hand(m)}</div>${warn(m)}${strip(m)}${panel ? `<div class="pn ${panel}">${panel === "team" ? numbersMarkup(m.legs, [me(), otherTeam(m)]) : panel === "court" ? court(m) : talkPanel(m)}</div>` : ""}</div>`;
+-  }
+-
+-  // ------------------------------------------------------------------ drawing
+-  function draw(main) {
+-    if (O.save !== st().currentSave) Object.assign(O, {save: st().currentSave, open: "", panel: "", picking: null, hold: null, menu: "", busy: "", pocketed: new Set()});
+-    const rows = list().map(read);
+-    if (O.open && !rows.some((m) => m.id === O.open)) { O.open = ""; O.picking = null; }
+-    askOutlook(rows.flatMap((m) => m.blocks.flatMap((b) => b.assets)));
+-    const off = st().data?.dashboardOffers?.off_market || st().data?.offers?.off_market || [], hidden = offers().filter((o) => O.pocketed.has(offerId(o)) && offerId(o) !== O.open).length;
+-    O.con = Math.max(116, ...rows.flatMap((m) => m.blocks.flatMap((b) => b.assets.filter((a) => a.kind === "player").map((a) => contract(a).length * 7.1 + 6))));
+-    const top = O.open ? seasonWords() : rows.length ? `<span class="tk2">${GROUPS.map(([id, name]) => `<label><input type="checkbox" data-group="${id}" ${shown.has(id) ? "checked" : ""}> ${name}</label>`).join("")}</span>` : "";
+-    if (!main.querySelector(":scope > .ofs")) { main._html = ""; main.innerHTML = `<div class="ofs"><div class="tp"></div><div class="ls"></div><p class="ft2"></p></div>`; O.seen = new Map(); }
+-    set(main.querySelector(".tp"), top);
+-    const box = main.querySelector(".ls");
+-    box.classList.toggle("open", Boolean(O.open));
+-    box.style.setProperty("--c", COLS().map(([, , w]) => w).join(" "));
+-    // Sections are kept by id, so an offer that stays keeps its place, its photos and its scroll.
+-    const before = new Map([...box.children].map((n) => [n.dataset.offer, n.getBoundingClientRect()])), scroll = box.scrollTop, nodes = new Map([...box.children].map((n) => [n.dataset.offer, n]));
+-    rows.forEach((m, i) => {
+-      let node = nodes.get(m.id);
+-      if (!node) { node = document.createElement("section"); node.dataset.offer = m.id; }
+-      nodes.delete(m.id);
+-      const open = m.id === O.open;
+-      node.className = `of ${open ? "on" : ""} ${open && O.panel ? "pan" : ""} ${m.over ? "over" : ""} ${m.held?.done ? "done" : ""}`;
+-      set(node, open ? openDeal(m) : closedRow(m));
+-      if (box.children[i] !== node) box.insertBefore(node, box.children[i] || null);
+-    });
+-    nodes.forEach((n) => n.remove());
+-    if (!rows.length) { if (!box.querySelector(".none")) box.innerHTML = `<p class="none">No offers right now.</p>`; } else box.querySelector(".none")?.remove();
+-    set(main.querySelector(".ft2"), `${off.length ? `<span>Off the market</span>${off.map((p) => `<b>${esc(p.name)}</b><button data-act="putback" data-id="${esc(p.player_id)}">Put back</button>`).join("")}` : ""}${hidden ? `<span>${hidden} pocketed</span><button data-act="showpocketed">Show</button>` : ""}`);
+-    main.querySelector(".ft2").hidden = !off.length && !hidden;
+-    const node = O.open && box.querySelector(".of.on"), state_ = `${O.open}|${O.panel}`;
+-    if (O.was !== state_) {
+-      const moved = O.was !== undefined; O.was = state_;
+-      if (node) {
+-        const h = box.clientHeight;
+-        node.style.height = `${O.panel ? h - 4 : Math.min(h - 58, 560)}px`;
+-        box.scrollTop = clamp(node.offsetTop - (O.panel ? 2 : Math.max(2, (h - node.offsetHeight) / 2)), 0, box.scrollHeight);
+-      } else box.scrollTop = scroll;
+-      box.querySelectorAll(".of:not(.on)").forEach((n) => { n.style.height = ""; });
+-      if (moved && !calm() && !document.hidden) [...box.children].forEach((n) => {
+-        const a = before.get(n.dataset.offer), b = n.getBoundingClientRect();
+-        if (!a || (Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1)) return;
+-        n.animate([{transform: `translateY(${a.top - b.top}px)`, height: `${a.height}px`}, {transform: "none", height: `${b.height}px`}], {duration: 380, easing: EASE});
+-      });
+-    } else if (box.scrollTop !== scroll) box.scrollTop = scroll;
+-  }
+-  const mainBox = () => D.root.querySelector(".main");
+-  const paint = () => TD.repaint();
+-
+-  function open(id) { O.open = id; O.menu = ""; O.picking = null; O.chosen = ""; if (!id) { O.panel = ""; TD.stopPlay(); D.y = 0; } paint(); }
+-  function step(by) {
+-    const rows = list(), at = rows.findIndex((o) => offerId(o) === O.open), next = rows[at + by];
+-    if (!next || at < 0) return false;
+-    if (!read(next).legs.length && O.panel !== "talk") O.panel = "";
+-    open(offerId(next));
+-    return true;
+-  }
++  function dismiss(m) { if (O.open === m.id) O.open = ""; if (globalThis.TradeTalks?.dismiss) globalThis.TradeTalks.dismiss(m.id); paint(); }
+ 
+   // ------------------------------------------------------------------ answers (the game's own)
+-  function hold(m) { O.hold = {id: m.id, offer: m.offer, legs: Object.assign([...m.legs], {}), index: list().findIndex((o) => offerId(o) === m.id), done: false}; }
++  function hold(m) { O.hold = {id: m.id, offer: m.offer, legs: Object.assign([...m.legs], {}), index: L.list().findIndex((o) => offerId(o) === m.id), done: false}; }
+   // The trade went through (trade-talks.js, app-trades.js respondOffer): the deal stays open with its cards in their new homes.
+   function accepted(offer) {
+     const id = offerId(offer);
+@@ -267,7 +109,7 @@
+   async function send(m, name, extra = {}) {
+     if (O.busy) return;
+     O.busy = m.id; O.menu = "";
+-    if (name === "accept") { hold(m); O.hold.reads = kit.readsOf(m.legs, [me(), otherTeam(m)]); }
++    if (name === "accept") { hold(m); O.hold.reads = kit.readsOf(m.legs, [me(), L.otherTeam(m)]); }
+     paint();
+     let result;
+     try {
+@@ -280,105 +122,7 @@
+     }
+     return result;
+   }
+-  function pickPieces(m) {
+-    const groups = call("unwantedGroups", m.deal, {buying: m.talk?.kind === "sell", locked: [m.talk?.chosen || m.talk?.subject_id]}) || [];
+-    if (!groups.length) return;
+-    const part = new Map(groups.flatMap((g) => g.assets.map((a) => [idOf(a), g.part])));
+-    O.picking = {ids: new Set(part.keys()), part, chosen: new Set(), words: `Pick what you'd ${groups.every((g) => g.label === "Rather keep") ? "rather keep" : groups.every((g) => g.label === "Not interested in") ? "rather not get" : "like changed"}.`};
+-    O.panel = "";
+-    paint();
+-  }
+-  function pocketOffer(m) {
+-    TD.layer((box) => globalThis.TradePocket?.ask?.(box, {deal: globalThis.TradeOffer.pocketDeal(m.deal, m.partner), name: `${m.partner}'s offer`, done: () => { O.pocketed.add(m.id); if (O.open === m.id) open(""); else paint(); }}));
+-  }
+-  function act(name, b, event) {
+-    const m = b.dataset.id && name !== "token" ? list().map(read).find((x) => x.id === b.dataset.id) : now();
+-    if (name === "shut") { if (!event.target.closest("button,.mn")) open(""); return; }
+-    if (name === "menu") { O.menu = O.menu === b.dataset.id ? "" : b.dataset.id; return paint(); }
+-    if (name === "panel") { O.panel = O.panel === b.dataset.panel ? "" : b.dataset.panel; return paint(); }
+-    if (name === "other") { O.other = b.dataset.team; return paint(); }
+-    if (name === "step") return step(Number(b.dataset.by));
+-    if (name === "pocket" && m) return pocketOffer(m);
+-    if (name === "putback") return handle(globalThis.TradeTalks?.putBack?.(b.dataset.id));
+-    if (name === "showpocketed") { O.pocketed.clear(); return paint(); }
+-    if (name === "finish") { O.hold = null; O.panel = ""; return open(""); }
+-    if (name === "unpick") { O.picking = null; return paint(); }
+-    if (name === "askelse" && m) return handle(send(m, "anything_else", {unwanted: [...O.picking.chosen]}));
+-    if (name === "dismiss" && m) return dismiss(m);
+-    if (name === "decline" && m) { const d = m.moves.decline[Number(b.dataset.i)]; return d && handle(run(m, d)); }
+-    if (name === "move" && m) { const d = m.moves.main[Number(b.dataset.i)]; return d && handle(run(m, d)); }
+-    if (name === "bench") { const k = b.dataset.side; O.bench[k] = !O.bench[k]; return paint(); }
+-    if (name === "token") return token(b.dataset.side, b.dataset.id);
+-  }
+-  function run(m, d) {
+-    if (d.dismiss) return dismiss(m);
+-    if (d.pieces) return pickPieces(m);
+-    if (d.build) return globalThis.TradeTalks.openInBuilder(m.offer);
+-    return send(m, d.move, m.talk ? {player_id: d.player || undefined, all: d.all || undefined, scope: d.scope || undefined} : {});
+-  }
+-  function dismiss(m) { if (O.open === m.id) O.open = ""; if (globalThis.TradeTalks?.dismiss) globalThis.TradeTalks.dismiss(m.id); paint(); }
+-  // On the court: click one player, then another on the same team, and they trade places.
+-  function token(side, id) {
+-    const first = O.chosen, ids = O.swaps[side];
+-    if (first && first !== id && ids?.includes(first) && ids.includes(id)) { const a = ids.indexOf(first), b = ids.indexOf(id); [ids[a], ids[b]] = [ids[b], ids[a]]; O.chosen = ""; }
+-    else O.chosen = first === id ? "" : id;
+-    paint();
+-  }
+-
+-  // Tilt a card under the pointer, and light up the same number on every card.
+-  let tilted = null, lit = "";
+-  function level() { if (tilted) { tilted.style.transform = ""; tilted.classList.remove("up2"); tilted = null; } }
+-  D.views.offers = {
+-    head: () => "", legs: () => { const m = now(); return m && !m.held?.done ? m.legs : []; }, draw,
+-    leave() { Object.assign(O, {open: "", panel: "", menu: "", picking: null, was: undefined}); if (O.hold?.done) O.hold = null; D.y = 0; },
+-    act, change(event) {
+-      const t = event.target;
+-      if (t.dataset?.group) { if (t.checked) shown.add(t.dataset.group); else shown.delete(t.dataset.group); try { localStorage.setItem("trade-desk-offer-columns", JSON.stringify([...shown])); } catch { /* storage off */ } paint(); }
+-      if (t.dataset && "fit" in t.dataset) { O.fit = t.checked; paint(); }
+-    },
+-    click(event) {
+-      const t = event.target;
+-      if (O.menu && !t.closest?.(".dm")) { O.menu = ""; paint(); }
+-      if (t.closest?.("label,input")) return;
+-      const card = t.closest?.(".cd");
+-      if (O.picking && card) {
+-        const id = card.dataset.piece, p = O.picking;
+-        if (!p.ids.has(id)) return;
+-        if (!p.chosen.has(id) && [...p.chosen].some((x) => p.part.get(x) !== p.part.get(id))) p.chosen.clear();
+-        if (p.chosen.has(id)) p.chosen.delete(id); else p.chosen.add(id);
+-        return paint();
+-      }
+-      const section = t.closest?.(".of:not(.on)");
+-      if (section && !O.busy) open(section.dataset.offer);
+-    },
+-    pointermove(event) {
+-      if (calm() || event.pointerType === "touch") return;
+-      const c = event.target.closest?.(".cd"), k = event.target.closest?.("[data-k]")?.dataset.k || "";
+-      if (k !== lit) { lit = k; D.root.querySelectorAll(".cd .lit").forEach((n) => n.classList.remove("lit")); if (k) D.root.querySelectorAll(`.cd [data-k="${k}"]`).forEach((n) => n.classList.add("lit")); }
+-      if (c !== tilted) level();
+-      if (!c || O.panel === "court") return;
+-      const r = c.getBoundingClientRect(), x = (event.clientX - r.left) / r.width - .5, y = (event.clientY - r.top) / r.height - .5;
+-      tilted = c; c.classList.add("up2"); c.style.transform = `perspective(1100px) translateY(-5px) rotateX(${(-y * 5).toFixed(2)}deg) rotateY(${(x * 7).toFixed(2)}deg) scale(1.018)`;
+-    },
+-    pointerout(event) { if (!event.relatedTarget) level(); },
+-    wheel(event) {
+-      if (!O.open || O.panel === "talk" || O.picking || event.target.closest?.(".pay")) return;
+-      event.preventDefault();
+-      const t = performance.now();
+-      if (t - O.wheelAt > 130 && t > (O.cool || 0)) O.wheel = 0;
+-      O.wheelAt = t;
+-      if (t < (O.cool || 0)) return;
+-      O.wheel += event.deltaY;
+-      if (Math.abs(O.wheel) > 45) { const by = Math.sign(O.wheel); O.wheel = 0; O.cool = t + 420; step(by); }
+-    },
+-    key(event) {
+-      if (event.key === "Escape") { if (O.menu) { O.menu = ""; paint(); return true; } if (O.picking) { O.picking = null; paint(); return true; } if (O.open) { if (O.hold?.done) O.hold = null; open(""); return true; } return false; }
+-      if (!O.open || event.metaKey || event.ctrlKey) return false;
+-      if (event.key === "ArrowDown") { step(1); return true; }
+-      if (event.key === "ArrowUp") { step(-1); return true; }
+-      return false;
+-    },
+-  };
++  D.views.offers = L.view;
+   TD.accepted = accepted;
+   TD.showOffer = (id) => { if (O.save !== st().currentSave) { O.save = st().currentSave; O.pocketed = new Set(); } O.open = String(id || ""); };
+ 
+diff --git a/src/nba_gm_data/gui/trade-desk.css b/src/nba_gm_data/gui/trade-desk.css
+index 3c75ab2b..d5a16a14 100644
+--- a/src/nba_gm_data/gui/trade-desk.css
++++ b/src/nba_gm_data/gui/trade-desk.css
+@@ -68,13 +68,13 @@ sup.op { font-size: 9px; line-height: 0; margin-left: 1px; color: #ffd98a; } sup
+ /* offers */
+ .ofs { height: 100%; display: grid; grid-template-rows: 42px minmax(0, 1fr) auto; } .tp { display: grid; align-items: center; } .tk2 { display: flex; justify-content: flex-end; gap: 22px; font-size: 14.5px; } .tk2 label { cursor: pointer; } .tk2 input { margin-right: 4px; }
+ .ls { min-height: 0; overflow-y: auto; position: relative; } .ls.open { overflow: hidden; } .ft2 { padding-top: 8px; display: flex; gap: 10px; font-size: 14px; color: #c4c4cc; } .ft2 b { color: #fff; } .ft2 button { text-decoration: underline; text-underline-offset: 3px; margin-right: 12px; }
+-.of { position: relative; border: 1px solid rgba(255, 255, 255, .26); border-radius: 3px; background: #0a0a0b; margin-bottom: 14px; transition: opacity .25s, border-color .2s; } .of:not(.on) { cursor: pointer; } .of:not(.on):hover { border-color: rgba(255, 255, 255, .6); } .ls.open .of:not(.on) { opacity: .5; } .of.on { border-color: #fff; overflow: hidden; display: flex; flex-direction: column; margin-bottom: 14px; }
++.of { position: relative; border: 1px solid rgba(255, 255, 255, .26); border-radius: 3px; background: #0a0a0b; margin-bottom: 14px; transition: opacity .25s, border-color .2s; } .of:not(.on) { cursor: pointer; } .of:not(.on):hover { border-color: rgba(255, 255, 255, .6); } .ls.open > :not(.on) { opacity: .5; } .of.on { border-color: #fff; overflow: hidden; display: flex; flex-direction: column; margin-bottom: 14px; }
+ .bl { display: grid; grid-template-columns: 78px minmax(0, 1fr); } .bl + .bl { border-top: 1px solid rgba(255, 255, 255, .2); } .bl.mine { background: #19191c; } .gt { display: grid; place-items: center; } .gt .lg { width: 36px; height: 36px; }
+ .hr > span, .rw > span { white-space: nowrap; } .hr, .rw { display: grid; grid-template-columns: var(--c); align-items: center; text-align: right; padding-right: 16px; } .hr { height: 28px; font-size: 13.5px; color: #c4c4cc; } .rw { height: 37px; font-size: 15.5px; } .rw + .rw { border-top: 1px solid rgba(255, 255, 255, .07); } .rw:hover { background: rgba(255, 255, 255, .06); }
+ .nm { text-align: left; display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; } .rw .nm button { font-size: 16px; font-weight: var(--w5); } .nm button:hover { text-decoration: underline; text-underline-offset: 3px; } .hr .nm { font-weight: var(--w5); color: #e8e8ea; gap: 16px; } .rw .ovr b { font-size: 16.5px; } .rw .ovr, .rw .val { font-weight: var(--wb); }
+-.rw.pk { display: flex; justify-content: space-between; } .rw.pk .nm i { color: #c4c4cc; } .rw.pk .nm b { font-size: 16px; font-weight: var(--w5); }
++.rw.pk { display: flex; } .rw.pk .pt2 { color: #c4c4cc; margin-left: 8px; } .rw.pk .val { margin-left: auto; } .rw.pk .nm b { font-size: 16px; font-weight: var(--w5); }
+ .gr { position: relative; } .gr::after { content: ""; position: absolute; right: 0; bottom: -4px; width: 26px; height: 2px; background: #66666e; opacity: .75; } .gr.up::after { background: #74cf94; } .gr.dn::after { background: #e88484; }
+-.lk { display: inline-flex; gap: 14px; } .lk button { font-size: 13.5px; color: #dcdce2; text-decoration: underline; text-underline-offset: 3px; } .lk em { color: #ffe0a0; font-weight: var(--w5); }
++.lk { display: inline-flex; gap: 14px; } .lk button { font-size: 13.5px; color: #dcdce2; text-decoration: underline; text-underline-offset: 3px; } .lk em { color: #ffe0a0; font-weight: var(--w5); } .lk em.bad { color: #ff9d9d; } .mn small { font-size: 14px; color: #c4c4cc; padding: 3px 10px 5px; } .mn button:has(.fc, .lg) { display: flex; align-items: center; gap: 8px; } .mn .fc { width: 34px; height: 28px; align-self: end; } .lk .mn .lg, .br .mn .lg { width: 24px; height: 24px; margin: 0 5px; }
+ .br { flex: none; min-height: 50px; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 14px; background: color-mix(in srgb, var(--t) 74%, #060608); cursor: pointer; } .br .lg { width: 34px; height: 34px; } .cv2 { font-size: 18px; opacity: .8; line-height: 10px; } .ms { font-size: 17px; line-height: 20px; font-weight: var(--w5); min-width: 0; } .ms b { font-weight: var(--wb); text-decoration: underline; text-decoration-color: #ffd98a; text-decoration-thickness: 2px; text-underline-offset: 4px; } .ms i { opacity: .8; } .ch { color: #ffe0a0; font-size: 14px; white-space: nowrap; } .ac { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: none; } .ac .bt { margin-left: -4px; }
+ .in { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px; } .hand { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch; padding: 8px 0 4px; } .ar { width: 40px; display: grid; place-items: center; font-size: 22px; color: #b9b9bf; padding-top: 60px; flex: none; }
+ .sd { flex: var(--w) 1 0; max-width: calc(var(--w) * 290px); min-width: 0; display: flex; flex-direction: column; } .sd h4 { font-size: 15px; line-height: 20px; color: #dcdcdf; } .cs { flex: 1; min-height: 0; display: flex; gap: 9px; padding-top: 36px; }
+@@ -104,6 +104,20 @@ sup.op { font-size: 9px; line-height: 0; margin-left: 1px; color: #ffd98a; } sup
+ .tn { position: absolute; translate: -50% -50%; display: grid; justify-items: center; text-align: center !important; width: 104px; cursor: pointer; } .tn .fc { width: 62px; height: 46px; border-bottom: 2px solid rgba(255, 255, 255, .7); } .tn > span:not(.fc) { font-size: 14px; line-height: 17px; font-weight: var(--w5); white-space: nowrap; text-shadow: 0 1px 3px #000; } .tn em { font-size: 12.5px; line-height: 15px; color: #dcdcdf; } .tn.bn { width: 62px; } .tn.bn .fc { width: 42px; height: 31px; } .tn.bn > span:not(.fc) { font-size: 11.5px; line-height: 14px; } .tn u { position: absolute; top: -4px; right: 14px; text-decoration: none; background: #c04a59; font-size: 11px; line-height: 15px; padding: 0 5px; z-index: 1; } .tn.new .fc { border-color: #c04a59; } .tn.pick .fc { background: rgba(255, 255, 255, .22); border-color: #fff; } .tn:hover .fc { background: rgba(255, 255, 255, .14); }
+ .nt { position: absolute; left: 50%; top: 8px; translate: -50% 0; font-size: 13px; color: #dcdcdf; } .nr { position: absolute; top: 24px; font-size: 21px; display: flex; gap: 8px; align-items: center; } .nr.l { right: calc(50% + 10px); flex-direction: row-reverse; flex-direction: row; } .nr.r { left: calc(50% + 10px); flex-direction: row-reverse; } .sw2 { position: absolute; top: 10px; font-size: 14px; font-weight: var(--w5); border-bottom: 1px solid rgba(255, 255, 255, .5) !important; } .sw2.l { left: 12px; } .sw2.r { right: 12px; } .lv { position: absolute; bottom: 4px; display: none; } .ft { position: absolute; left: 112px; top: 11px; font-size: 14px; } .lg2 { display: flex; gap: 14px; font-size: 12.5px; color: #dcdcdf; } .ct .lg2 { position: absolute; left: 12px; top: 42px; display: grid; gap: 1px; } .lg2 i::before { content: ""; display: inline-block; width: 14px; height: 3px; background: var(--c); margin-right: 6px; vertical-align: 3px; }
+ 
++/* finder: the shared list of deals under what each one costs, and the list to pick from */
++.fb { display: flex; align-items: center; gap: 22px; min-width: 0; white-space: nowrap; } .sp8 { flex: 1; } .fb small { font-size: 15px; color: #c4c4cc; } .sh8 { display: flex; align-items: center; gap: 8px; height: 34px; } .sh8 .fc { width: 36px; height: 30px; margin-right: -6px; align-self: end; } .sh8 .lg { width: 26px; height: 26px; margin-right: -2px; } .sh8 b { margin-left: 6px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .sh8.at b { text-decoration: none; } .sh8:hover b { text-decoration-thickness: 2px; } .sh8.at:hover b { text-decoration: none; } .sh8 u { text-decoration: none; font-size: 18px; line-height: 10px; translate: 0 -3px; }
++.wt2 { display: flex; align-items: center; gap: 6px; } .wt2 > button { width: 18px; height: 30px; font-size: 20px; line-height: 26px; text-align: center; opacity: .75; } .wt2 > button:hover { opacity: 1; } .wt2 .sel { gap: 6px; } .wt2 .lg { width: 22px; height: 22px; } .wt2 .sel b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .wt2 .sel:hover b { text-decoration-thickness: 2px; } .fe { display: flex; align-items: center; gap: 18px; } .fb .bt.sm { height: 34px; }
++[data-view=finder] :is(.ofs, .bl.mine) { background: none; } [data-view=finder] .ls { overflow: auto; } [data-view=finder] .ls.open { overflow: hidden; } [data-view=finder] .of { margin-bottom: 14px; } [data-view=finder] .ls.wide > :is(.of, .sgp) { min-width: var(--w); } .ls.tight .rw .con { display: flex; align-items: center; justify-content: center; white-space: normal; line-height: 16px !important; } .ls.tight .rw > :not(.nm) { font-size: 14.5px; } .ls.tight .con { padding: 0 2px; } .ls.tight .rw .nm { gap: 5px; } .ls.wide :is(.of, .sgp, .ros) :is(.hr, .rw) > :is(.nm, .val) { position: sticky; left: 0; right: 0; z-index: 1; background: #0a0a0b; } .ls.wide .ros .rh > :is(.nm, .val) { background: #1d1d22; } .ls.wide .sgp :is(.hr, .rw) > :is(.nm, .val) { background: #000; } .ls.wide .ros .rw.sel > :is(.nm, .val) { background: #29292b; }
++[data-view=finder] :is(.hr, .rw) { text-align: center; padding-right: 0; align-items: stretch; } [data-view=finder] .hr > :not(.nm) { line-height: 28px; } [data-view=finder] .rw > :not(.nm, .bx2, i) { line-height: 37px; } [data-view=finder] :is(.hr, .rw) > :is(.ovr, .n1, .con, .min, .orole, .risk, .val) { border-left: 1px solid rgba(255, 255, 255, .1); } [data-view=finder] .con { padding: 0 6px; }
++[data-view=finder] :is(.n1, .n2, .n3) { position: relative; } [data-view=finder] .gr { position: static; } [data-view=finder] .gr::after { left: 0; right: 0; bottom: 3px; width: auto; height: 1.5px; }
++[data-view=finder] .rw.pk { display: grid; } [data-view=finder] .rw.pk .val { margin: 0; } [data-view=finder] .rw.pk .nm .lg { width: 46px; height: 28px; } [data-view=finder] .rw.pk .nm .lg + .lg { width: 28px; margin-left: -12px; } [data-view=finder] .rw.pk .pt2 { grid-column: 2 / -2; margin: 0; padding: 0 12px; text-align: left; align-self: center; font-size: 14px; line-height: 16px; color: #e4e4e5; }
++.sgp { background: #000; border-top: 2px solid #fff; margin-bottom: 14px; padding-bottom: 4px; } .sgp:not(:first-child) { margin-top: 36px; } .sgp .gt .lg { width: 48px; height: 48px; } .sgp .rw .nm :is(button, b) { font-size: 20px; letter-spacing: -.4px; } .sgp + .sgn, .of + .sgn { margin-top: 36px; } .sgn { padding: 0 2px 12px; text-align: center; } .sgn h4 { font-size: 17px; text-align: left; } .sgn + .sgp { margin-top: 0 !important; } .sgn + .sgn { margin-top: 26px; } .sgn:first-child { padding-top: 34px; } .sgn:first-child:has(h4) { padding-top: 0; }
++.none > b { display: block; font-size: 19px; color: #fff; margin-bottom: 6px; } .none p { max-width: 640px; margin: 0 auto; } .none .bt, .sgn .bt { margin-top: 18px; color: #fff; } .none .wait { font-size: 17px; } .sgn > b { font-size: 19px; } .sgn > p { color: #b9b9bf; font-size: 16px; padding-top: 4px; }
++[data-view=finder] .on .cv2 { rotate: 180deg; } [data-view=finder] .bot { position: relative; } [data-view=finder] .bot .vl { top: 9px; } .ln3 { color: #ffe0a0; font-size: 14.5px; line-height: 20px; padding: 4px 16px 7px 78px; border-top: 1px solid rgba(255, 255, 255, .07); } .ln3.bad { color: #ff9d9d; } .cd header .sx { margin-left: auto; font-size: 13.5px; line-height: 18px; white-space: nowrap; }
++.ros { min-width: var(--w); background: #0a0a0b; border: 1px solid rgba(255, 255, 255, .26); border-radius: 3px; } .ros .rw { cursor: pointer; } .ros .rw:hover { background: rgba(255, 255, 255, .1); } .ros .rw.sel { background: rgba(255, 255, 255, .13); } .ros .bx2 { place-self: center; width: 17px; height: 17px; border-color: #c4c4cc; } .ros .rw.pk .pt2 { grid-column: 3 / -2; } .ros .rw.ice { cursor: default; background: none; } .rw.ice > :not(.nm), .rw.ice .nm > :not(.fz) { opacity: .5; } .fz { color: var(--gold); font-size: 14px; }
++.rh { position: sticky; top: 0; z-index: 3; background: #1d1d22; } .rh.two { position: static; } .rh button { text-align: center; font-size: 13.5px; white-space: nowrap; } .rh button.nm { text-align: left; font-size: 15px; } .rh button:hover, .rh .on { color: #fff; } .rh u { display: inline-block; font-size: 8px; text-decoration: none; margin-left: 3px; vertical-align: 1px; } .rh .nm { font-size: 15px; color: #fff; font-weight: var(--w6); } .ros > .wn { padding: 8px; }
++.pn.why { height: 240px; } .why { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 44px; } .why h5 { font-size: 15.5px; line-height: 26px; display: flex; align-items: center; gap: 7px; } .why h5 .lg { width: 20px; height: 20px; } .why h5 span { margin-left: auto; font-weight: var(--w5); } .why dl > div { display: flex; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .09); font-size: 14.5px; line-height: 23px; } .why dt { color: #c4c4cc; } .why p, .why summary { font-size: 14px; line-height: 19px; color: #c4c4cc; padding-top: 4px; } .why summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
++
+ /* pocketed */
+ .pk2 { height: 100%; overflow: auto; background: #0a0a0b; border: 1px solid rgba(255, 255, 255, .26); border-radius: 3px; } .pr { display: grid; grid-template-columns: 1.2fr 70px 1.7fr 1.7fr 1.5fr 92px 112px 180px; gap: 16px; align-items: center; min-height: 52px; padding: 8px 16px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 15px; cursor: pointer; } .pr b { font-weight: var(--w5); } .pr:hover { background: rgba(255, 255, 255, .07); } .ph2 { min-height: 34px; padding: 0 16px; border: 0; border-bottom: 2px solid #f0f0f0; color: #c4c4cc; font-size: 13.5px; cursor: default; background: none !important; } .ph2 u { text-decoration: none; font-size: 9px; margin-left: 4px; color: #fff; } .pr s { text-decoration: line-through; } .wt { color: var(--gold); } .pk2 .quiet { padding: 10px 16px; }
+ 
+diff --git a/src/nba_gm_data/gui/trade-desk.js b/src/nba_gm_data/gui/trade-desk.js
+index 48208130..2fa0295e 100644
+--- a/src/nba_gm_data/gui/trade-desk.js
++++ b/src/nba_gm_data/gui/trade-desk.js
+@@ -1,11 +1,11 @@
+ /* trade-desk.js: the Trade Room as one page (Palate, Dec 23). The frame: title, tabs (Builder, Finder, Offers,
+-   Pocketed), the team tabs, the payroll panel, and what the views share. trade-desk-offers.js draws Offers and Pocketed,
+-   trade-desk-build.js draws the Builder.
++   Pocketed), the team tabs, the payroll panel, and what the views share. trade-desk-deals.js draws a list of deals for
++   trade-desk-offers.js (Offers, and Pocketed) and trade-desk-find.js (Finder); trade-desk-build.js draws the Builder.
+ 
+    It draws and never decides: the deal in the tiles, the talks, the checks and the money are app-trades.js,
+    trade-offer.js, trade-talks.js and trade-pocket.js, as before. app-trades.js hands over in tradeRoomModalBody (shell),
+    wireTradeRoom (mount) and renderTradeRoom (repaint). Without this file, or before its styles are in, the older window
+-   is drawn. Finder and the Trade Market keep their own page inside this frame (the slot).
++   is drawn. The Trade Market keeps its own page inside this frame (the slot).
+ 
+    The page lives in a shadow root, so none of the older Trade Room styles reach it; trade-desk.css is read once into it. */
+ (() => {
+@@ -68,6 +68,10 @@
+     const option = call("contractOptionFor", a, season);
+     return option ? `<sup class="op ${option.who === "player" ? "po" : "to"}" title="${option.who === "player" ? "Player option" : "Team option"}">${option.who === "player" ? "PO" : "TO"}</sup>` : "";
+   }
++  // The option years behind a contract ("$1.4M × 2" and a small +TO).
++  const optionYears = (a) => { const all = call("contractSpan", a)?.options || []; return ["team", "player"].map((who) => { const n = all.filter((o) => o.who === who).length; return n ? `<sup class="op ${who === "player" ? "po" : "to"}" title="${n > 1 ? `${n} ${who} options` : `${who === "player" ? "Player" : "Team"} option`}">+${n > 1 ? n : ""}${who === "player" ? "PO" : "TO"}</sup>` : ""; }).join(""); };
++  const role = (key) => { const [name] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [key]; return name || ""; };
++  const ties = (a) => (a.ties || []).length ? `<em class="${a.ties.some((t) => t.kind === "bad") ? "bad" : "good"}" title="${esc(a.ties.map((t) => t.text).join(". "))}">${a.ties.some((t) => t.kind === "bad") ? "ϟ" : "♥"}</em>` : "";
+   const offdef = (a, key) => { const v = num(a[key] ?? a.ratings?.[key]); if (v !== null || key !== "offense") return v; const parts = [a.ratings?.shooting, a.ratings?.creation, a.ratings?.passing].map(num).filter((x) => x !== null); return parts.length ? parts.reduce((x, y) => x + y, 0) / parts.length : null; };
+   const overall = (a) => num(a.overall ?? a.ratings?.overall);
+   // This season's line. A tile from an offer and a row from a team's list name the same numbers differently.
+@@ -75,13 +79,25 @@
+   const outlook = (a) => (st().tradeOutlook?.players?.[idOf(a)] || []);
+   const outlookSummary = (a) => call("tradeOutlookSummary", outlook(a));
+   const askOutlook = (assets) => call("tradeOutlookFor", assets.filter((a) => a.kind === "player"));
++  // "Best of WAS, [worst of BKN, PHX]" as a sentence: "The best of WAS, and the worse of BKN and PHX".
++  function plainPick(note) {
++    const say = (text) => {
++      const m = /^((?:\w+ )?)(best|worst) of (.+)$/i.exec(text.trim());
++      if (!m) return text.trim();
++      const parts = m[3].split(/\s*,\s*(?![^[]*\])/).filter(Boolean).map((x) => { const inner = /^\[(.+)\]$/.exec(x); return inner ? say(inner[1]) : x; }), long = parts.some((x) => x.includes(" "));
++      const word = m[1] || parts.length !== 2 ? m[2].toLowerCase() : m[2].toLowerCase() === "best" ? "better" : "worse";
++      return `the ${m[1].toLowerCase()}${word} of ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${long && parts.length > 2 ? "," : ""} and ${parts.at(-1)}` : parts[0]}`;
++    };
++    const said = say(String(note || ""));
++    return said ? said[0].toUpperCase() + said.slice(1) : "";
++  }
+   // A pick, for the team receiving it when that is known.
+   function pick(a, incoming = false) {
+     const asset = incoming && a.user_view && !a.receiver_view ? {...a, receiver_view: a.user_view, receiver_team: me()} : a;
+     const words = call("tradePickText", asset) || {short: a.label || "", note: "", full: ""};
+     const meaning = call("tradePickMeaning", a, incoming) || "";
+     const teams = a.kind === "pick_swap" ? (a.original_team_abbrevs || []).filter(Boolean) : [a.original_team_abbrev].filter(Boolean);
+-    return {...words, meaning, teams, year: a.season, round: Number(a.round) === 2 ? "2nd round" : "1st round", swap: a.kind === "pick_swap", note: words.note || meaning || ""};
++    return {...words, meaning, teams, year: a.season, round: Number(a.round) === 2 ? "2nd round" : "1st round", swap: a.kind === "pick_swap", note: plainPick(words.note) || meaning || ""};
+   }
+   const pickLine = (a, incoming) => { const p = pick(a, incoming); return a.season ? `${p.year} ${p.round}` : p.short; };
+ 
+@@ -103,7 +119,7 @@
+     return legs;
+   }
+   const flow = (legs, team) => ({out: legs.filter((l) => l.from === team).flatMap((l) => l.assets), in: legs.filter((l) => l.to === team).flatMap((l) => l.assets)});
+-  const teamsIn = (legs) => [...new Set([me(), ...legs.flatMap((l) => [l.from, l.to])])];
++  const teamsIn = (legs) => [...new Set([me(), ...legs.flatMap((l) => [l.from, l.to])])].filter(Boolean);
+ 
+   // What a deal stops you doing for the rest of the season and what it adds in tax (cap_consequences.py).
+   const capNote = (note) => (note?.lines?.length ? `<p class="cn">${note.lines.map((t) => `<span class="${/ down from /.test(t) ? "ok" : ""}">${esc(t)}${note.more?.length && t.startsWith("You can no longer") ? ` <u title="${esc(`Also: ${note.more.join(", ")}`)}">and ${note.more.length} more</u>` : ""}</span>`).join("")}</p>` : "");
+@@ -310,24 +326,24 @@
+     const fresh = now !== D.view;
+     if (fresh) { D.views[D.view]?.leave?.(); D.view = now; stopPlay(); }
+     room.dataset.view = now;
+-    const count = {finder: (st().tradeTab === "finder" ? st().tradeResults : st().tradeWorkspaceDrafts?.finder?.results)?.length || 0, offers: offers().length, pocket: globalThis.TradePocket?.data?.deals?.length || 0};
++    const count = {finder: D.views.finder?.count?.() || 0, offers: offers().length, pocket: globalThis.TradePocket?.data?.deals?.length || 0};
+     const tab = (id, name, n = 0) => `<button data-act="tab" data-tab="${id}" class="${now === id ? "on" : ""}" aria-pressed="${now === id}">${name}${n ? `<sup>${n}</sup>` : ""}</button>`;
+     set(room.querySelector(".tabs"), tab("builder", "Builder") + tab("finder", "Finder", count.finder) + tab("offers", "Offers", count.offers) + tab("pocket", "Pocketed", count.pocket) + (now === "market" ? tab("market", "Trade Market") : ""));
+     const page = D.views[now];
+     set(room.querySelector(".tms"), page?.head?.() || "");
+-    const legacy = now === "finder" || now === "market";
++    const legacy = !page;
+     room.classList.toggle("is-old", legacy);
+     if (legacy) return drawOld();
+     clearOld(now);
+     page?.draw?.(room.querySelector(".main"), fresh);
+     set(room.querySelector(".bot"), page?.foot?.() || "");
+     paintPayroll(page?.legs?.() || []);
+-    page?.after?.(fresh);
++    terms();
+   }
+   // Sets a node's markup only when it changed, so hover, focus and scroll stay.
+   function set(node, html) { if (node && node._html !== html) { node._html = html; node.innerHTML = html; return true; } return false; }
+ 
+-  // The Finder and the Trade Market: their own page, drawn and wired by app-trades.js in the frame's slot.
++  // The Trade Market: its own page, drawn and wired by app-trades.js in the frame's slot.
+   function drawOld() {
+     const scroll = [...D.host.querySelectorAll("[data-trade-scroll]")].map((n) => [n.dataset.tradeScroll, n.scrollTop, n.scrollLeft]);
+     const held = document.activeElement?.dataset || {}, keep = [["assetId", "assetSide"], ["pickKey", "pickField"]].map(([a, b]) => (held[a] && held[b] ? [a, held[a], b, held[b]] : null)).find(Boolean);
+@@ -359,6 +375,18 @@
+     return box;
+   }
+ 
++  // A pick's conditions (protection, swap right): the game's own editor for the pick in state.tradePickTermsFor, opened
++  // from its link in the Builder's deal or the Finder's list, and drawn again as its rules change.
++  function openTerms(id) { D.terms = st().tradePickTermsFor = id; paint(); }
++  function terms() {
++    const html = D.terms && st().tradePickTermsFor === D.terms ? call("tradePickTermsPopover") : "", open = D.host.querySelector(":scope > .tdk-pop[data-terms]");
++    if (!html) { D.terms = ""; open?.remove(); return; }
++    const box = open || Object.assign(document.createElement("div"), {className: "tdk-pop", slot: "pop"});
++    box.dataset.terms = "1"; box.innerHTML = html;
++    if (!open) D.host.append(box);
++    call("wireTradePickTermsPopover", box); call("wireTradePickTerms", box);
++  }
++
+   async function goTo(tab) {
+     const s = st();
+     if (tab === "market") return;
+@@ -416,8 +444,8 @@
+     if (D.views[view()]?.key?.(event)) { event.preventDefault(); event.stopImmediatePropagation(); }
+   }, true);
+ 
+-  globalThis.TradeDesk = {D, on, shell, mount, repaint, redraw, openOffers, inbox, layer, season, stopPlay, paintPayroll,
+-    kit: {capNote, call, st, esc, num, one, signed, clamp, ord, me, label, idOf, calm, fail, handle, EASE, teamColor, logo, face, ink, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, pickLine, legsOf, builderLegs, flow, teamsIn, forecast, fit, readsOf, freeze, lockerRead, payload, numbersMarkup, change, set, offers, seasonWords, M}};
++  globalThis.TradeDesk = {D, on, shell, mount, repaint, redraw, openOffers, openTerms, inbox, layer, season, stopPlay, paintPayroll,
++    kit: {capNote, call, st, esc, num, one, signed, clamp, ord, me, label, idOf, calm, fail, handle, EASE, teamColor, logo, face, ink, rating, last, hurt, hurtWords, cross, holdMark, seasons, shortSeason, contract, contractTitle, optionTag, optionYears, role, ties, offdef, overall, line, outlook, outlookSummary, askOutlook, pick, plainPick, pickLine, legsOf, builderLegs, flow, teamsIn, forecast, fit, readsOf, freeze, lockerRead, payload, numbersMarkup, change, set, offers, seasonWords, M}};
+ 
+   const version = document.querySelector?.('script[src*="trade-desk.js"]')?.src.split("?")[1] || "";
+   fetch(`/trade-desk.css${version ? `?${version}` : ""}`).then((r) => (r.ok ? r.text() : Promise.reject(new Error("no styles")))).then((css) => {
+diff --git a/tests/test_trade_forecast_page.py b/tests/test_trade_forecast_page.py
+index 65cb6a1f..170d8a56 100644
+--- a/tests/test_trade_forecast_page.py
++++ b/tests/test_trade_forecast_page.py
+@@ -78,6 +78,11 @@ class TradeForecastPageTests(unittest.TestCase):
+         row = self.ask("team_assets", {"team": "MIN"})["players"][0]
+         self.assertTrue({"fg_pct", "fg3_pct", "ts_pct"} <= set(row))
+ 
++    def test_season_minutes(self):
++        self.assertEqual(19.5, self.actions.season_minutes({"minutes": 39, "games": 2}))
++        self.assertEqual(0.0, self.actions.season_minutes({}))
++        self.assertIn("season_mpg", self.ask("team_assets", {"team": "MIN"})["players"][0])
++
+ 
+     def test_the_cap_note_is_the_assistants_own(self):
+         from nba_gm_data.cap_consequences import for_trade
+diff --git a/tests/trade_desk_find.test.cjs b/tests/trade_desk_find.test.cjs
+new file mode 100644
+index 00000000..08a1be66
+--- /dev/null
++++ b/tests/trade_desk_find.test.cjs
+@@ -0,0 +1,63 @@
++// The Finder in the Trade Room (trade-desk-find.js; Palate, Dec 23): what it reads from a found deal, what it keeps
++// from the older Finder, and that it hands every decision to the game's own code.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const test = require('node:test');
++const vm = require('node:vm');
++
++const gui = path.join(__dirname, '../src/nba_gm_data/gui');
++const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
++const find = read('trade-desk-find.js');
++
++function load(state) {
++  const context = {state: {data: {}, ...state}, console, setTimeout, clearTimeout, setInterval, clearInterval, performance,
++    matchMedia: () => ({matches: true}), fetch: () => Promise.reject(new Error('no server')), document: {querySelector: () => null, addEventListener() {}}};
++  context.globalThis = context;
++  vm.createContext(context);
++  ['trade-desk.js', 'trade-desk-deals.js', 'trade-desk-offers.js', 'trade-desk-build.js', 'trade-desk-find.js'].forEach((name) => vm.runInContext(read(name), context));
++  return context;
++}
++
++test('a pick’s conditions read as a sentence', () => {
++  const {plainPick} = load({}).TradeDesk.kit;
++  assert.equal(plainPick('Best of WAS, [worst of BKN, PHX], [worst of POR, MIL]'), 'The best of WAS, the worse of BKN and PHX, and the worse of POR and MIL');
++  assert.equal(plainPick('Best of WAS, [worst of BKN, PHX]'), 'The better of WAS and the worse of BKN and PHX');
++  assert.equal(plainPick('Third best of HOU, IND, MIA, OKC'), 'The third best of HOU, IND, MIA and OKC');
++  assert.equal(plainPick('Top-4 protected'), 'Top-4 protected');
++  assert.equal(plainPick(''), '');
++});
++
++test('the tab counts the deals found, kept while another tab is open', () => {
++  const deals = [{proposal: {id: 'a'}}, {proposal: {id: 'b'}}];
++  const open = load({currentSave: 's', tradeTab: 'finder', tradeResults: deals});
++  assert.equal(open.TradeDesk.D.views.finder.count(), 2);
++  const other = load({currentSave: 's', tradeTab: 'builder', tradeResults: [], tradeWorkspaceDrafts: {finder: {save: 's', results: deals}}});
++  assert.equal(other.TradeDesk.D.views.finder.count(), 2);
++  const stale = load({currentSave: 's', tradeTab: 'builder', tradeWorkspaceDrafts: {finder: {save: 'older', results: deals}}});
++  assert.equal(stale.TradeDesk.D.views.finder.count(), 0, 'another save’s search is not counted');
++});
++
++test('the search, the deal and the answer stay with the game', () => {
++  for (const name of ['runTradeSearch', 'askFinderElse', 'inspectFinderTrade', 'toggleAsset', 'setTradeFinderMode', 'setTradeWorkspaceTeam', 'stepTradeWorkspaceTeam', 'tradePickRuleErrors']) assert.ok(find.includes(`call("${name}"`), name);
++  const trades = read('app-trades.js');
++  for (const name of ['setTradeFinderMode', 'stepTradeWorkspaceTeam']) assert.match(trades, new RegExp(`async function ${name}\\(`), name);
++  assert.doesNotMatch(find, /fetch\(|callTool|\bapi\(/);
++});
++
++test('nothing on the older Finder was dropped', () => {
++  for (const words of ['Shopping', 'Getting', 'Any team', 'Find deals', 'Clear', 'Injury risk', 'Roles', 'Trade analysis', 'Anything else?', 'Send elsewhere', 'Change the deal', 'Make offer', 'Just get rid of it', 'Add conditions', 'We’d do these if you can make them legal', 'No takers', 'Can’t be traded yet']) assert.ok(find.includes(words), words);
++  assert.match(find, /fresh_gone/);
++  assert.match(find, /tradeFinderNoElse/);
++});
++
++test('a deal that is not legal yet has no offer button', () => {
++  assert.match(find, /\.\.\.\(short \? \[\] : \[\{label: "Make offer"/);
++});
++
++test('no Finder style name is one the Builder’s table uses', () => {
++  const css = read('trade-desk.css'), at = css.indexOf('/* finder: the shared list'), end = css.indexOf('/* pocketed */', at);
++  assert.ok(at > 0 && end > at);
++  const selectors = css.slice(at, end).replace(/\{[^}]*\}/g, ' ');
++  for (const column of ['gp', 'gn', 'tb', 'gh', 'th2', 'tr2']) assert.doesNotMatch(selectors, new RegExp(`\\.${column}\\b`), column);
++});
+diff --git a/tests/trade_desk_page.test.cjs b/tests/trade_desk_page.test.cjs
+index 88b81fdd..03b5acd8 100644
+--- a/tests/trade_desk_page.test.cjs
++++ b/tests/trade_desk_page.test.cjs
+@@ -1,4 +1,4 @@
+-// The Trade Room as one page (trade-desk.js, trade-desk-offers.js, trade-desk-build.js; Palate, Dec 23): where it
++// The Trade Room as one page (trade-desk.js and its trade-desk-*.js views; Palate, Dec 23): where it
+ // plugs into the older files, what falls back, and the house rules for its two style sheets.
+ const assert = require('node:assert/strict');
+ const fs = require('node:fs');
+@@ -7,6 +7,7 @@ const test = require('node:test');
+ const vm = require('node:vm');
+ 
+ const gui = path.join(__dirname, '../src/nba_gm_data/gui');
++const PAGE = ['trade-desk.js', 'trade-desk-deals.js', 'trade-desk-offers.js', 'trade-desk-build.js', 'trade-desk-find.js'];
+ const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
+ 
+ function load(files, extra = {}) {
+@@ -19,10 +20,10 @@ function load(files, extra = {}) {
+   return context;
+ }
+ 
+-test('the page and both views load, and stay off until their styles are in', () => {
+-  const {TradeDesk} = load(['trade-desk.js', 'trade-desk-offers.js', 'trade-desk-build.js']);
++test('the page and its views load, and stay off until their styles are in', () => {
++  const {TradeDesk} = load(PAGE);
+   assert.equal(TradeDesk.on(), false, 'the older window is drawn without the style sheet');
+-  for (const name of ['builder', 'offers', 'pocket']) assert.equal(typeof TradeDesk.D.views[name]?.draw, 'function', name);
++  for (const name of ['builder', 'finder', 'offers', 'pocket']) assert.equal(typeof TradeDesk.D.views[name]?.draw, 'function', name);
+ });
+ 
+ test('every name the older files share with the page exists', () => {
+@@ -59,7 +60,8 @@ test('the styles use the shared weights, no italics, and load before the shared
+   }
+   const html = read('index.html');
+   assert.ok(html.indexOf('/trade-desk-frame.css') > 0 && html.indexOf('/trade-desk-frame.css') < html.indexOf('/table-style.css'));
+-  assert.ok(html.indexOf('/trade-desk.js') < html.indexOf('/trade-desk-offers.js') && html.indexOf('/trade-desk-offers.js') < html.indexOf('/trade-desk-build.js'));
++  const order = PAGE.map((name) => html.indexOf(`/${name}?`));
++  assert.ok(order[0] > 0 && order.every((at, i) => !i || at > order[i - 1]), 'the page, the shared list, then the views');
+ });
+ 
+ test('no name on the page is cut with dots', () => {
+@@ -71,7 +73,7 @@ test('the salary rules stand beside the button: the fix for a refusal, or the ha
+   assert.match(build, /f\.fix \? \[\{bad: true, text: f\.fix, i\}\] : f\.warn \? \[\{text: f\.warn, i\}\]/);
+   assert.match(build, /class="lim \$\{rule\.bad \? "bad" : ""\}" role="status"/);
+   assert.match(build, /capNote\(c\.cap_note\)/);
+-  assert.match(read('trade-desk-offers.js'), /capNote\(forecast\(m\.legs\)\?\.data\?\.cap_note\)/);
++  assert.match(read('trade-desk-deals.js'), /capNote\(forecast\(m\.legs\)\?\.data\?\.cap_note\)/);
+ });
+ 
+ test('a frozen pick is shown and cannot be ticked', () => {
+@@ -83,5 +85,5 @@ test('a frozen pick is shown and cannot be ticked', () => {
+ 
+ test('promises and the owner\'s favourite are named before the deal is sent or accepted', () => {
+   assert.match(read('trade-desk-build.js'), /promiseWarningMarkup\?\.\(mine, \[mine\]\), CT\?\.favouriteWarningMarkup/);
+-  assert.match(read('trade-desk-offers.js'), /m\.owner\.map/);
++  assert.match(read('trade-desk-deals.js'), /m\.owner\.map/);
+ });

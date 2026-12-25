@@ -103,6 +103,11 @@ def store(save: dict[str, Any]) -> list[dict[str, Any]]:
     return save.setdefault("sign_and_trades", [])
 
 
+def over_first_apron(apron_payroll: float, lines: dict[str, float]) -> bool:
+    """A team over the first apron cannot receive a sign-and-trade."""
+    return apron_payroll > lines["first_apron"]
+
+
 def matching_limit(outgoing: float, season: str) -> float:
     """The most salary an over-the-cap team below the first apron may take back for ``outgoing``."""
     from .cap_ledger import scaled
@@ -210,7 +215,7 @@ def quote(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], 
     back = sum(_player_salary(active, save, x, season) for x in outgoing_ids)
     recv_tax_after = recv_pay["tax_payroll"] - back + salary
     recv_apron_after = recv_pay["apron_payroll"] - back + salary
-    if recv_pay["apron_payroll"] > lines["first_apron"]:
+    if over_first_apron(recv_pay["apron_payroll"], lines):
         problems.append(f"{_abbrev(receiver)} is over the first apron ({_m(lines['first_apron'])}); a team over it "
                         "can't receive a sign-and-trade.")
     if recv_apron_after > lines["first_apron"] + 1:
@@ -240,6 +245,11 @@ def quote(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], 
         sender_ceiling = sender_pay.get("hard_cap")
         if sender_ceiling and sender_pay["apron_payroll"] + back > float(sender_ceiling["amount"]) + 1:
             problems.append(f"{_abbrev(sender)} is hard-capped and can't take back that salary.")
+        # Over the second apron a trade may not add salary (transactions.adds_past_apron), here as well.
+        if (sender_pay["apron_payroll"] + back > sender_pay["lines"]["second_apron"]
+                and back > outgoing_salary + 250_000):
+            problems.append(f"{_abbrev(sender)} is over the second apron, so it can't take back more than the "
+                            f"{_m(outgoing_salary)} it sends out.")
     # Players and picks are the receiver's to send.
     roster = save.get("roster_overrides") or {}
     players = {p["id"]: p for p in active.get("players", [])}

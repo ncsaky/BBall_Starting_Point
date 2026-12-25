@@ -158,3 +158,19 @@ def trade_forecast_payload(canonical: dict[str, Any], context: dict[str, Any], l
     return {"teams": [{"team_id": team_id, "abbrev": abbrevs.get(team_id), "before": kept.get(team_id),
                        "after": after.get(team_id), "seasons": ranks.get(team_id, []), "minutes": minutes(team_id)}
                       for team_id in team_ids]}
+
+
+def trade_cap_note(league: dict[str, Any], save: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any] | None:
+    """What the deal stops the GM doing for the rest of the season and what it adds in tax: cap_consequences.for_trade,
+    the note the assistant's check carries, so an offer that hard caps the team says so before it is accepted."""
+    from .cap_consequences import for_trade
+    team_ids, moved, _ = planned_moves(league, payload)
+    owners = {str(row.get("id")): row.get("team_id") for row in league.get("players", [])}
+    legs: dict[tuple[str, str], list[dict[str, str]]] = {}
+    for player_id, to in moved.items():
+        legs.setdefault((owners[player_id], to), []).append({"kind": "player", "id": player_id})
+    if not legs:
+        return None
+    transfers = [{"from_team_id": source, "to_team_id": to, "assets": assets} for (source, to), assets in legs.items()]
+    return for_trade(league, save, str((save.get("meta") or {}).get("user_team_id")),
+                     {"proposal": {"transfers": transfers, "team_ids": team_ids}})

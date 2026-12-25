@@ -74,6 +74,7 @@
   //            "width": enlarged to the section's width; its height follows
   //   size     [w, h]: the picture's own size, when the board's default (which moves with the window) would change it
   const rowOf = (options, ...items) => ({type: "row", items, ...options});
+  const stripScreens = new Map();   // strip page id -> how many screens it had: one fewer (the bracket gone) starts over
   const stripLeft = new Map();   // strip page id -> how far it was scrolled (kept through redraws and sims)
   const colOf = (options, ...items) => ({type: "col", items, ...options});
 
@@ -124,8 +125,10 @@
     // Home: what is happening.
     // The bracket, with the playoff stats and injuries under it; the page scrolls (user, 2026-12-09: "put those tables
     // under the bracket"). The tables are filled before Game 1 and move while days are simmed (app-sim.js).
-    {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900], tall: 1120}, ...col(
-      colOf({basis: 500}, card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]})),
+    // Home keeps landing on itself in the playoffs (Pass 9): the bracket is also its first screen (homeLayout), and this
+    // tab is the full view with the playoff tables.
+    {id: "home-playoffs", group: "home", label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900], tall: 1120}, ...col(
+      colOf({basis: 500}, card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1456, 524]})),
       rowOf({basis: 560}, colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
         colOf({basis: 640}, card("phase-playoffs-injuries", {fill: true}))))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
@@ -159,13 +162,20 @@
     const screen = (name, share, ...items) => colOf({share, screen: name}, ...items);
     const side = (part, ...items) => colOf({share: part}, ...items);
     const columns = [
+      // The playoffs, while they are on: the bracket and your next matchup, first on the bar (user, 2026-12-23: Playoffs, Today, Roster).
+      // Home still opens on Today.
+      ...(["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")) && has("phase-playoffs-bracket")
+        ? [screen("bracket", 1,
+          colOf({fill: true}, card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1456, 524]})),
+          ...(has("phase-playoffs-matchup") ? [colOf({basis: 256}, card("phase-playoffs-matchup", {bare: true, fill: true}))] : []))]
+        : []),
       screen("today", 1, card("front", {bare: true, fill: true})),
       // Roster: the depth chart at a page's width, then two columns of cells beside it: your staff, and the best of the
       // coming draft class (user, 2026-12-09: "a column next to the staff").
-      screen("team", 1.52, rowOf({fill: true},
+      screen("team", 2.36, rowOf({fill: true},
         side(1, card("depth", {bare: true, fill: true})),
-        ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []),
-        ...(has("prospects") ? [side(.26, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
+        ...(has("home-staff") ? [side(.46, card("home-staff", {bare: true, fill: true}))] : []),
+        ...(has("prospects") ? [side(.9, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
       // The League screen (the storylines) is gone: they took the rotation's place on Today (user, 2026-12-10).
     ];
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
@@ -195,7 +205,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "home-staff", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order",
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "phase-playoffs-matchup", "award-mvp", "award-dpoy", "award-roty", "executives", "home-staff", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order",
     // The cards of the pages that are gone (the team's heat maps, signals and morale): out of sight too.
     "identity", "signals", "morale"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
@@ -752,7 +762,15 @@
       const scale = Math.max(MIN_SCALE, Math.min(FULL_MAX_SCALE, small < 1 ? small : large > 1 ? large : 1));
       // A strip page: as many screens wide as it has panels; the holder scrolls sideways and keeps its place.
       const stripId = stage.closest("[data-pages-page]")?.dataset.pagesPage;
-      stage.style.width = `${Math.floor(width * strip / scale) + stripGaps}px`;
+      // When a screen goes (the playoffs are over), a place kept on or past it would open part-way along another.
+      const screens = stage.querySelectorAll("[data-home-screen]").length;
+      if (screens && stripScreens.has(stripId) && screens !== stripScreens.get(stripId)) stripLeft.delete(stripId);
+      if (screens) stripScreens.set(stripId, screens);
+      const stageWidth = Math.floor(width * strip / scale) + stripGaps;
+      stage.style.width = `${stageWidth}px`;
+      // A shrunk strip is laid out wider than it is drawn, and the scroller counted that: you could slide past the last
+      // section into blank space (1280x720, 2026-12-23). The margin takes the difference back.
+      stage.style.marginRight = strip > 1 && scale < 1 ? `-${Math.floor(stageWidth * (1 - scale))}px` : "";
       // A tall page (the playoffs: the bracket with its tables under it) is taller than the screen and scrolls up and down.
       const tall = Math.max(Math.floor(height / scale), stage.pagesFull.tall || 0);
       stage.style.height = `${tall}px`;
@@ -762,6 +780,10 @@
       holder.style.height = `${height}px`;
       if (strip > 1) {
         holder.scrollLeft = stripLeft.get(stripId) || 0;
+        // No place of your own yet: Home opens on Today; in the playoffs it opens on the bracket, the first screen.
+        const opening = !stripLeft.has(stripId) && !holder.querySelector?.('[data-home-screen="bracket"]')
+          && holder.querySelector?.('[data-home-screen="today"]');
+        if (opening) holder.scrollLeft += opening.getBoundingClientRect().left - holder.getBoundingClientRect().left;
         if (!holder.pagesStripWatch) {
           holder.pagesStripWatch = true;
           holder.addEventListener("scroll", () => { if (!holder.pagesLaying) stripLeft.set(stripId, holder.scrollLeft); }, {passive: true});
@@ -1514,7 +1536,9 @@
   // What acts on its first click inside a scrolling strip (clickToScroll) and never slides the strip on its press. Names
   // and other buttons are not on it: their first click only takes the wheel (the Dec 7 rule; pass 1 let them act at
   // once and the user restored the rule on Dec 13).
-  const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal";
+  // A sign-and-trade's and the cap sheet's own buttons are a form's, not a list's: they act at once too. The check's
+  // answer makes the panel long enough to scroll, and the next press (Propose) was thrown away (pass 9.1).
+  const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal, [data-fa-edge] button, [data-fa-renounce]";
 
   // The area the veil covers right now (null when none), and where the pointer is. Shared with wireStrip's press.
   let veiledArea = null;

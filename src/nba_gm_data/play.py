@@ -8,6 +8,7 @@ import sys
 import textwrap
 from copy import deepcopy
 from datetime import date, timedelta
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -3381,6 +3382,234 @@ def ai_draft_trade_options(
                                    "seller_floor": seller_floor}))
     candidates.sort(key=lambda item: (item[0], jsonable_proposal_id(item[1]["candidate"])), reverse=True)
     return [row for _, row in candidates]
+
+
+DRAFT_USER_OFFERS = 3
+
+
+def draft_available_by_consensus(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """The prospects still on the board, best first by the public consensus rank: the only guess at who goes next
+    that uses nothing the user cannot see (never the simulation's own planned picks)."""
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    index = int(state.get("current_index") or 0)
+    rows = [item.get("prospect") for item in pending[index:] if item.get("prospect")]
+    return sorted(rows, key=lambda row: (int(row.get("rank") or 999), str(row.get("id"))))
+
+
+def draft_night_league(active: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+    """The league with tonight's picks at their real slots, for pricing the user's offers. The league view itself
+    leaves a researched pick at its preseason projection on draft night (save.apply_saved_draft_order_to_pick reads
+    its season "2027" as 2027-28), which priced No. 26 like No. 6. Computer teams' own draft trades are not changed
+    here."""
+    slots = {(item.get("selection") or {}).get("pick_id"): int((item.get("selection") or {}).get("overall_pick") or 0)
+             for item in (state.get("draft") or {}).get("pending_draft_selections") or []}
+    view = {key: value for key, value in active.items() if not str(key).startswith("_trade_search")}
+    view["draft_picks"] = [{**pick, "overall_pick": slots[pick["id"]], "projected_pick_slot": float(slots[pick["id"]])}
+                           if slots.get(pick.get("id")) else pick for pick in active.get("draft_picks", [])]
+    return view
+
+
+def draft_state_at(state: dict[str, Any], index: int) -> dict[str, Any]:
+    """The draft as it will probably stand when pick ``index`` is on the clock: the consensus names are gone. A copy
+    for pricing an offer on a later pick; the real draft is untouched."""
+    current = int(state.get("current_index") or 0)
+    if index == current:
+        return state
+    pending = list((state.get("draft") or {}).get("pending_draft_selections") or [])
+    gone = draft_available_by_consensus(state)
+    for position, prospect in zip(range(current, index), gone):
+        item = pending[position]
+        pending[position] = {**item, "selection": {**(item.get("selection") or {}), "prospect_id": prospect.get("id")}}
+    return {**state, "current_index": index, "draft": {**state["draft"], "pending_draft_selections": pending}}
+
+
+def draft_user_trade_offers(active: dict[str, Any], save: dict[str, Any], seed: int, *, later: bool = False,
+                            target: int = 0, team_id: str = "") -> list[dict[str, Any]]:
+    """Trade-down offers for the user's pick, best first: the computer teams' own trade-up logic with the user as the
+    seller (the same legality, what a buyer will pay, and both sides' acceptance). The pick on the clock, or with
+    ``later`` the user's next one. ``target`` leaves only the moves down that stay at that pick or better (where the
+    page reckons a wanted player should still be there). Reads only: nothing on the save changes, so a draft in which every offer is ignored goes exactly as it would have."""
+    state = save.get("draft_state") or {}
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    index = int(state.get("current_index") or 0)
+    humans = human_controlled_team_ids(save)
+    if later:
+        index = next((position for position in range(index, len(pending))
+                      if (pending[position].get("selection") or {}).get("team_id") in ({team_id} if team_id else humans)),
+                     len(pending))
+    if index >= len(pending) or int((pending[index].get("selection") or {}).get("overall_pick") or 999) > DRAFT_TRADE_LAST_PICK:
+        return []
+    if (pending[index].get("selection") or {}).get("team_id") not in humans:
+        return []
+    active = draft_night_league(active, state)
+    view = draft_state_at(state, index)
+    options = ai_draft_trade_options(active, save, view, (view["draft"]["pending_draft_selections"])[index], humans, seed)
+    if target:
+        options = [o for o in options if o.get("lower_pick") and int(o["lower_pick"].get("overall_pick") or 999) <= target]
+    shown = options[:DRAFT_USER_OFFERS]
+    # Keeping a pick in this draft is a different decision from leaving it: when some buyer offers one, show one.
+    if shown and not any(option.get("lower_pick") for option in shown):
+        stay = next((option for option in options[DRAFT_USER_OFFERS:] if option.get("lower_pick")), None)
+        if stay:
+            shown[-1] = stay
+    return shown
+
+
+DRAFT_UP_CALLS = 10   # most teams phoned in one go, so the answer comes in a few seconds
+
+
+def cheapest_draft_package(active: dict[str, Any], mine: str, pick_id: str, my_pick: dict[str, Any] | None,
+                           offered: list[dict[str, Any]], used: set[str], accepted: Any) -> dict[str, Any] | None:
+    """The smallest package the seller takes that costs less than the one already found: your next pick plus up to two
+    more, tried from the least valuable up. None when nothing cheaper passes."""
+    value = lambda ids: sum(pick_asset_value(pick_by_id(active, i) or {}, "neutral") for i in ids)
+    ceiling = value([a.get("value") or a.get("id") for a in offered])
+    # A seller never takes much less than the pick is worth, so packages far under it are not asked about.
+    least = 0.85 * value([pick_id])
+    base = [my_pick["id"]] if my_pick else []
+    others = [p["id"] for p in tradeable_picks_for_team(active, mine)
+              if p.get("id") not in used - {a.get("value") for a in offered} and p.get("id") not in {pick_id, *base}]
+    packages = [base + list(extra) for size in range(0 if base else 1, 3) for extra in combinations(others, size)]
+    for total, _, ids in sorted((value(ids), len(ids), ids) for ids in packages):
+        if total < least:
+            continue
+        if total >= ceiling:
+            return None
+        candidate, _judged = accepted([{"kind": "pick", "value": i} for i in ids])
+        if candidate:
+            return candidate
+    return None
+
+
+def draft_user_trade_up_offers(active: dict[str, Any], save: dict[str, Any], seed: int, target: int = 0,
+                               team_id: str = "") -> list[dict[str, Any]]:
+    """What it would take to move up: the teams picking ahead of you that would accept your next pick plus what the
+    draft's own trade-up pricing adds (up to two picks more if the first price is refused). ``target`` is the latest
+    pick to reach (a number of teams ahead, or where a wanted player should still be there). The team selling judges it exactly as it judges
+    any draft-night offer. Reads only."""
+    state = save.get("draft_state") or {}
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    index = int(state.get("current_index") or 0)
+    humans = human_controlled_team_ids(save)
+    mine = team_id or str((save.get("meta") or {}).get("user_team_id") or "")
+    if index >= len(pending) or not mine:
+        return []
+    own = next((n for n in range(index, len(pending)) if (pending[n].get("selection") or {}).get("team_id") == mine), None)
+    if own == index:
+        return []
+    overall_at = lambda n: int((pending[n].get("selection") or {}).get("overall_pick") or 999)
+    ahead = [n for n in range(index, own if own is not None else len(pending))
+             if overall_at(n) <= DRAFT_TRADE_LAST_PICK and (pending[n].get("selection") or {}).get("team_id") not in humans]
+    if target:
+        ahead = [n for n in ahead if overall_at(n) <= target]
+    ahead = list(reversed(ahead))[:DRAFT_UP_CALLS]   # nearest the wanted spot first: the cheapest way there
+    active = draft_night_league(active, state)
+    my_pick = None
+    if own is not None:
+        my_pick_id = (pending[own].get("selection") or {}).get("pick_id") or (pending[own].get("pick") or {}).get("id")
+        my_pick = {**(pick_by_id(active, my_pick_id) or pending[own].get("pick") or {}), "overall_pick": overall_at(own)}
+    buyer = team_by_id(active, mine)
+    budget = state.get("ai_draft_trade_budget") or {}
+    out: list[dict[str, Any]] = []
+    for n in ahead:
+        selection = pending[n].get("selection") or {}
+        pick_id = selection.get("pick_id") or (pending[n].get("pick") or {}).get("id")
+        seller = team_by_id(active, selection.get("team_id"))
+        overall = overall_at(n)
+        view = draft_state_at(state, n)
+        assets = draft_trade_offer_assets(active, view, mine, pick_id, my_pick, overall)
+        if not assets:
+            continue
+        floor = draft_trade_seller_floor(active, seller["id"], overall, draft_trade_quiet_segment(budget, overall))
+        used = {a["value"] for a in assets} | {pick_id} | set(state.get("used_pick_ids") or []) \
+            | set(state.get("ai_draft_traded_pick_ids") or [])
+        extras = sorted((p for p in tradeable_picks_for_team(active, mine) if p.get("id") not in used),
+                        key=lambda p: pick_asset_value(p, "neutral"), reverse=True)
+        extras = [{"kind": "pick", "value": p["id"]} for p in extras][-2:]
+        def accepted(offer: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, bool]:
+            """The candidate when the seller takes this package, and whether the package could be judged at all."""
+            try:
+                report = evaluate_trade(active, seller["abbrev"], buyer["abbrev"], [{"kind": "pick", "value": pick_id}], offer,
+                                        seed=seed, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE)
+            except ValueError:
+                return None, False
+            candidate = candidate_from_evaluation(active, report)
+            if candidate.get("legality", {}).get("status") != "legal":
+                return None, False
+            answer = next((e for e in candidate.get("evaluations", []) if e.get("perspective_team_id") == seller["id"]), {})
+            took = answer.get("accepted") and float(answer.get("net_value") or -99.0) >= floor
+            return (candidate if took else None), True
+
+        found, offered = None, []
+        for more in range(len(extras) + 1):
+            offered = assets + extras[:more]
+            found, judged = accepted(offered)
+            if found or not judged:
+                break
+        if found:
+            found = cheapest_draft_package(active, mine, pick_id, my_pick, offered, used, accepted) or found
+            found["accepted_by_all"] = True
+            found["trade_reasons"] = {
+                "buyer_team_id": mine, "seller_team_id": seller["id"], "target_key": "draft_prospect",
+                "target_label": f"pick {overall}",
+                "text": f"{buyer['abbrev']} traded up to pick {overall}; {seller['abbrev']} moved down for more draft value."}
+            out.append({"candidate": found, "buyer_id": mine, "lower_pick": my_pick, "target_overall": overall,
+                        "seller_id": seller["id"]})
+        if len(out) >= DRAFT_USER_OFFERS:
+            break
+    return out
+
+
+DRAFT_OFFER_SEED = 7   # the draft room's own seed: the offers it shows
+
+
+def draft_standing_offer(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any] | None:
+    """The team's own answer when a Trade Room deal is exactly an offer it has on the table for the pick on the clock.
+    The screen's ordinary evaluation does not know the buyer is paying for a prospect there, so it would turn down the
+    very deal it offered. Changed in any way, the deal is judged the ordinary way."""
+    state = save.get("draft_state") or {}
+    if state.get("status") != "in_progress" or str((save.get("state") or {}).get("phase") or "") != "draft":
+        return None
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    index = int(state.get("current_index") or 0)
+    proposal = candidate.get("proposal") or {}
+    if index >= len(pending) or (pending[index].get("selection") or {}).get("pick_id") not in {
+            asset.get("id") or asset.get("value") for asset in proposal.get("from_assets") or []}:
+        return None
+    match = next((option for option in draft_user_trade_offers(active, save, DRAFT_OFFER_SEED)
+                  if jsonable_proposal_id(option["candidate"]) == proposal.get("id")), None)
+    return deepcopy(match["candidate"]) if match else None
+
+
+def accept_draft_user_offer(canonical: dict[str, Any], save: dict[str, Any], active: dict[str, Any], seed: int, offer_id: str,
+                            offers: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Make one of those trades. The buyer then picks from its own board (the ownership refresh re-chooses every pick
+    that changed hands). The trade does not come out of the computer teams' own draft-night allowance."""
+    if offers is None:
+        offers = draft_user_trade_offers(active, save, seed)
+    option = next((item for item in offers if jsonable_proposal_id(item["candidate"]) == offer_id), None)
+    if not option:
+        return {"status": "blocked", "notes": "That offer is gone."}
+    candidate = option["candidate"]
+    proposal = candidate["proposal"]
+    state = save["draft_state"]
+    overall = int(option.get("target_overall") or (current_draft_selection(state).get("selection") or {}).get("overall_pick") or 0)
+    headline = draft_trade_headline(active, state, proposal)
+    date = save.get("state", {}).get("current_date") or CANONICAL_START_DATE
+    save.setdefault("pending_trade_proposals", []).append({**candidate, "accepted_by_all": True})
+    applied = apply_trade_to_state(save, offer_id, date=date, canonical=canonical)
+    if applied.get("status") != "applied":
+        return {"status": "blocked", "notes": str(applied.get("notes") or "That trade cannot be made now.")}
+    state = save["draft_state"]
+    ensure_draft_ai_trade_state(state)
+    destinations = draft_trade_pick_destinations(proposal)
+    state["ai_draft_traded_pick_ids"] = sorted(set(state.get("ai_draft_traded_pick_ids") or []) | set(destinations))
+    state["ai_draft_trade_buyers"] = sorted(set(state.get("ai_draft_trade_buyers") or []) | {option["buyer_id"]})
+    state.setdefault("ai_draft_trade_history", []).append({
+        "id": stable_id("draft_breaking_news", offer_id, overall), "date": date, "overall_pick": overall,
+        "headline": headline, "proposal_id": offer_id})
+    refresh_live_draft_state_ownership(canonical, save, state.get("year"))
+    return {"status": "accepted", "headline": headline}
 
 
 def draft_trade_seller_floor(active: dict[str, Any], seller_team_id: str, overall: int, quiet_market: bool) -> float:

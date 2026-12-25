@@ -650,7 +650,7 @@ html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person > span:not(.season-staff-portrait) { display: flex !important; flex-direction: column; justify-content: center; gap: 1px !important; min-width: 0; }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; text-align: left !important; }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person small { display: block; white-space: nowrap; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; text-align: left !important; }
-html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-grade { display: grid !important; grid-template-columns: 24px 40px !important; justify-content: center; align-items: center; gap: var(--gm-space-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-grade { display: grid !important; grid-template-columns: 44px 40px !important; justify-content: center; align-items: center; gap: var(--gm-space-2) !important; }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-grade > em { text-align: right; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-contract, html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-contract strong { display: block; text-align: center !important; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-action {
@@ -1826,6 +1826,24 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .dr
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks .draft-ledger-row.is-upcoming strong { color: var(--gm-ink-2) !important; font-weight: var(--gm-weight-regular) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks-empty { margin: var(--gm-space-2) !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+/* Offers for your pick and the mark on a faller (pass 10, draft night). */
+/* With offers up, the order list gives them the room: it shrinks and scrolls instead of the offers. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel:has(.draft-offers) .draft-order-spacer { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel:has(.draft-calls) .draft-ledger-scroll { flex: 1 1 0 !important; height: auto !important; min-height: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel:has(.draft-calls) .draft-your-picks { flex: 0 0 auto; }
+/* Offers never push the order out: five picks stay in view, and your picks step aside while offers are open. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel:has(.draft-offers) .draft-ledger-scroll { flex: 1 0 calc(var(--draft-row-h, var(--prospect-row, var(--gm-row-h))) * 5) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel:has(.draft-offers) .draft-your-picks { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offers { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; display: grid; gap: var(--gm-space-1); margin: 0 0 var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offers h5, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offers p { margin: 0; padding: 0 var(--gm-space-2); color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offers p { color: var(--gm-ink-2) !important; font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--gm-space-2); padding: var(--gm-space-1) var(--gm-space-2); background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer .draft-team-logo, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer .draft-team-logo img { width: 22px; height: 22px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer > strong { color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.25 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer-terms { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.25 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer-actions { display: flex; gap: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offer-actions button { min-height: 0; padding: 2px var(--gm-space-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table .draft-faller { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-accent) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; font-style: normal; }
 /* Results: the trades take the top half of their column, your picks the bottom half. Each trade is the teams in it,
    each with what it got, one line per piece. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-recap-panel .draft-trade-recap-list { flex: 1 1 0 !important; }
@@ -1855,3 +1873,47 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .dr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move { font-weight: var(--gm-weight-semibold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move.is-up { color: var(--gm-good) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move.is-down { color: var(--gm-bad) !important; }
+
+/* Pass 9: the next playoff matchup under Home's bracket, position by position. */
+.pages-stage.is-full .playoff-matchup { display: flex; flex-direction: column; gap: 4px; height: 100%; min-width: 0; padding: 0 8px; color: var(--gm-ink); }
+.pages-stage.is-full .playoff-matchup h3 { display: flex; align-items: center; gap: 10px; margin: 0; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font); color: var(--gm-ink); }
+.pages-stage.is-full .playoff-matchup h3 > span:not(.playoff-matchup-team) { font-weight: var(--gm-weight-regular); color: var(--gm-ink-2); font-size: var(--gm-size-row); }
+.pages-stage.is-full .playoff-matchup-team { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pages-stage.is-full .playoff-matchup-team img { width: 26px; height: 26px; object-fit: contain; }
+.pages-stage.is-full .playoff-matchup-grid { display: grid; grid-template-columns: 96px repeat(5, minmax(0, 1fr)); align-items: center; column-gap: 8px; row-gap: 2px; }
+.pages-stage.is-full .playoff-matchup-key { color: var(--gm-ink-2); font-size: var(--gm-size-small, 12px); }
+.pages-stage.is-full .playoff-matchup-slot { justify-self: center; color: var(--gm-ink); font-weight: var(--gm-weight-bold); border-bottom: 1px solid var(--gm-line); width: 100%; text-align: center; padding-bottom: 3px; }
+html body #app .pages-stage.is-full .playoff-matchup button.playoff-matchup-player { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 0; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 2px; border: 0; border-radius: 10px; background: transparent; box-shadow: none; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); cursor: pointer; }
+html body #app .pages-stage.is-full .playoff-matchup button.playoff-matchup-player:hover, html body #app .pages-stage.is-full .playoff-matchup button.playoff-matchup-player:focus-visible { background: var(--gm-glass-tile-hover); }
+html body #app .pages-stage.is-full .playoff-matchup .playoff-matchup-player .player-headshot-frame { display: block; width: 62px; height: 45px; min-width: 62px; margin: 0; border: 0; border-radius: 0; background: transparent; }
+html body #app .pages-stage.is-full .playoff-matchup .playoff-matchup-player img.roster-player-headshot { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; background: transparent; object-fit: contain; object-position: bottom; }
+.pages-stage.is-full .playoff-matchup-player b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gm-weight-bold); }
+.pages-stage.is-full .playoff-matchup-player span { color: var(--gm-ink-2); }
+.pages-stage.is-full .playoff-matchup.is-waiting { justify-content: flex-start; }
+.pages-stage.is-full .playoff-matchup-team i { font-style: normal; font-variant-numeric: tabular-nums; color: var(--gm-ink-2); white-space: nowrap; }
+/* Two possible opponents: three rows, each face beside its name, so your five and both of theirs fit the same space. */
+.pages-stage.is-full .playoff-matchup.is-three .playoff-matchup-grid { grid-template-columns: 124px repeat(5, minmax(0, 1fr)); row-gap: 8px; }
+html body #app .pages-stage.is-full .playoff-matchup.is-three button.playoff-matchup-player { grid-template-columns: 46px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; align-content: center; justify-items: start; text-align: left; }
+html body #app .pages-stage.is-full .playoff-matchup.is-three .playoff-matchup-player .player-headshot-frame { grid-row: 1 / 3; width: 46px; height: 34px; min-width: 46px; }
+/* A 1280px window left the name column 80px, so long names ran under the college logo: give it room from the three widest columns (pass 10.1). */
+@media (max-width: 1365px) {
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-range { width: 124px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-from { width: 112px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-style { width: 108px !important; }
+}
+
+/* PASS19: the two call buttons and the scouting lead's line on the draft screen. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-calls { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gm-space-2); margin: var(--gm-space-2) 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-call { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 0 !important; min-width: 0; min-height: 40px; padding: var(--gm-space-1) !important; white-space: normal !important; text-align: center; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-call.is-open { box-shadow: inset 0 -3px 0 var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-call:disabled { cursor: default; opacity: 1; color: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-call small { font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-offers select { width: 100%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout { flex: 0 0 auto; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--gm-space-2); min-height: 52px; padding: var(--gm-space-1) var(--gm-space-2); background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout .draft-scout-face { width: 40px; height: 40px; overflow: hidden; border-radius: 50%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout .draft-scout-face img { width: 100%; height: 100%; object-fit: cover; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout-words { display: grid; justify-items: start; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout-words small { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout-line { color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.35 var(--gm-font) !important; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.draft-scout-line { padding: 0 !important; min-height: 0; border: 0 !important; background: none !important; box-shadow: none !important; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-scout.is-muted .draft-scout-line { color: var(--gm-ink-2) !important; font-weight: var(--gm-weight-regular) !important; }

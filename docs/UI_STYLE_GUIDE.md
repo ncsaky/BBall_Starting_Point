@@ -418,7 +418,17 @@ its sections share the page's width and height. The rules live in `gui/full-page
 - One page: Builder, Finder, Offers, Pocketed. A tab for each team on top, one large list, one tall payroll chart on the right, the deal in a drawer, the buttons in one bar that never move.
 - No two-line rows, no pills, no charts in the list, no color bands for send and get. Every column sorts. The user picks which column groups show.
 - Four Factors on every deal, in place of depth, spacing and the like. The assistant is only in the Builder.
+- Finder: rows to browse, cards to study one deal. Deals stand under what they cost you. A pocketed deal leaves the list. No assistant advice there.
 - Why a deal is refused stands in the team's tab; what would fix it stands beside Make offer.
+- Block and Wants are tabs of the same page (2026-12-24, built by these rules; the user has not seen them yet). Block: one sortable table with a tick box per player and pick, "Find" on what is listed; other teams' blocks in the same table. Wants: rows in order of priority, the form in a panel on the right.
+
+## Contract talks (user, 2026-12-23, chosen in Palate; replaces the older talks rules for the page's look)
+
+- The player bar stays; "Contract talks" is the first page of the sideways strip. Three panels: the offer, the payroll, the deals coming up. Extensions and free agents share it.
+- The payroll keeps true proportions in every season, biggest deal at the bottom, and nobody changes place while an offer is written. He is white, a new offer is the club's colour, options are striped. Pointing at a player dims the others.
+- Money lines: tax gold, hard cap red, dashed. The room left is written in the space it measures.
+- The cap sheet and the other ways to add a free agent open beside the offer, over the two right panels.
+- `gui/talks-page.css` decides the look alone, inside `.tk`. The older signing page, for players the talks don't cover, keeps its look.
 
 ## The trade room's steps (user, 2026-11-26)
 - A deal is three steps, each its own page: 1 Pick assets (only the lists, both teams side by side), 2 The deal

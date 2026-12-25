@@ -246,7 +246,7 @@ class NearLegalWordsTests(unittest.TestCase):
     def test_the_fixable_rules(self):
         self.assertEqual(self.words("USR incoming salary exceeds practical matching tolerance."),
                          "Salaries don't match: you would take in too much salary.")
-        self.assertEqual(self.words("BOS would move above the hard-cap/apron guardrail."),
+        self.assertEqual(self.words("BOS would be over the second apron, so it can't take back more salary than it sends."),
                          "It would put BOS over the apron.")
         self.assertEqual(self.words("USR is hard-capped at $195.9M this season."),
                          "You are hard-capped this season ($195.9M): this goes over it.")

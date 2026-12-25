@@ -297,7 +297,7 @@
     const st = app();
     if (!st?.home?.save) return "";
     const key = keyOf(st);
-    if (failedKey === key && !(book && bookKey === key)) return `<div class="rb rb-book is-empty"><p class="rb-none">The record book could not be opened. Close it and try again.</p></div>`;
+    if (failedKey === key && !(book && bookKey === key)) return `<div class="rb rb-book is-empty"><p class="rb-none" role="alert">This could not be loaded. <button type="button" class="ui-command" data-rb-retry>Try again</button></p></div>`;
     if (!book || bookKey !== key) return `<div class="rb rb-book is-waiting"><p class="rb-none">Opening the record book…</p></div>`;
     // Weekly and monthly honors are in the book before the first season is finished.
     if (!(book.seasons || []).length && !(book.awards || []).length) return `<div class="rb rb-book is-empty"><p class="rb-none">No finished seasons yet. The record book fills in when the first Finals end.</p></div>`;
@@ -324,9 +324,18 @@
   // ---------- Asking the save: when the pop-up opens, and again only when the save, season or phase changes. Never
   // while a sim runs (a request during a sim slows it).
   const keyOf = (st) => `${st?.currentSave || ""}|${st?.home?.save?.season || ""}|${st?.home?.save?.phase || ""}`;
+  // PASS16-FIXES: a first failure is asked again after two seconds; a second one says so, with a button (it used to
+  // leave the block empty until the date changed).
+  let retrying = "", missed = "";
+  function missedOnce(key) {
+    if (missed === key) { failedKey = key; return; }
+    missed = retrying = key;
+    const again = () => { if (app()?.simulationRunning) { setTimeout(again, 2000); return; } retrying = ""; ask(); };
+    setTimeout(again, 2000);
+  }
   function ask() {
     const st = app();
-    if (!st?.home?.save || asking || st.simulationRunning) return;
+    if (!st?.home?.save || asking || retrying === keyOf(st) || st.simulationRunning) return;
     const key = keyOf(st);
     if (book && bookKey === key) return;
     asking = true;
@@ -335,9 +344,10 @@
       if (!result || keyOf(app()) !== key) return;
       book = result;
       bookKey = key;
+      missed = "";
       globalThis.RecordBookFaces = result.faces || {};
       if (!ui.team) ui.team = String(result.user_team_id || "");
-    }).catch(() => { failedKey = key; }).finally(() => { asking = false; paint({keepScroll: false}); });
+    }).catch(() => missedOnce(key)).finally(() => { asking = false; paint({keepScroll: false}); });
   }
 
   function open() {
@@ -352,6 +362,7 @@
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
       if (event.target.closest?.("[data-rb-open]")) { open(); return; }
+      if (event.target.closest?.("[data-rb-retry]")) { failedKey = missed = ""; ask(); paint(); return; }
       const hit = (name) => event.target.closest?.(`.rb-book [${name}]`);
       const view = hit("data-rb-view");
       if (view) { ui.view = view.dataset.rbView; paint({keepScroll: false}); return; }

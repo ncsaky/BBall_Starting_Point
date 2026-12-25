@@ -1,0 +1,130 @@
+/* frame-look.css: the sidebar and the bottom bar in the look chosen with Design-Buddy (docs/UI_LOOK_STANDARD.md).
+   Styling only: the items, their order and their shortcuts are card-pages.js and progress.js as before.
+
+   In a cascade layer, so each !important here beats the older sheets' long important rules, and every selector starts
+   at the sidebar or the bottom bar, so nothing reaches the pages between them (the method of team-floor.css). */
+@layer frame-look {
+html[data-layout="pages"] { --pages-side-w: 214px !important; --pages-foot-h: 58px !important; }
+@media (max-width: 1500px) { html[data-layout="pages"] { --pages-side-w: 186px !important; } }
+
+html[data-layout="pages"] :is(.pages-sidebar, .pages-foot) {
+  --gm-font: "Inter Tight", var(--jf-font, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif);
+  --gm-ink: #fff; --gm-ink-2: #d3d3d9; --gm-ink-3: #c4c4cc;
+  --gm-line: rgba(255,255,255,.1); --gm-line-row: rgba(255,255,255,.07);
+  --frame-off: #85858e;
+  --frame-ease: .22s cubic-bezier(.23,1,.32,1);
+  background: rgba(6,6,7,.93) !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  color: #fff !important;
+  font-family: var(--gm-font) !important; font-variant-numeric: tabular-nums !important;
+}
+html[data-layout="pages"] :is(.pages-sidebar, .pages-foot) :is(button, b, span, small, h3, time, em, strong, i, div) { font-family: var(--gm-font) !important; text-shadow: none !important; }
+html[data-layout="pages"] :is(.pages-sidebar, .pages-foot) button:focus-visible { outline: 2px solid #fff !important; outline-offset: -2px !important; }
+
+/* ---------- Sidebar. */
+html[data-layout="pages"] body .season-command-dashboard.is-pages > .season-command-header.pages-sidebar { box-shadow: inset -1px 0 0 rgba(255,255,255,.1) !important; padding: 18px 10px 10px !important; }
+html[data-layout="pages"] .pages-sidebar .season-command-club > span { font-size: 17px !important; font-weight: var(--gm-card-weight-bold) !important; line-height: 21px !important; letter-spacing: -.2px !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+html[data-layout="pages"] body .pages-sidebar .season-command-date > :is(time, span.season-command-day) { color: #d3d3d9 !important; font-size: 13.5px !important; font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .season-command-club > button {
+  height: 28px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  color: #fff !important; font-size: 14.5px !important; font-weight: var(--gm-weight-regular) !important; text-align: left !important; justify-content: flex-start !important;
+  text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 4px !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .season-command-club > button:hover { text-decoration-thickness: 2px !important; }
+html[data-layout="pages"] .pages-sidebar .pages-progress { margin-top: 20px !important; padding: 0 !important; }
+
+/* Headings, then a plain row a line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar :is(.progress-rail h3, .pages-tools > h3) {
+  margin: 0 0 3px !important; padding: 0 6px !important; color: #c4c4cc !important; text-transform: none !important; letter-spacing: -.1px !important;
+  font: var(--gm-weight-regular) 13.5px/1.4 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo { border-top: 1px solid rgba(255,255,255,.1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job {
+  display: flex !important; flex-wrap: wrap !important; align-items: center !important; justify-content: flex-start !important; text-align: left !important; column-gap: 6px !important; row-gap: 1px !important; position: relative !important; padding: 5px 14px 5px 4px !important;
+  border: 0 !important; border-bottom: 1px solid rgba(255,255,255,.07) !important; border-radius: 0 !important; box-shadow: none !important;
+  background: none !important; font: var(--gm-weight-regular) 14.5px/1.2 var(--gm-font) !important; letter-spacing: -.1px !important;
+}
+html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-sidebar .pages-progress .progress-todo button.progress-job:hover { background: #1b1b1d !important; border-bottom-color: rgba(255,255,255,.07) !important; box-shadow: none !important; }
+html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-sidebar .pages-progress .progress-todo button.progress-job.is-here { background: #202024 !important; box-shadow: inset 2px 0 0 #fff !important; padding-left: 8px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > b { font-weight: var(--gm-card-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > :is(span:not(.progress-sr), .progress-sub) { font-size: 13px !important; line-height: 15px !important; text-wrap: balance !important; margin-left: auto !important; max-width: 100% !important; text-align: right !important; }
+/* The job keeps its own width; a note too long to sit beside it takes the next line whole, never a narrow stack. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > :is(i.progress-dot, b) { flex: 0 0 auto !important; white-space: nowrap !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > i.progress-dot { width: 12px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > svg { position: absolute !important; right: 3px !important; top: 50% !important; margin-top: -4px !important; width: 8px !important; height: 8px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job > em { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo button.progress-job.is-here > svg { color: #fff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-job.is-shut :is(b, span:not(.progress-sr)) { color: #a5a5ad !important; }
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools { gap: 0 !important; margin-top: 16px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar :is(.pages-tools > .pages-tool, .pages-tools > .pages-finder.pages-finder, .season-command-actions > button) {
+  display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 8px !important; width: 100% !important;
+  height: 30px !important; min-height: 0 !important; margin: 0 !important; padding: 0 6px !important; flex: 0 0 auto !important;
+  border: 0 !important; border-radius: 3px !important; background: none !important; box-shadow: none !important;
+  color: #fff !important; font: var(--gm-weight-regular) 14.5px/1 var(--gm-font) !important; letter-spacing: -.1px !important; text-align: left !important; white-space: nowrap !important;
+  transition: background-color var(--frame-ease), transform var(--frame-ease) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar :is(.pages-tools > .pages-tool, .pages-tools > .pages-finder.pages-finder, .season-command-actions > button):hover:not(:disabled) { background: #1b1b1d !important; color: #fff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar :is(button.pages-tool, button.pages-finder, .season-command-actions > button, button.progress-job):active:not(:disabled) { transform: scale(.97) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool:disabled { color: var(--frame-off) !important; opacity: 1 !important; }
+html[data-layout="pages"] .pages-sidebar :is(.pages-tool, .pages-finder, .season-command-actions > button) > svg { width: 14px !important; height: 14px !important; flex: 0 0 auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool > .pages-tool-state { margin-left: auto !important; padding: 0 !important; border: 0 !important; background: none !important; color: #c4c4cc !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .shortcut-hint { margin-left: auto !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; color: #a5a5ad !important; font-size: 12px !important; }
+html[data-layout="pages"] .pages-sidebar .season-command-actions { gap: 0 !important; padding-top: 6px !important; border-top: 1px solid rgba(255,255,255,.1) !important; }
+@media (max-height: 800px) {
+  html[data-layout="pages"] body .season-command-dashboard.is-pages > .season-command-header.pages-sidebar { padding-top: 12px !important; }
+  html[data-layout="pages"] .pages-sidebar .pages-progress { margin-top: 12px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools { margin-top: 10px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar :is(.pages-tools > .pages-tool, .pages-tools > .pages-finder.pages-finder, .season-command-actions > button) { height: 26px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job { min-height: 30px !important; padding-top: 3px !important; padding-bottom: 3px !important; }
+}
+
+/* ---------- Bottom bar: the scores, then underlined words and one solid white button. */
+html[data-layout="pages"] .pages-foot { height: var(--pages-foot-h) !important; min-height: var(--pages-foot-h) !important; padding: 0 16px !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score { border-radius: 3px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score:hover { background: #1b1b1d !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock { gap: 18px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock :is(.card-board-phase-actions, .card-board-sim-control) { gap: 18px !important; }
+/* Every choice in the bar is a word; the main one (below) is the only box. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button {
+  display: inline-flex !important; align-items: center !important; justify-content: center !important; flex-direction: row !important; gap: 7px !important;
+  width: auto !important; min-width: 0 !important; height: 40px !important; min-height: 40px !important; padding: 0 1px !important;
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important;
+  color: #fff !important; font: var(--gm-weight-regular) 15px/1.1 var(--gm-font) !important; letter-spacing: -.1px !important; white-space: nowrap !important;
+  text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 5px !important;
+  transition: transform .22s cubic-bezier(.23,1,.32,1), background-color .22s cubic-bezier(.23,1,.32,1) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button:hover:not(:disabled) { background: none !important; text-decoration-thickness: 2px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button:active:not(:disabled) { transform: scale(.97) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button:disabled { opacity: .45 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button > b { font: inherit !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button > small { color: inherit !important; font: var(--gm-weight-regular) 13px/1.1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock button > svg { width: 13px !important; height: 13px !important; }
+/* The main button: solid white, the same height whatever it says. */
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go, .is-primary, .pages-next, .talk-main) {
+  min-width: 214px !important; padding: 0 22px !important; border-radius: 3px !important; background: #fff !important; color: #0b0b0d !important; text-decoration: none !important;
+  font-weight: var(--gm-card-weight-bold) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go, .is-primary, .pages-next, .talk-main):hover:not(:disabled) { background: #e4e4e8 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go, .is-primary, .pages-next, .talk-main) > small { color: #3a3a40 !important; font-weight: var(--gm-weight-regular) !important; }
+/* A job blocks the clock, or a sim is running and this stops it: the same button in red. */
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go.is-blocked, .simulation-stop-control) {
+  min-width: 214px !important; padding: 0 22px !important; border-radius: 3px !important; background: #7d2323 !important; box-shadow: inset 0 0 0 1px #f08c8c !important; color: #fff !important; text-decoration: none !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go.is-blocked, .simulation-stop-control):hover:not(:disabled) { background: #952b2b !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock button:is(.progress-go.is-blocked, .simulation-stop-control) > small { color: #fff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-foot .pages-dock:has(.simulation-stop-control) .card-board-phase-actions > button.progress-go { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock [hidden] { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .pages-dock :is([data-key-hint], .shortcut-hint) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { html[data-layout="pages"] :is(.pages-sidebar, .pages-foot) * { transition: none !important; } }
+}
+
+/* The pop-up windows (Free agents and the like) are solid dark panels: the page behind no longer reads through them. */
+html body .pages-popup-box.pages-popup-box { background: rgba(6, 6, 7, .97) !important; border-radius: 3px !important; }
+@layer frame-look {
+/* A job named too long for one line: the circle stays beside its first line, and the note starts under the words. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job.is-long { align-items: flex-start !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job.is-long > i.progress-dot { margin-top: 4px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job.is-long > b { flex: 0 1 calc(100% - 18px) !important; white-space: normal !important; min-width: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .progress-todo .progress-job.is-long > :is(span:not(.progress-sr), .progress-sub) { margin-left: 18px !important; max-width: calc(100% - 18px) !important; text-align: left !important; }
+}

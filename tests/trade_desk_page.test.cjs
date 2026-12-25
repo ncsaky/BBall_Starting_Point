@@ -1,4 +1,4 @@
-// The Trade Room as one page (trade-desk.js, trade-desk-offers.js, trade-desk-build.js; Palate, Dec 23): where it
+// The Trade Room as one page (trade-desk.js and its trade-desk-*.js views; Palate, Dec 23): where it
 // plugs into the older files, what falls back, and the house rules for its two style sheets.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,6 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
+const PAGE = ['trade-desk.js', 'trade-desk-deals.js', 'trade-desk-offers.js', 'trade-desk-build.js', 'trade-desk-find.js'];
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
 
 function load(files, extra = {}) {
@@ -19,10 +20,10 @@ function load(files, extra = {}) {
   return context;
 }
 
-test('the page and both views load, and stay off until their styles are in', () => {
-  const {TradeDesk} = load(['trade-desk.js', 'trade-desk-offers.js', 'trade-desk-build.js']);
+test('the page and its views load, and stay off until their styles are in', () => {
+  const {TradeDesk} = load(PAGE);
   assert.equal(TradeDesk.on(), false, 'the older window is drawn without the style sheet');
-  for (const name of ['builder', 'offers', 'pocket']) assert.equal(typeof TradeDesk.D.views[name]?.draw, 'function', name);
+  for (const name of ['builder', 'finder', 'offers', 'pocket']) assert.equal(typeof TradeDesk.D.views[name]?.draw, 'function', name);
 });
 
 test('every name the older files share with the page exists', () => {
@@ -59,7 +60,8 @@ test('the styles use the shared weights, no italics, and load before the shared 
   }
   const html = read('index.html');
   assert.ok(html.indexOf('/trade-desk-frame.css') > 0 && html.indexOf('/trade-desk-frame.css') < html.indexOf('/table-style.css'));
-  assert.ok(html.indexOf('/trade-desk.js') < html.indexOf('/trade-desk-offers.js') && html.indexOf('/trade-desk-offers.js') < html.indexOf('/trade-desk-build.js'));
+  const order = PAGE.map((name) => html.indexOf(`/${name}?`));
+  assert.ok(order[0] > 0 && order.every((at, i) => !i || at > order[i - 1]), 'the page, the shared list, then the views');
 });
 
 test('no name on the page is cut with dots', () => {
@@ -71,7 +73,7 @@ test('the salary rules stand beside the button: the fix for a refusal, or the ha
   assert.match(build, /f\.fix \? \[\{bad: true, text: f\.fix, i\}\] : f\.warn \? \[\{text: f\.warn, i\}\]/);
   assert.match(build, /class="lim \$\{rule\.bad \? "bad" : ""\}" role="status"/);
   assert.match(build, /capNote\(c\.cap_note\)/);
-  assert.match(read('trade-desk-offers.js'), /capNote\(forecast\(m\.legs\)\?\.data\?\.cap_note\)/);
+  assert.match(read('trade-desk-deals.js'), /capNote\(forecast\(m\.legs\)\?\.data\?\.cap_note\)/);
 });
 
 test('a frozen pick is shown and cannot be ticked', () => {
@@ -83,5 +85,5 @@ test('a frozen pick is shown and cannot be ticked', () => {
 
 test('promises and the owner\'s favourite are named before the deal is sent or accepted', () => {
   assert.match(read('trade-desk-build.js'), /promiseWarningMarkup\?\.\(mine, \[mine\]\), CT\?\.favouriteWarningMarkup/);
-  assert.match(read('trade-desk-offers.js'), /m\.owner\.map/);
+  assert.match(read('trade-desk-deals.js'), /m\.owner\.map/);
 });

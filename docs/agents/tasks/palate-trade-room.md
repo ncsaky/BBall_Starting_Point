@@ -9,7 +9,7 @@ Progress: 7/7 - built, checked in the running game, committed and merged (user's
 **How it is built**
 - One page in a shadow root on `#tradeDesk`, inside the `tradeRoom` modal, so the older Trade Room styles do not reach it. `trade-desk.js` = frame, tabs, payroll chart and shared parts; `trade-desk-offers.js` = Offers and Pocketed; `trade-desk-build.js` = Builder. `trade-desk.css` is read into the shadow root; `trade-desk-frame.css` styles the window around it.
 - It draws and never decides. The deal, talks, checks and money are still `app-trades.js`, `trade-offer.js`, `trade-talks.js`, `trade-pocket.js`. They hand over in `tradeRoomModalBody`, `wireTradeRoom` and `renderTradeRoom`. If the new styles fail to load, the older window is drawn.
-- Finder and Trade Market are the older pages, drawn inside the new frame (a slot). Pop-ups from other files use the slot named `pop`.
+- The Finder is its own view now (`palate-trade-finder.md`), and the list and cards it shares with Offers are in `trade-desk-deals.js`. Trade Market is the older page, drawn inside the new frame (a slot). Pop-ups from other files use the slot named `pop`.
 - The offers list is a tab now (`state.tradeOffersOpen`), not its own window. Code that asks "are the offers open" also asks `TradeDesk.inbox()`.
 - Engine, read only: new `trade_forecast` action (`trade_forecast.py`: net rating, Four Factors, league rank by season, minutes, before and after); `lineup_fit` takes `trade: true` for the other team's five; asset rows and offers carry FG%, 3P% and TS%.
 

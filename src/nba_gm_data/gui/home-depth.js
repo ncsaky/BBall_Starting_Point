@@ -15,7 +15,8 @@
    each player's guarantee, cost to release and Keep / Waive / Buy out, the two-way places' buttons, and the bar that
    applies them (app-cutdown.js has the figures and the actions). "Payroll" opens the four-season chart.
    Since Dec 23 2026 your own team is drawn by team-floor.js (starter cards over one bench table, chosen by the user with
-   Palate); everything it does is still here. The tiles and the three columns below draw other teams' pages. */
+   Palate); everything it does is still here. Another team's page is drawn by it too, read-only; the tiles and the three
+   columns below are only for when team-floor.js is missing. */
 (() => {
   "use strict";
 
@@ -232,14 +233,19 @@
     const lock = editable ? "" : " disabled";
     const tab = (id, label, title, extra = "") => `<button type="button" role="tab" data-depth-scope="${escapeAttr(id)}" aria-selected="${now === id}" title="${escapeAttr(title)}"${extra}${lock}>${label}</button>`;
     const when = game ? (isTonight(game) ? "Tonight" : "Next game") : "";
-    const logo = game && typeof teamLogoSrc === "function" && teamLogoSrc(game.opponent) ? `<img src="${escapeAttr(teamLogoSrc(game.opponent))}" alt="">` : "";
+    const teamLogo = (team) => (typeof teamLogoSrc === "function" && teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="">` : "");
+    const logo = game ? teamLogo(game.opponent) : "";
+    // In the playoffs before your next opponent is known: whom it can be.
+    const waiting = game?.waiting || null;
     const who = (item) => item.without.map((p) => p.name).join(" and ");
     // A plan naming a player who has left never applies again: it says so until the GM deletes it (server plan_list "left").
     const plans = planList().map((item) => item.left
       ? tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, item.left, " data-depth-plan-left")
       : tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
     return `<div class="depth-scope-bar"><div class="depth-scope" role="tablist" aria-label="Minutes for">${tab("healthy", "Healthy", "Your usual rotation with everyone available")}${game
-      ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}${desk}</div>`;
+      ? (waiting
+        ? tab("next", `Next series ${waiting.slice(0, 2).map(teamLogo).join("")}`, `Your next series' first game: you play ${waiting.join(" or ")}`)
+        : tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`)) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}${desk}</div>`;
   }
   function scopeTools(lock) {
     if (scope() === "next") {
@@ -886,18 +892,19 @@
       + (risk.part ? cell("Most at risk", esc(risk.part), Number.isFinite(part) ? `${part.toFixed(1)}× a typical player's risk there` : "") : "")
       + (risk.current ? cell("Out now", esc(risk.current), "His current injury") : "");
   }
-  // Your own team's page (team-floor.js) writes its own cells once an answer is in.
-  const floor = () => !foreign && globalThis.TeamFloor ? globalThis.TeamFloor : null;
+  // Your page and another team's (team-floor.js) write their own cells once an answer is in.
+  const floor = () => globalThis.TeamFloor || null;
+  const side = () => foreign ? "away" : "home";
   function fillInjuryRisk() {
     if (!current().includes("injury")) return;
-    if (floor()) { loadInjuryRisk().then(() => floor()?.fill("injury")); return; }
+    if (floor()) { const whose = side(); loadInjuryRisk().then(() => floor()?.fill("injury", whose)); return; }
     loadInjuryRisk().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="injury"]').forEach((line) => {
       line.innerHTML = injuryRiskLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
     }));
   }
   function fillOutlook() {
     if (!current().includes("outlook")) return;
-    if (floor()) { loadForecast().then(() => floor()?.fill("outlook")); return; }
+    if (floor()) { const whose = side(); loadForecast().then(() => floor()?.fill("outlook", whose)); return; }
     loadForecast().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="outlook"]').forEach((line) => {
       line.innerHTML = outlookLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
     }));
@@ -935,10 +942,38 @@
   function openPayroll() {
     const dash = state.data.dashboard || {}, rows = rosterNow(), seasons = contractSeasons(rows).slice(0, 4);
     if (!rows.length) return;
+    globalThis.KeepBoth?.reset();   // a newly opened window has nothing ticked (pass 11)
     state.modal = {kind: "teamPayroll", title: "Payroll", subtitle: "", flyFrom: ".depth-payroll-open",
       body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}${globalThis.PayrollRoom ? "<div data-payroll-room></div>" : ""}</div>`};
     renderModal();
     standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
+  }
+
+  // The Payroll window's chart with ticked next deals in it (keep-both.js, pass 11): the same chart, each player's
+  // salaries from his new deal's first season replaced, and the season totals moved by the difference.
+  function payrollWith(deals) {
+    const holder = els.modalRoot?.querySelector(".depth-payroll");
+    const old = holder?.querySelector(":scope > .salary-horizon-chart");
+    if (!old) return;
+    const dash = state.data.dashboard || {}, rows = rosterNow().map((row) => ({...row})), seasons = contractSeasons(rows).slice(0, 4);
+    const capByYear = Object.fromEntries(Object.entries(dash.cap_by_year || {}).map(([season, cap]) => [season, {...cap}]));
+    (deals || []).forEach((deal) => {
+      let row = rows.find((r) => String(r.id || r.player_id) === String(deal.player_id));
+      if (!row) { row = {id: deal.player_id, name: deal.name, salary_by_year: {}}; rows.push(row); }
+      const paid = {...(row.salary_by_year || {})}, options = {...(row.option_by_year || {})};
+      const next = Object.fromEntries((deal.seasons || []).map((s) => [s.season, s]));
+      seasons.filter((season) => season >= deal.start_season).forEach((season) => {
+        const now = Number(next[season]?.salary_millions || 0), was = Number(paid[season] || 0);
+        paid[season] = now;
+        if (next[season]?.option) options[season] = next[season].option === "Player option" ? "player_option" : "team_option";
+        else delete options[season];
+        if (Number(capByYear[season]?.salary_total_millions) >= 0) capByYear[season].salary_total_millions = Number(capByYear[season].salary_total_millions) + now - was;
+      });
+      Object.assign(row, {salary_by_year: paid, option_by_year: options});
+    });
+    old.outerHTML = summaryContractChart(rows, seasons, {...dash, cap_by_year: capByYear});
+    (deals || []).forEach((deal) => holder.querySelectorAll(`.salary-segment[data-player-id="${CSS.escape(String(deal.player_id))}"]`)
+      .forEach((block) => block.classList.add("is-new")));
   }
 
   // Each line carries its name: with two or more ticked the cell reads as labelled rows (home-pass.css).
@@ -1300,6 +1335,9 @@
     fitBar: () => globalThis.FitMap ? `<div class="pf-bar fx-bar" data-pf-bar${fitOn() ? "" : " hidden"}>${fitOn() ? fitBarHtml() : ""}</div>` : "", movesBar,
     refresh: () => refresh(),
   };
+  // Another team's page (team-floor.js): the same pieces with none of your moves or fit, and its own sorting.
+  const awayKit = {...floorKit, fitClass: () => "", move: () => ({}), decisionWord: () => "", coachButton: () => "", scopeBar: () => "", ruleControls: () => "",
+    fitBar: () => "", movesBar: () => "", refresh: () => foreign?.redraw?.(), sortGet: () => foreign?.sortGet?.(), sortSet: (value) => foreign?.sortSet?.(value)};
   function markup(rows, editable = false) {
     if (!rows?.length) return `<div class="empty">No roster loaded.</div>`;
     const seasons = contractSeasons(rows);
@@ -1342,6 +1380,10 @@
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
+    if (floor() && foreign) {
+      return floor().markup({foreign: true, title: foreign.title || "Roster", team: foreign.team || "", starters, bench, missing, seasons, editable: false, slidable: false, shown, offered: offered(),
+        pending: false, moves: false, cutdown: false, fit: false, coaching: false, twoWays: [], decisions: [], candidates: [], flags: ""}, awayKit);
+    }
     if (floor()) {
       const open = Math.max(0, Number(room()?.roster?.two_way_limit || 3) - twoWays.length);
       return floor().markup({starters, bench, missing, seasons, editable, slidable, shown, offered: offered(), pending: pending(), moves: movesOpen(), cutdown: Boolean(cutdownOpen()),
@@ -2078,7 +2120,7 @@
       // the press is on a slider, a box or a contract figure: it acts on this click, and sliding the strip now would
       // move it out from under the pointer and lose the click (pass 1, Dec 13). A name's first click only takes the
       // wheel (the Dec 7 rule, restored Dec 13), so its press lines the screen up. Same list as card-pages.js DIRECT.
-      const control = event.target.closest?.("input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal");
+      const control = event.target.closest?.("input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal, [data-fa-edge] button, [data-fa-renounce]");
       // The header, the tabs and the footers outside the scrolling part act on their own first press, so they never slide
       // the strip on the press either (Pass 3). Under the veil the scrolling part ignores the pointer, so the press
       // lands on the chart: it is in the body when the point is inside the body's box.
@@ -2325,6 +2367,6 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({chartLeft, activate: () => (activateImpl ? activateImpl() : false), roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
+  globalThis.HomeDepth = Object.freeze({chartLeft, activate: () => (activateImpl ? activateImpl() : false), roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, payrollWith, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
     mergeSlice, live, whenSaved, inOrder, setSaving, shareMinutes, wholeMinutes, scope, save});
 })();

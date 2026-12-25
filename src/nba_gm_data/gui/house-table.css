@@ -141,7 +141,7 @@ body.unified-terminal-ui [data-house-table] :is(.season-mini-rating > i, .season
   max-width: var(--house-bar-width);
   overflow: hidden;
 }
-body.unified-terminal-ui [data-house-table] .season-staff-grade { grid-template-columns: 22px var(--house-bar-width) !important; justify-content: center; }
+body.unified-terminal-ui [data-house-table] .season-staff-grade { grid-template-columns: 42px var(--house-bar-width) !important; justify-content: center; }
 body.unified-terminal-ui [data-house-table="opponent"] .season-mini-rating { grid-template-columns: 18px var(--house-bar-width) !important; gap: 0 !important; }
 body.unified-terminal-ui .season-opponent-panel .season-opponent-header-rating > i {
   background-color: var(--house-bar-track) !important;

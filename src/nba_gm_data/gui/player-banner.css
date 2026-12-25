@@ -30,9 +30,9 @@ body.unified-terminal-ui .pb-trophy.pb-honor .pb-core { fill: rgba(0, 0, 0, .45)
 
 /* ---------- Injury: the game's red cross, then what he is out with and when he is back. */
 body.unified-terminal-ui .approved-profile-name > p.pb-injury { display: flex !important; align-items: baseline; gap: 6px; margin: 0 !important; color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.25 var(--gm-font) !important; white-space: nowrap; overflow: visible; }
-body.unified-terminal-ui .approved-profile-name > p.pb-injury > span:last-child { flex: 0 0 auto; font: inherit; color: inherit; }
+body.unified-terminal-ui .approved-profile-name > p.pb-injury > span:last-child { flex: 0 1 auto; min-width: 0; font: inherit; color: inherit; }
 /* The player page greys every name-block line; the injury line stays red, like the game's other injury marks. */
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name > p.pb-injury { color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.25 var(--gm-font) !important; white-space: nowrap !important; max-width: 100%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name > p.pb-injury { color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.25 var(--gm-font) !important; white-space: normal !important; max-width: 100%; }
 html[data-glass="clear"] body.unified-terminal-ui .approved-profile-name > p.pb-injury,
 html[data-glass="clear"][data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name > p.pb-injury { color: #ffc6c6 !important; }
 

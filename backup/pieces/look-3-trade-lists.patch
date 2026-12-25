@@ -1,0 +1,764 @@
+diff --git a/docs/UI_STYLE_GUIDE.md b/docs/UI_STYLE_GUIDE.md
+index e369e01b..a0a50448 100644
+--- a/docs/UI_STYLE_GUIDE.md
++++ b/docs/UI_STYLE_GUIDE.md
+@@ -420,6 +420,7 @@ its sections share the page's width and height. The rules live in `gui/full-page
+ - Four Factors on every deal, in place of depth, spacing and the like. The assistant is only in the Builder.
+ - Finder: rows to browse, cards to study one deal. Deals stand under what they cost you. A pocketed deal leaves the list. No assistant advice there.
+ - Why a deal is refused stands in the team's tab; what would fix it stands beside Make offer.
++- Block and Wants are tabs of the same page (2026-12-24, built by these rules; the user has not seen them yet). Block: one sortable table with a tick box per player and pick, "Find" on what is listed; other teams' blocks in the same table. Wants: rows in order of priority, the form in a panel on the right.
+ 
+ ## Contract talks (user, 2026-12-23, chosen in Palate; replaces the older talks rules for the page's look)
+ 
+diff --git a/docs/agents/tasks/palate-trade-lists.md b/docs/agents/tasks/palate-trade-lists.md
+new file mode 100644
+index 00000000..d02e432c
+--- /dev/null
++++ b/docs/agents/tasks/palate-trade-lists.md
+@@ -0,0 +1,22 @@
++# PALATE-TRADE-LISTS
++
++Progress: 6/6 - checked and handed over as a patch on `day-all-4.patch`, the Trade Finder and the contract talks; nothing merged. The user sees it first.
++
++**Ask:** the user, the night of Dec 24: "The trade block and wants", in the design buddy's look. No approved picture, so the Trade Room's rules decide and nothing of the older windows is left out.
++
++**How it is built**
++- `trade-desk-lists.js` (new): two views in the Trade Room, `block` and `wants`, and `TradeDesk.openList(kind)`. The sidebar and every other way in still call `HomeDesk.openTool`, which asks `openList` first (one line) and draws the older window when the room can't open.
++- The block uses the Finder's table (`trade-desk-deals.js`), columns and tick boxes. Saves go to `set_team_block` as before.
++- Wants read and save through `team-wants.js`. `openWantEditor` is split: `prepareWantEditor` fills the draft, the older form or the new panel draws it.
++- `state.tradeListOpen` says which of the two is open; `trade-offer.js`, `trade-pocket.js` and `app-trades.js` clear it.
++- A team's page opened from the room now covers it (`trade-desk-frame.css`).
++
++**Decided here, worth the user's eye**
++- They are tabs of the Trade Room, not windows of their own.
++- A tick box in front of each row replaces the Add and On block buttons.
++- Ratings (OFF and DEF) are always shown, so that box is gone; the rest are columns, not a line under each player. Height and Injury risk are new here (the Finder has them).
++- "Recommended" on the block names each player's reasons in one line.
++- The want form is a panel on the right; the list stays in view.
++- The payroll chart stays beside the block and is hidden on Wants.
++
++**Tests:** `tests/trade_desk_lists.test.cjs`, plus the older `team_wants`, `team_block_quick_pass4` and `trade_desk_*`.
+diff --git a/src/nba_gm_data/gui/app-trades.js b/src/nba_gm_data/gui/app-trades.js
+index 08383099..27c5cd77 100644
+--- a/src/nba_gm_data/gui/app-trades.js
++++ b/src/nba_gm_data/gui/app-trades.js
+@@ -278,6 +278,7 @@ async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {
+   state.tradeMarketOpen = Boolean(options.market);
+   state.tradePocketOpen = Boolean(options.pocket);
+   state.tradeOffersOpen = Boolean(options.offers);   // the Offers tab of trade-desk.js
++  state.tradeListOpen = options.list || "";   // its Block and Wants tabs (trade-desk-lists.js)
+   // PASS61-DESK: a conversation opens here through TradeOffer.open (trade-offer.js: options.nego, its deal put in the
+   // tiles by options.prepare once the rosters are in). It stays with the Builder until another deal is started here.
+   const keptNego = !options.nego && !options.targetTeam && !options.targetPlayerId && !options.targetPickId && state.tradeNego?.save === state.currentSave ? state.tradeNego : null;
+@@ -434,6 +435,7 @@ async function loadTradeRoomAssets() {
+ }
+ 
+ async function switchTradeWorkspace(tab) {
++  if (state.tradeListOpen) { state.tradeListOpen = ""; if (tab === state.tradeTab) return renderTradeRoom(); }
+   if (state.tradeOffersOpen) { state.tradeOffersOpen = false; if (tab === state.tradeTab) return renderTradeRoom(); }   // the Offers tab of trade-desk.js
+   if (tab === state.tradeTab) return;
+   const loadedPartner = state.tradePartner;
+diff --git a/src/nba_gm_data/gui/home-desk.js b/src/nba_gm_data/gui/home-desk.js
+index 3be0726c..2c721249 100644
+--- a/src/nba_gm_data/gui/home-desk.js
++++ b/src/nba_gm_data/gui/home-desk.js
+@@ -350,6 +350,7 @@
+   async function openTool(kind, {fly = `.pages-tool[data-pages-tool="${kind}"]`} = {}) {
+     if (!TOOLS[kind] || !state.currentSave) return;
+     try {
++      if (await globalThis.TradeDesk?.openList?.(kind)) return;   // a tab of the Trade Room (trade-desk-lists.js)
+       if (kind === "wants") state.wantsTeam = userTeam();
+       drawTool(kind, fly);
+       if (!payload() && typeof loadAssetsDesktop === "function") {
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index d4ac4381..d95ceece 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -37,7 +37,7 @@
+     <link rel="stylesheet" href="/trade-market.css?v=polish-d28" />
+     <link rel="stylesheet" href="/player-page.css?v=p6-polish3" />
+     <link rel="stylesheet" href="/player-strip.css?v=tk2">
+-    <link rel="stylesheet" href="/trade-desk-frame.css?v=desk1">
++    <link rel="stylesheet" href="/trade-desk-frame.css?v=list8">
+     <link rel="stylesheet" href="/team-floor.css?v=floor3">
+     <link rel="stylesheet" href="/player-compare.css?v=uin1211162023" />
+     <link rel="stylesheet" href="/player-banner.css?v=honors1212-87g" />
+@@ -227,7 +227,7 @@
+     <script src="/team-page.js?v=day1" defer></script>
+     <script src="/team-identity.js?v=day5" defer></script>
+     <script src="/home-motion.js?v=pass3-c12" defer></script>
+-    <script src="/home-desk.js?v=day2" defer></script>
++    <script src="/home-desk.js?v=list8" defer></script>
+     <script src="/player-banner.js?v=honors1212b-p2" defer></script>
+     <script src="/honor-moment.js?v=honors1212" defer></script>
+     <script src="/prospect-comps.js?v=pcomps1211b" defer></script>
+@@ -271,17 +271,18 @@
+     <script src="/app-free-agency.js?v=pass16-4" defer></script>
+     <script src="/app-cutdown.js?v=pass4-k1" defer></script>
+     <script src="/app-phase-actions.js?v=notes1211-day1" defer></script>
+-    <script src="/app-trades.js?v=find2" defer></script>
++    <script src="/app-trades.js?v=list8" defer></script>
+     <script src="/trade-talks.js?v=desk1" defer></script>
+-    <script src="/trade-offer.js?v=desk1" defer></script>
++    <script src="/trade-offer.js?v=list8" defer></script>
+     <script src="/trade-help.js?v=p62a" defer></script>
+-    <script src="/trade-pocket.js?v=desk1" defer></script>
++    <script src="/trade-pocket.js?v=list8" defer></script>
+     <script src="/trade-fresh.js?v=desk1" defer></script>
+-    <script src="/trade-desk.js?v=find2" defer></script>
+-    <script src="/trade-desk-deals.js?v=find2" defer></script>
+-    <script src="/trade-desk-offers.js?v=find2" defer></script>
+-    <script src="/trade-desk-build.js?v=find2" defer></script>
+-    <script src="/trade-desk-find.js?v=find2" defer></script>
++    <script src="/trade-desk.js?v=list8" defer></script>
++    <script src="/trade-desk-deals.js?v=list8" defer></script>
++    <script src="/trade-desk-offers.js?v=list8" defer></script>
++    <script src="/trade-desk-build.js?v=list8" defer></script>
++    <script src="/trade-desk-find.js?v=list8" defer></script>
++    <script src="/trade-desk-lists.js?v=list8" defer></script>
+     <script src="/app-clipboard.js?v=day2" defer></script>
+     <script src="/app-player-card.js?v=day3" defer></script>
+     <script src="/player-compare.js?v=compare-pick-1206" defer></script>
+@@ -303,7 +304,7 @@
+     <script src="/app-trade-tiles.js?v=pass16-1" defer></script>
+     <script src="/app-helpers.js?v=day1" defer></script>
+     <script src="/assets-desktop.js?v=day1" defer></script>
+-    <script src="/team-wants.js?v=p6i8" defer></script>
++    <script src="/team-wants.js?v=list8" defer></script>
+     <script src="/ui-polish.js?v=polish-d28" defer></script>
+     <script src="/glass-select.js?v=pass3-c1" defer></script>
+     <link rel="stylesheet" href="/team-wants.css?v=p6w2">
+diff --git a/src/nba_gm_data/gui/team-wants.js b/src/nba_gm_data/gui/team-wants.js
+index 8935d029..29d2adbc 100644
+--- a/src/nba_gm_data/gui/team-wants.js
++++ b/src/nba_gm_data/gui/team-wants.js
+@@ -61,6 +61,7 @@ function wantsEverywhere(fn) {
+ 
+ function showWantsNow() {
+   wantsEverywhere(surface=>redrawWants(surface,surface._wantsAssets));
++  globalThis.TradeDesk?.redraw?.();   // the Wants tab of the Trade Room
+ }
+ 
+ // What the other screens that carry your wants (the assets list, the Trade Room's strip) should show.
+@@ -187,15 +188,20 @@ function wantPreset(kind, payload) {
+   return base;
+ }
+ 
+-async function openWantEditor(index=null) {
++// The want to edit, on the newest saved list. The Trade Room's Wants tab draws its own form from it.
++async function prepareWantEditor(index=null) {
+   const save=state.currentSave;
+   // A remove or a move still waiting to be sent goes first (review, Dec 15: the editor read the old list).
+   if(wantsSaver.latest){clearTimeout(wantsSaver.timer);runWantsSave();}
+   if(wantsSaver.running)await wantsSaver.running.catch(()=>{});
+   const payload=await readTeamWants(userTeam());
+-  if(!payload || save!==state.currentSave)return;
+-  state.wantEditor={payload,index,draft:structuredClone(index===null?wantPreset('player',payload):payload.entries[index])};
+-  renderWantEditor();
++  if(!payload || save!==state.currentSave)return false;
++  state.wantEditor={save,payload,index,draft:structuredClone(index===null?wantPreset('player',payload):payload.entries[index])};
++  return true;
++}
++
++async function openWantEditor(index=null) {
++  if(await prepareWantEditor(index))renderWantEditor();
+ }
+ 
+ function renderWantEditor() {
+diff --git a/src/nba_gm_data/gui/trade-desk-deals.js b/src/nba_gm_data/gui/trade-desk-deals.js
+index adaa27fe..87729ae9 100644
+--- a/src/nba_gm_data/gui/trade-desk-deals.js
++++ b/src/nba_gm_data/gui/trade-desk-deals.js
+@@ -35,6 +35,7 @@
+       ...(shown.has("ratings") ? [["ovr", "OVR", "52px"], ["off", "OFF", "44px"], ["def", "DEF", "44px"]] : []),
+       ...(shown.has("outlook") ? [...seasons().slice(1).map((s, i) => [`n${i + 1}`, shortSeason(s), "50px"]), ["ceil", "Ceiling", "54px"]] : []),
+       ...(shown.has("contract") ? [["con", "Contract", `${O.con || 116}px`]] : []),
++      ...(shown.has("minutes") ? [["mpg", "MPG", "42px"]] : []),   // the block only: the minutes he plays now, projected before his first game
+       ...(shown.has("stats") ? [["min", "MIN", "40px"], ["pts", "PTS", "40px"], ["reb", "REB", "38px"], ["ast", "AST", "38px"], ["fg", "FG%", "42px"], ["tp", "3P%", "42px"], ["ts", "TS%", "42px"]] : []),
+       ...(shown.has("roles") ? [["orole", "Offense role", "136px"], ["drole", "Defense role", "120px"]] : []), ...(shown.has("risk") ? [["risk", "Injury risk", "74px"]] : []), ["val", "Value", "58px"]];
+     // One piece of a deal on its line. `lead` stands before the name and `extra` after it (the Finder's own list).
+@@ -45,7 +46,7 @@
+       }
+       const s = line(a), path = outlook(a), sum = outlookSummary(a), was = (i) => num(path[i]?.overall);
+       const cell = {pos: esc(a.position || "—"), age: a.age == null ? "—" : Math.floor(a.age), ht: esc(a.height || "—"), ovr: rating(overall(a)), off: one(offdef(a, "offense")), def: one(offdef(a, "defense")), con: `<span title="${esc(contractTitle(a))}">${esc(contract(a))}${optionYears(a)}</span>`, val: one(a.trade_value),
+-        min: s.gp === 0 ? "—" : one(s.min), pts: one(s.gp === 0 ? null : s.pts), reb: one(s.gp === 0 ? null : s.reb), ast: one(s.gp === 0 ? null : s.ast), fg: one(s.fg), tp: one(s.tp), ts: one(s.ts), ceil: rating(sum?.high), orole: esc(role(a.primary_off_role) || "—"), drole: esc(role(a.primary_def_role) || "—"), risk: one(a.health_risk)};
++        mpg: num(a.minutes_projection ?? a.mpg) > 0 ? num(a.minutes_projection ?? a.mpg).toFixed(0) : "—", min: s.gp === 0 ? "—" : one(s.min), pts: one(s.gp === 0 ? null : s.pts), reb: one(s.gp === 0 ? null : s.reb), ast: one(s.gp === 0 ? null : s.ast), fg: one(s.fg), tp: one(s.tp), ts: one(s.ts), ceil: rating(sum?.high), orole: esc(role(a.primary_off_role) || "—"), drole: esc(role(a.primary_def_role) || "—"), risk: one(a.health_risk)};
+       [1, 2, 3].forEach((i) => { const v = was(i), p = was(i - 1), d = v === null || p === null ? 0 : v - p; cell[`n${i}`] = v === null ? "—" : `<span class="gr ${d > .15 ? "up" : d < -.15 ? "dn" : ""}">${rating(v)}</span>`; });
+       return `<div class="rw ${cls}" ${attrs}>${lead}${COLS().map(([k]) => (k === "name" ? `<span class="nm">${face(a)}<button data-act="card" data-id="${esc(idOf(a))}" class="${hurt(a) ? "hu" : ""}">${esc(a.name || a.label)}</button>${cross(a)}${extra}</span>` : `<span class="${k}">${cell[k]}</span>`)).join("")}</div>`;
+     }
+@@ -163,15 +164,15 @@
+     const ticks = () => `<span class="tk2">${src.groups.map(([id, name]) => `<label><input type="checkbox" data-group="${id}" ${shown.has(id) ? "checked" : ""}> ${name}</label>`).join("")}</span>`;
+     // The contract column is as wide as the longest contract on the page.
+     const fitContracts = (assets) => { O.con = Math.max(116, ...assets.filter((a) => a.kind === "player").map((a) => contract(a).length * 7.1 + (optionYears(a) ? 30 : 6))); };
+-    const widths = (box, lead = "") => {
+-      const size = (w) => Number(/\d+/.exec(w)[0]), edge = (lead ? 44 : 80) + 4, sum = (list) => list.reduce((n, w) => n + size(w), 0) + edge;
++    const widths = (box, lead = "", tail = 0) => {   // tail: a last cell of this width (the block's Find)
++      const size = (w) => Number(/\d+/.exec(w)[0]), edge = (lead ? 44 : 80) + 4 + tail, sum = (list) => list.reduce((n, w) => n + size(w), 0) + edge;
+       let cols = COLS().map(([, , w]) => w);
+       // A small window: narrower columns first, two-part contracts on two lines; only then a list that slides.
+-      const tight = sum(cols) > box.clientWidth + 1, rest = COLS().slice(1).map(([k, , w]) => (k === "con" ? 116 : size(w))), fit = clamp((box.clientWidth - edge - 206) / rest.reduce((n, w) => n + w, 0), .85, 1);
++      const tight = sum(cols) > box.clientWidth + 1, rest = COLS().slice(1).map(([k, , w]) => (k === "con" ? 116 : size(w))), fit = clamp((box.clientWidth - edge - 206) / rest.reduce((n, w) => n + w, 0), tail ? .81 : .85, 1);
+       if (tight) cols = ["minmax(206px,1fr)", ...rest.map((w) => `${Math.floor(w * fit)}px`)];
+       const need = sum(cols);
+       box.classList.toggle("tight", tight);
+-      box.style.setProperty("--c", `${lead}${cols.join(" ")}`);
++      box.style.setProperty("--c", `${lead}${cols.join(" ")}${tail ? ` ${tail}px` : ""}`);
+       box.style.setProperty("--w", `${need}px`);
+       box.classList.toggle("wide", !O.open && need > box.clientWidth + 1);
+     };
+diff --git a/src/nba_gm_data/gui/trade-desk-find.js b/src/nba_gm_data/gui/trade-desk-find.js
+index 73b5bdec..00c689ed 100644
+--- a/src/nba_gm_data/gui/trade-desk-find.js
++++ b/src/nba_gm_data/gui/trade-desk-find.js
+@@ -240,7 +240,7 @@
+     box.dataset.who = who;
+   }
+   const sum = (list) => list.reduce((n, a) => n + (num(a.trade_value) || 0), 0);
+-  D.views.finder = {...L.view, draw, count,
++  D.views.finder = {...L.view, draw, count, search,
+     legs: () => (picking() ? (chosen().length ? [getting() ? {from: team(), to: me(), assets: chosen()} : {from: me(), to: team(), assets: chosen()}] : []) : L.view.legs()),
+     // The open deal's value, side against side, along the bottom.
+     foot() {
+diff --git a/src/nba_gm_data/gui/trade-desk-frame.css b/src/nba_gm_data/gui/trade-desk-frame.css
+index 431683b9..3530f6e6 100644
+--- a/src/nba_gm_data/gui/trade-desk-frame.css
++++ b/src/nba_gm_data/gui/trade-desk-frame.css
+@@ -5,6 +5,8 @@ html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-sh
+ html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-head { position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+ html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot .modal-shell:has(#tradeDesk) > .modal-body { position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; background: transparent !important; }
+ #tradeDesk { position: absolute; inset: 0; display: block; }
++/* A team's page opened from the room covers it; the room waits underneath, as other pop-ups do (team-page.css). */
++body.team-page-over #tradeDesk { visibility: hidden; }
+ #tradeDesk > .tdk-old { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+ html body.unified-terminal-ui #modalRoot#modalRoot#modalRoot#modalRoot #tradeDesk > .tdk-old .trade-room-mode { display: none !important; }
+ #tradeDesk > .tdk-old > #tradeBody { flex: 1 1 auto; min-height: 0; }
+diff --git a/src/nba_gm_data/gui/trade-desk-lists.js b/src/nba_gm_data/gui/trade-desk-lists.js
+new file mode 100644
+index 00000000..e6f14be2
+--- /dev/null
++++ b/src/nba_gm_data/gui/trade-desk-lists.js
+@@ -0,0 +1,287 @@
++/* trade-desk-lists.js: Trade block and Trade wants as two tabs of the Trade Room (frame in trade-desk.js, the table in
++   trade-desk-deals.js). Everything the two older windows did (home-desk.js, team-wants.js) is here in the room's look.
++
++   It draws and never decides: who a front office would list, what a want means and what may be saved are the server's
++   (set_team_block, set_team_wants) and team-wants.js's. The older windows are still used when the room can't open. */
++(() => {
++  "use strict";
++  const TD = globalThis.TradeDesk;
++  if (!TD?.deals) return;
++  const {D, kit} = TD;
++  const {call, st, esc, num, me, label, idOf, fail, handle, logo, face, last, contract, optionYears, ties, holdMark, offdef, overall, outlook, outlookSummary, askOutlook, line, role, seasons, set} = kit;
++  const ROOM = 6, TOP = 12;
++  const team6 = () => (st().teams || []).map((t) => t.abbrev).filter((t) => t && t !== me()).sort();
++  const steps = (list, at, by) => list[(Math.max(0, list.indexOf(at)) + by + list.length) % list.length];
++  const pickTeam = (stops, at, key, none) => `<span class="wt2"><button data-act="${key}step" data-by="-1" aria-label="Previous team">‹</button><span class="sel">${at ? logo(at) : ""}<b>${esc(at || none)}</b><select data-${key}team aria-label="Team">${stops.map((t) => `<option value="${esc(t)}" ${t === at ? "selected" : ""}>${esc(t || none)}</option>`).join("")}</select></span><button data-act="${key}step" data-by="1" aria-label="Next team">›</button></span>`;
++  const teamPage = (t) => `<button class="ln" data-act="teampage" data-team="${esc(t)}">Team page</button>`;
++
++  // ------------------------------------------------------------------ the block
++  const B = {sort: "val", dir: -1, others: false, team: "", rec: null, turn: 0, sure: null, busy: false};
++  const desk = () => { const d = st().data?.assetsDesktop?.payload; return d && label(d.team) === me() ? d : null; };
++  const mine = () => { const d = st().data?.tradeUser; return d?.assets && label(d.team) === me() ? d : desk(); };
++  const listed = (d) => new Set([...(d?.team_block_player_ids || []), ...(d?.team_block_pick_ids || [])].map(String));
++  const L = TD.deals({key: "trade-desk-block-columns", groups: [["outlook", "Outlook"], ["contract", "Contract"], ["minutes", "Minutes"], ["stats", "Stats"], ["roles", "Roles"], ["risk", "Injury risk"]], shown: ["ratings", "outlook", "contract", "stats"], id: idOf, items: () => [], read: (x) => x, empty: () => "", round: (a) => `R${Number(a.round) === 2 ? 2 : 1}`});
++  const played = (k) => (a) => { const s = line(a); return s.gp === 0 ? null : s[k]; };
++  const inches = (a) => { const m = /(\d+)\D+(\d+)?/.exec(a.height || ""); return m ? Number(m[1]) * 12 + Number(m[2] || 0) : null; };
++  const READ = {name: (a) => last(a.name), pos: (a) => { const i = ["PG", "SG", "SF", "PF", "C"].indexOf(String(a.position || "").split(/[/-]/)[0]); return i < 0 ? null : i; }, age: (a) => num(a.age), ht: inches, ovr: overall, off: (a) => offdef(a, "offense"), def: (a) => offdef(a, "defense"),
++    n1: (a) => num(outlook(a)[1]?.overall), n2: (a) => num(outlook(a)[2]?.overall), n3: (a) => num(outlook(a)[3]?.overall), ceil: (a) => num(outlookSummary(a)?.high), con: (a) => num(a.salary_by_year?.[seasons()[0]]),
++    mpg: (a) => num(a.minutes_projection ?? a.mpg), min: played("min"), pts: played("pts"), reb: played("reb"), ast: played("ast"), fg: played("fg"), tp: played("tp"), ts: played("ts"), orole: (a) => role(a.primary_off_role), drole: (a) => role(a.primary_def_role), risk: (a) => num(a.health_risk), val: (a) => num(a.trade_value)};
++  function sorted(rows) {
++    const by = READ[B.sort] || READ.val, gone = (v) => v === null || v === "" || v === undefined;
++    return rows.map((a) => ({a, v: by(a)})).sort((x, y) => (gone(x.v) || gone(y.v) ? gone(x.v) - gone(y.v) : (typeof x.v === "string" ? x.v.localeCompare(y.v) : x.v - y.v) * B.dir) || (num(y.a.trade_value) || 0) - (num(x.a.trade_value) || 0)).map((x) => x.a);
++  }
++  const head = (name) => `<div class="hr rh"><span></span>${L.cols().map(([k, text]) => `<button class="${k === "name" ? "nm" : k} ${B.sort === k ? "on" : ""}" data-act="bsort" data-key="${k}">${k === "name" ? name : text}${B.sort === k ? `<u>${B.dir < 0 ? "▼" : "▲"}</u>` : ""}</button>`).join("")}<span class="fd2"></span></div>`;
++  const plain = (name) => `<div class="hr rh two"><span></span><span class="nm">${name}</span></div>`;
++  const find = (a, kind, team) => `<button class="el fd" data-act="bfind" data-kind="${kind}" data-id="${esc(idOf(a))}" data-team="${esc(team)}" title="Find trades for ${esc(a.name || a.label || "this pick")}">Find</button>`;
++  // A row with one more cell at its end (Find), so the names keep their column.
++  const withEnd = (html, end) => html.replace(/<\/div>$/, `<span class="fd2">${end}</span></div>`);
++
++  function ownList(d) {
++    const on = listed(d), full = on.size >= ROOM, tick = (id, name) => `<i class="bx2" role="checkbox" aria-checked="${on.has(id)}" ${full && !on.has(id) ? `aria-disabled="true"` : ""} tabindex="0" aria-label="${esc(name)} on your block"></i>`;
++    const row = (a, kind) => {
++      const id = idOf(a), name = a.name || a.label || "", off = full && !on.has(id);
++      return withEnd(L.row(a, {}, {lead: tick(id, name), extra: kind === "player" ? `${ties(a)}${holdMark(a)}` : "", cls: `${on.has(id) ? "sel" : ""} ${off ? "ice" : ""}`, attrs: `data-act="block" data-kind="${kind}" data-id="${esc(id)}" ${off ? `title="Your block holds ${ROOM}"` : ""}`}), on.has(id) ? find(a, kind, me()) : "");
++    };
++    const people = d.assets.filter((a) => a.kind === "player"), picks = [...(d.picks || [])].sort((a, b) => (num(b.trade_value) || 0) - (num(a.trade_value) || 0));
++    return `<div class="ros">${head("Players")}${sorted(people).map((a) => row(a, "player")).join("") || `<p class="none">Nobody on the roster.</p>`}${plain("Picks")}${picks.map((a) => row({...a, kind: a.kind || "pick"}, "pick")).join("") || `<p class="none">No picks you can trade.</p>`}</div>`;
++  }
++  // The league's rows name the same things a little differently.
++  const theirs = (d) => (d?.league_block || []).map((r) => ({...r, kind: "player", id: r.player_id}));
++  function otherRows(d) {
++    const all = theirs(d), value = (a, b) => (num(b.trade_value) || 0) - (num(a.trade_value) || 0);
++    return B.team ? all.filter((r) => r.team_abbrev === B.team) : [...all].sort(value).slice(0, TOP);
++  }
++  function otherList(d) {
++    const rows = sorted(otherRows(d));
++    return `<div class="ros">${head("Players")}${rows.map((a) => withEnd(L.row(a, {}, {lead: `<span class="tl" title="${esc(a.team_abbrev)}">${logo(a.team_abbrev)}</span>`, attrs: `data-act="card" data-id="${esc(idOf(a))}"`}), find(a, "player", a.team_abbrev))).join("") || `<p class="none">${B.team ? `${esc(B.team)} has nobody on the block.` : "Nobody is on the block around the league."}</p>`}</div>`;
++  }
++  // Who a front office in your place would list, each with why. Nothing changes until "Use this block".
++  const advice = (d) => { const by = new Map(d.assets.filter((a) => a.kind === "player").map((a) => [idOf(a), a])); return (d.block_recommendation || []).map((r) => ({...r, player: by.get(String(r.player_id))})).filter((r) => r.player).slice(0, ROOM); };
++  function adviceList(d) {
++    const rows = advice(d);
++    if (!rows.length) return `<p class="none">Nobody on your roster stands out as a player to shop right now.</p>`;
++    return `<div class="ros rc"><div class="hr rh two"><span></span><span class="nm">Players</span><span>Pos</span><span>Age</span><span>OVR</span><span>Contract</span><span>Value</span><span class="nm">Why</span></div>${rows.map(({player: a, reasons}) => `<div class="rw ${B.rec.has(idOf(a)) ? "sel" : ""}" data-act="brec" data-id="${esc(idOf(a))}"><i class="bx2" role="checkbox" aria-checked="${B.rec.has(idOf(a))}" tabindex="0" aria-label="${esc(a.name)}"></i><span class="nm">${face(a)}<button data-act="card" data-id="${esc(idOf(a))}">${esc(a.name)}</button></span><span>${esc(a.position || "—")}</span><span>${num(a.age) === null ? "—" : Math.floor(a.age)}</span><span>${kit.rating(overall(a))}</span><span>${esc(contract(a))}${optionYears(a)}</span><span class="val">${kit.one(a.trade_value)}</span><span class="nm wy">${esc((reasons || []).join(". "))}</span></div>`).join("")}</div>`;
++  }
++  function blockBar(d) {
++    const tabs = `<nav class="t2"><button data-act="bview" class="${B.others ? "" : "on"}">Your block</button><button data-act="bview" data-others="1" class="${B.others ? "on" : ""}">Other teams</button></nav>`;
++    if (!d) return `<div class="fb">${tabs}</div>`;
++    if (B.rec) {
++      const now = listed(d), same = !(d.team_block_pick_ids || []).length && now.size === B.rec.size && [...B.rec].every((id) => now.has(id)), rows = advice(d).length;
++      return `<div class="fb"><b class="ttl">Recommended</b><span class="nt3">${!rows ? "" : same ? "This is your block now." : now.size ? "Replaces what is on your block now." : ""}</span><span class="sp8"></span><span class="fe"><button class="ln" data-act="brecoff">${rows ? "Cancel" : "Back"}</button>${rows ? `<button class="bt go sm" data-act="brecuse" ${B.busy ? "disabled" : ""}>Use this block</button>` : ""}</span></div>`;
++    }
++    if (B.others) { const n = otherRows(d).length; return `<div class="fb">${tabs}${pickTeam(["", ...team6()], B.team, "b", "Top of the league")}<span class="nt3">${n} player${n === 1 ? "" : "s"}</span>${B.team ? teamPage(B.team) : ""}<span class="sp8"></span>${L.ticks()}</div>`; }
++    return `<div class="fb">${tabs}<span class="nt3"><b>${listed(d).size}</b> of ${ROOM}</span><span class="sp8"></span>${L.ticks()}${st().simulationRunning ? "" : `<span class="fe"><button class="ln" data-act="brecon">Recommended</button></span>`}</div>`;
++  }
++  // The list changes at once and the save follows. The whole list goes each time, so the newest answer is the one that
++  // counts; a refusal puts the last saved list back and says why.
++  async function saveBlock(players, picks) {
++    const put = (p, k) => [st().data?.tradeUser, desk()].forEach((d) => { if (d && label(d.team) === me()) { d.team_block_player_ids = p; d.team_block_pick_ids = k; } });
++    const d = mine(), save = st().currentSave, turn = ++B.turn;
++    if (B.sure?.save !== save || !B.waiting) B.sure = {save, players: d.team_block_player_ids || [], picks: d.team_block_pick_ids || []};
++    B.waiting = (B.waiting || 0) + 1;
++    put(players, picks);
++    TD.redraw();
++    try {
++      const done = await call("action", "set_team_block", {...call("savePayload"), team: me(), player_ids: players, pick_ids: picks});
++      if (done?.status !== "updated") throw new Error(done?.reason || "Could not update the trade block.");
++      if (save !== st().currentSave) return false;
++      B.sure = {save, players: done.team_block_player_ids, picks: done.team_block_pick_ids};
++      if (turn === B.turn) put(B.sure.players, B.sure.picks);
++      return true;
++    } catch (error) {
++      if (save === st().currentSave && turn === B.turn) put(B.sure.players, B.sure.picks);
++      fail(error);
++      return false;
++    } finally { B.waiting -= 1; TD.redraw(); }
++  }
++  function toggle(kind, id) {
++    const d = mine(), on = listed(d);
++    if (st().simulationRunning || (!on.has(id) && on.size >= ROOM)) return;   // not while days are played, as before
++    const flip = (list) => (on.has(id) ? list.filter((x) => String(x) !== id) : [...list, id]);
++    const players = d.team_block_player_ids || [], picks = d.team_block_pick_ids || [];
++    return saveBlock(kind === "player" ? flip(players) : players, kind === "player" ? picks : flip(picks));
++  }
++  // The Finder with this player or pick in it, searching at once (as the older list's Find did).
++  async function findFor(kind, id, team) {
++    const s = st();
++    Object.assign(s, {tradePartner: team, selectedFrom: [], selectedTo: [], tradeResults: []});
++    await call("openTradeRoomModal", "finder", {targetTeam: team, [kind === "pick" ? "targetPickId" : "targetPlayerId"]: id});
++    if (s.modal?.kind === "tradeRoom" && s.tradeTab === "finder") await D.views.finder.search();
++  }
++  const page = (main, name) => { if (!main.querySelector(`:scope > .ofs[data-of="${name}"]`)) { main._html = ""; main.innerHTML = `<div class="ofs" data-of="${name}"><div class="tp"></div><div class="ls"></div></div>`; } return main.querySelector(".ls"); };
++  const boxKey = (event) => { const box = event.key === " " || event.key === "Enter" ? event.composedPath()[0] : null; if (!box?.matches?.(".bx2")) return false; box.closest("[data-act]").click(); return true; };
++
++  D.views.block = {
++    draw(main) {
++      if (B.save !== st().currentSave) Object.assign(B, {save: st().currentSave, rec: null, team: "", others: false});
++      const box = page(main, "block"), d = mine(), tab = B.rec ? "rec" : B.others ? `o|${B.team}` : "own";
++      set(main.querySelector(".tp"), blockBar(d));
++      const people = !d ? [] : B.others ? otherRows(d) : d.assets.filter((a) => a.kind === "player");
++      askOutlook(people);
++      L.fitContracts(people);
++      L.widths(box, "44px ", 50);
++      const held = D.root.activeElement?.closest?.(".rw")?.dataset.id;
++      const drew = set(box, !d ? `<p class="none wait">Loading your list…</p>` : B.rec ? adviceList(d) : B.others ? otherList(d) : ownList(d));
++      if (drew && held) [...box.querySelectorAll(".rw")].find((n) => n.dataset.id === held)?.querySelector(".bx2")?.focus({preventScroll: true});
++      if (box.dataset.tab !== tab) box.scrollTop = 0;
++      box.dataset.tab = tab;
++    },
++    act(name, b) {
++      if (name === "block") return void toggle(b.dataset.kind, b.dataset.id);
++      if (name === "bfind") return handle(findFor(b.dataset.kind, b.dataset.id, b.dataset.team));
++      if (name === "bview") { B.others = Boolean(b.dataset.others); B.rec = null; }
++      else if (name === "bstep") B.team = steps(["", ...team6()], B.team, Number(b.dataset.by));
++      else if (name === "bsort") { const key = b.dataset.key; B.dir = B.sort === key ? -B.dir : ["name", "pos", "age", "orole", "drole"].includes(key) ? 1 : -1; B.sort = key; }
++      else if (name === "brecon") B.rec = new Set(advice(mine()).map((r) => idOf(r.player)));
++      else if (name === "brecoff") B.rec = null;
++      else if (name === "brec") { const id = b.dataset.id; if (!B.rec.delete(id)) B.rec.add(id); }
++      else if (name === "brecuse") {
++        // The picks you listed yourself stay while they fit beside the players.
++        const ids = [...B.rec], picks = (mine().team_block_pick_ids || []).slice(0, Math.max(0, ROOM - ids.length));
++        B.busy = true;
++        saveBlock(ids, picks).then((ok) => { B.busy = false; if (ok) B.rec = null; TD.redraw(); });
++      }
++      else if (name === "teampage") return void openTeam(b.dataset.team);
++      TD.redraw();
++    },
++    change(event) { if ("bteam" in (event.target.dataset || {})) { B.team = event.target.value; return TD.redraw(); } L.view.change(event); },
++    key(event) { if (event.key === "Escape" && B.rec) { B.rec = null; TD.redraw(); return true; } return boxKey(event); },
++  };
++
++  // ------------------------------------------------------------------ the wants
++  const W = {rec: null, busy: false, reading: "", failed: ""};
++  const whose = () => st().wantsTeam || me();
++  const wants = () => { const r = st().wantsRead; return r?.save === st().currentSave && r.team === whose() ? r.payload : null; };
++  const editing = () => st().wantEditor?.inRoom && st().wantEditor.save === st().currentSave && whose() === me() ? st().wantEditor : null;
++  const say = (w, roster) => String(call("wantDescription", w, roster) || "").replace(/>=/g, "≥").replace(/<=/g, "≤").split(" · ");
++  const terms = (w, roster) => { const [first, ...rest] = say(w, roster); return `<b class="wn2">${esc(first)}</b><span class="wt3">${rest.map((t) => `<i>${esc(t)}</i>`).join("")}</span>`; };
++  function readWants() {
++    const key = `${st().currentSave}|${whose()}`;
++    if (wants() || W.reading === key || W.failed === key) return;
++    W.reading = key;
++    Promise.resolve(call("readTeamWants", whose())).catch((error) => { W.failed = key; fail(error); }).finally(() => { W.reading = ""; TD.redraw(); });
++  }
++  function wantList(p) {
++    const own = whose() === me(), rows = p.entries || [], full = rows.length >= ROOM, ed = editing();
++    const acts = (i) => `<span class="wa2"><button data-act="wmove" data-i="${i}" data-by="-1" aria-label="Move want ${i + 1} up" title="Higher priority" ${i ? "" : "disabled"}>↑</button><button data-act="wmove" data-i="${i}" data-by="1" aria-label="Move want ${i + 1} down" title="Lower priority" ${i < rows.length - 1 ? "" : "disabled"}>↓</button><button class="el" data-act="wedit" data-i="${i}">Edit</button><button class="el" data-act="wdrop" data-i="${i}">Remove</button></span>`;
++    const more = own ? p.recommended || [] : [];
++    return `<div class="ros ws2"><div class="wh2"><b>${own ? "Your wants" : `${esc(whose())} wants`}</b></div>${rows.map((w, i) => `<div class="wr ${w.active === false ? "ice" : ""} ${ed?.index === i ? "sel" : ""}" ${w.reason ? `title="${esc(w.reason)}"` : ""}><span class="wi">${i + 1}</span>${terms(w, p.roster)}${own ? acts(i) : ""}</div>`).join("") || `<p class="none">${own ? "No published wants." : "No current wants."}</p>`}${more.length ? `<div class="wh2"><b>Recommended</b></div>${more.map((w, i) => `<div class="wr"><span class="wi"></span>${terms(w, p.roster)}<span class="wy">${esc(w.reason || "")}</span><span class="wa2"><button class="el" data-act="wadd" data-i="${i}" ${full ? `disabled title="You can publish ${ROOM}"` : ""}>Add</button></span></div>`).join("")}` : ""}</div>`;
++  }
++  // The whole suggested list. Its headlines are the older window's own words.
++  function suggested(p) {
++    const box = document.createElement("template");
++    box.innerHTML = globalThis.HomeDesk?.wantsBody?.(p) || "";
++    const heads = [...box.content.querySelectorAll(".desk-rec-who b")].map((n) => n.textContent);
++    return (p.suggestions || []).map((w, i) => ({w, head: heads[i] || ""}));
++  }
++  function suggestedList(p) {
++    const rows = suggested(p);
++    if (!rows.length) return `<p class="none">No wants to suggest right now.</p>`;
++    return `<div class="ros ws2 rc2">${rows.map(({w, head}, i) => `<div class="wr can ${W.rec.has(i) ? "sel" : ""}" data-act="wrec" data-i="${i}" data-id="${i}"><i class="bx2" role="checkbox" aria-checked="${W.rec.has(i)}" tabindex="0" aria-label="${esc(head)}"></i><b class="wn2">${esc(head)}</b><span class="wt3">${say(w, p.roster).map((t) => `<i>${esc(t)}</i>`).join("")}</span></div>`).join("")}</div>`;
++  }
++  const choice = (name, options, now, attrs) => { const at = options.find(([v]) => String(v) === String(now)); return `<span class="sel ch3"><b>${esc(at ? at[1] : now ?? "")}</b><u aria-hidden="true">⌄</u><select ${attrs} aria-label="${esc(name)}">${options.map(([v, text]) => `<option value="${esc(v)}" ${String(v) === String(now) ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></span>`; };
++  const OPS = [[">=", "≥"], [">", ">"], ["<=", "≤"], ["<", "<"], ["=", "="]];
++  function editor({draft: w, payload: p, index}) {
++    const picks = w.kind === "picks", swap = picks && w.swap, next = Array.from({length: 7}, (_, i) => [i + 1, `Next ${i + 1}`]);
++    const field = (name, html) => `<div class="ef"><span>${name}</span>${html}</div>`, prop = (name, key, options) => field(name, choice(name, options, w[key], `data-wprop="${key}"`));
++    const kinds = [["player", "Player profile"], ["youth", "Young upside"], ["rotation", "Rotation help"], ["upgrade", "Upgrade a player"], ["picks", "Draft capital"], ["swap", "First-round pick swap"], ...(p.recommended || p.suggestions || []).map((r, i) => [`suggestion:${i}`, `Suggested: ${say(r, p.roster).join(", ")}`])];
++    const labels = typeof WANT_LABELS === "object" ? Object.entries(WANT_LABELS) : [], roster = (p.roster || []).map((r) => [r.id, `${r.name}${r.position ? `, ${r.position}` : ""}`]);
++    if (w.kind === "upgrade" && !roster.some(([id]) => id === w.target_player_id)) roster.unshift([w.target_player_id, "Former roster player, inactive"]);
++    const body = picks
++      ? `${swap ? "" : prop("Round", "round", [[1, "Round 1"], [2, "Round 2"]])}${prop("From draft", "from", next)}${prop("Through draft", "through", next)}${swap ? "" : `${prop("Protection", "protection", [["any", "Any"], ["light", "Top-4 or less"], ["unprotected", "Unprotected only"]])}${prop("Quality", "quality", [["any", "Any"], ["premium", "Premium"]])}`}`
++      : `${w.kind === "upgrade" ? prop("Upgrade over", "target_player_id", roster) : ""}${field("Positions", `<span class="ep">${["PG", "SG", "SF", "PF", "C"].map((x) => `<label><input type="checkbox" data-wpos="${x}" ${(w.positions || []).includes(x) ? "checked" : ""}> ${x}</label>`).join("")}</span>`)}
++        ${(w.conditions || []).map((c, i) => `<div class="ec" data-i="${i}">${choice(`Condition ${i + 1}`, labels, c.field, `data-wcond="field" data-i="${i}"`)}${choice(`Condition ${i + 1} comparison`, OPS, c.op, `data-wcond="op" data-i="${i}"`)}<input type="number" step="0.1" value="${esc(c.value ?? "")}" data-wcond="value" data-i="${i}" aria-label="Condition ${i + 1} value"><button class="el" data-act="wcdrop" data-i="${i}" aria-label="Remove condition ${i + 1}">Remove</button></div>`).join("")}<button class="ln" data-act="wcadd" ${(w.conditions || []).length >= 8 ? "disabled" : ""}>Add a condition</button>`;
++    return `<section class="we"><h3>${index === null ? "Add a want" : `Edit want ${index + 1}`}</h3><div class="es">${field("Looking for", choice("Looking for", kinds, swap ? "swap" : w.kind, "data-wkind"))}${body}</div><p class="er" role="alert"></p><div class="eb"><button class="ln" data-act="wcancel">Cancel</button><button class="bt go" data-act="wpublish">Publish</button></div></section>`;
++  }
++  function wantBar(p) {
++    const own = whose() === me(), n = (p?.entries || []).length;
++    if (W.rec) return `<div class="fb"><b class="ttl">Recommended</b><span class="nt3">${n && p?.suggestions?.length ? "Replaces the wants you have published." : ""}</span><span class="sp8"></span><span class="fe"><button class="ln" data-act="wrecoff">${p?.suggestions?.length ? "Cancel" : "Back"}</button>${p?.suggestions?.length ? `<button class="bt go sm" data-act="wrecuse" ${W.busy ? "disabled" : ""}>Use these wants</button>` : ""}</span></div>`;
++    return `<div class="fb">${pickTeam([me(), ...team6()], whose(), "w", "")}${own ? `<span class="nt3"><b>${n}</b> of ${ROOM}</span>` : teamPage(whose())}<span class="sp8"></span>${own && p ? `<span class="fe"><button class="ln" data-act="wrecon">Recommended</button><button class="bt ${editing() ? "" : "go"} sm" data-act="wnew" ${n >= ROOM ? `disabled title="You can publish ${ROOM}"` : ""}>Add a want</button></span>` : ""}</div>`;
++  }
++  const saveWants = (rows, p, options) => Promise.resolve(call("saveTeamWants", rows, p.revision, options)).then(() => true, (error) => { fail(error); return false; });
++  const fresh = (w, i = 0) => ({...structuredClone(w), id: `want_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${i}`}`});
++  const drop = () => { if (st().wantEditor?.inRoom) st().wantEditor = null; };
++  async function edit(index) {
++    if (await call("prepareWantEditor", index)) st().wantEditor.inRoom = true;
++    TD.redraw();
++  }
++  function publish() {
++    const ed = editing();
++    if (!ed) return;
++    if ((ed.draft.conditions || []).some((c) => num(c.value) === null)) { D.root.querySelector(".we .er").textContent = "Give every condition a number."; return; }
++    const rows = structuredClone(ed.payload.entries);
++    if (ed.index === null) rows.push(ed.draft); else rows[ed.index] = ed.draft;
++    drop();
++    saveWants(rows, ed.payload);
++  }
++  function openTeam(team) { return (globalThis.TeamPage?.open || globalThis.openTeamPage)?.(team); }
++
++  D.views.wants = {
++    draw(main) {
++      if (W.save !== st().currentSave) Object.assign(W, {save: st().currentSave, rec: null, failed: ""});
++      readWants();
++      const p = wants(), ed = W.rec ? null : editing(), box = page(main, "wants"), ofs = box.parentNode;
++      set(main.querySelector(".tp"), wantBar(p));
++      const held = D.root.activeElement?.dataset || {};
++      const drew = set(box, !p ? `<p class="none ${W.failed ? "" : "wait"}">${W.failed ? "The wants could not be read." : "Loading wants…"}</p>` : W.rec ? suggestedList(p) : wantList(p));
++      if (drew && held.act) [...box.querySelectorAll("[data-act]")].find((n) => n.dataset.act === held.act && n.dataset.i === held.i && n.dataset.by === held.by)?.focus({preventScroll: true});
++      let side = ofs.querySelector(":scope > .ed");
++      if (ed && !side) { side = document.createElement("aside"); side.className = "ed"; ofs.append(side); }
++      ofs.classList.toggle("has-ed", Boolean(ed));
++      if (ed) { if (side._draft !== ed.draft || side._stamp !== ed.stamp) { side._draft = ed.draft; side._stamp = ed.stamp; side.innerHTML = editor(ed); } } else side?.remove();
++    },
++    act(name, b) {
++      const s = st(), p = wants(), i = Number(b.dataset.i), ed = editing(), rows = () => structuredClone(p.entries || []), again = () => { ed.stamp = (ed.stamp || 0) + 1; };
++      if (name === "wstep") { drop(); W.rec = null; W.failed = ""; s.wantsTeam = steps([me(), ...team6()], whose(), Number(b.dataset.by)); }
++      else if (name === "teampage") return void openTeam(b.dataset.team);
++      else if (name === "wnew") return handle(edit(null));
++      else if (name === "wedit") return handle(edit(i));
++      else if (name === "wcancel") drop();
++      else if (name === "wpublish") return publish();
++      else if (name === "wcadd") { ed.draft.conditions.push({field: "overall", op: ">=", value: 75}); again(); }
++      else if (name === "wcdrop") { ed.draft.conditions.splice(i, 1); again(); }
++      else if (name === "wdrop") { drop(); const next = rows(); next.splice(i, 1); saveWants(next, p, {delay: 300}); }
++      else if (name === "wmove") { drop(); const next = rows(), j = i + Number(b.dataset.by); [next[i], next[j]] = [next[j], next[i]]; saveWants(next, p, {delay: 300}); }
++      else if (name === "wadd") { const row = p.recommended?.[i]; if (row && (p.entries || []).length < ROOM) saveWants([...rows(), fresh(row)], p); }
++      else if (name === "wrecon") { drop(); W.rec = new Set((p.suggestions || []).map((_, k) => k)); }
++      else if (name === "wrecoff") W.rec = null;
++      else if (name === "wrec") { if (!W.rec.delete(i)) W.rec.add(i); }
++      else if (name === "wrecuse") {
++        W.busy = true;
++        saveWants([...W.rec].sort((x, y) => x - y).map((k) => fresh(p.suggestions[k], k)), p).then((ok) => { W.busy = false; if (ok) W.rec = null; TD.redraw(); });
++      }
++      TD.redraw();
++    },
++    change(event) {
++      const t = event.target, d = t.dataset || {}, ed = editing();
++      if ("wteam" in d) { drop(); W.rec = null; W.failed = ""; st().wantsTeam = t.value; return TD.redraw(); }
++      if (!ed) return;
++      const w = ed.draft;
++      if ("wkind" in d) ed.draft = call("wantPreset", t.value, ed.payload);
++      else if (d.wprop) w[d.wprop] = ["round", "from", "through"].includes(d.wprop) ? Number(t.value) : t.value;
++      else if (d.wpos) w.positions = ["PG", "SG", "SF", "PF", "C"].filter((x) => (x === d.wpos ? t.checked : (w.positions || []).includes(x)));
++      else if (d.wcond === "field" || d.wcond === "op") w.conditions[Number(d.i)][d.wcond] = t.value;
++      else return;
++      if (!d.wpos) ed.stamp = (ed.stamp || 0) + 1;
++      TD.redraw();
++    },
++    input(event) { const t = event.target, ed = editing(); if (ed && t.dataset?.wcond === "value") ed.draft.conditions[Number(t.dataset.i)].value = t.value === "" ? null : Number(t.value); },
++    leave() { drop(); W.rec = null; },
++    key(event) {
++      if (event.key === "Escape" && (W.rec || editing())) { drop(); W.rec = null; TD.redraw(); return true; }
++      return boxKey(event);
++    },
++  };
++
++  // The sidebar's Trade block and Trade wants open here. False: the room can't open now, so the older window does.
++  TD.openList = async (kind) => {
++    const s = st();
++    if (!TD.on() || !["trades", "draft_trades"].some((name) => call("clipboardLegalActions")?.has(name))) return false;
++    if (kind === "wants") s.wantsTeam = me(); else Object.assign(B, {others: false, rec: null});
++    if (s.modal?.kind === "tradeRoom" && D.host?.isConnected) {
++      Object.assign(s, {tradeListOpen: kind, tradeOffersOpen: false, tradeMarketOpen: false, tradePocketOpen: false});
++      call("renderTradeRoom");
++    } else await call("openTradeRoomModal", s.tradeTab || "builder", {list: kind});
++    return true;
++  };
++})();
+diff --git a/src/nba_gm_data/gui/trade-desk.css b/src/nba_gm_data/gui/trade-desk.css
+index d5a16a14..58a61109 100644
+--- a/src/nba_gm_data/gui/trade-desk.css
++++ b/src/nba_gm_data/gui/trade-desk.css
+@@ -47,7 +47,7 @@ sup.op { font-size: 9px; line-height: 0; margin-left: 1px; color: #ffd98a; } sup
+ .body { display: grid; grid-template-columns: minmax(0, 1fr) 332px; gap: 12px; min-height: 0; padding-top: 4px; }
+ .is-old .body, .is-old .bot { display: none; } .old { display: none; } .is-old .old { display: block; min-height: 0; grid-row: 2 / 4; background: rgba(9, 9, 10, .72); padding: 0 10px 8px; overflow: hidden; }
+ .main { min-width: 0; min-height: 0; position: relative; }
+-[data-view=pocket] .body { grid-template-columns: 1fr; } [data-view=pocket] .pay { display: none; }
++:is([data-view=pocket], [data-view=wants]) .body { grid-template-columns: 1fr; } :is([data-view=pocket], [data-view=wants]) .pay { display: none; }
+ .pay { background: var(--panel); padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; border-radius: 3px; } .pay.empty > * { visibility: hidden; }
+ .pt { display: flex; align-items: center; justify-content: space-between; } .pt h3 { font-size: 17px; display: flex; align-items: center; gap: 7px; } .pt .lg { width: 20px; height: 20px; } .pt h3 button { opacity: .45; line-height: 0; padding-bottom: 3px; border-bottom: 2px solid transparent; } .pt h3 button.on { opacity: 1; border-color: #fff; }
+ .sw { display: flex; gap: 14px; font-size: 14px; font-weight: var(--w5); } .sw button { color: #a9a9b0; border-bottom: 1px solid transparent; } .sw .on { color: #fff; border-color: #fff; }
+@@ -107,10 +107,10 @@ sup.op { font-size: 9px; line-height: 0; margin-left: 1px; color: #ffd98a; } sup
+ /* finder: the shared list of deals under what each one costs, and the list to pick from */
+ .fb { display: flex; align-items: center; gap: 22px; min-width: 0; white-space: nowrap; } .sp8 { flex: 1; } .fb small { font-size: 15px; color: #c4c4cc; } .sh8 { display: flex; align-items: center; gap: 8px; height: 34px; } .sh8 .fc { width: 36px; height: 30px; margin-right: -6px; align-self: end; } .sh8 .lg { width: 26px; height: 26px; margin-right: -2px; } .sh8 b { margin-left: 6px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .sh8.at b { text-decoration: none; } .sh8:hover b { text-decoration-thickness: 2px; } .sh8.at:hover b { text-decoration: none; } .sh8 u { text-decoration: none; font-size: 18px; line-height: 10px; translate: 0 -3px; }
+ .wt2 { display: flex; align-items: center; gap: 6px; } .wt2 > button { width: 18px; height: 30px; font-size: 20px; line-height: 26px; text-align: center; opacity: .75; } .wt2 > button:hover { opacity: 1; } .wt2 .sel { gap: 6px; } .wt2 .lg { width: 22px; height: 22px; } .wt2 .sel b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } .wt2 .sel:hover b { text-decoration-thickness: 2px; } .fe { display: flex; align-items: center; gap: 18px; } .fb .bt.sm { height: 34px; }
+-[data-view=finder] :is(.ofs, .bl.mine) { background: none; } [data-view=finder] .ls { overflow: auto; } [data-view=finder] .ls.open { overflow: hidden; } [data-view=finder] .of { margin-bottom: 14px; } [data-view=finder] .ls.wide > :is(.of, .sgp) { min-width: var(--w); } .ls.tight .rw .con { display: flex; align-items: center; justify-content: center; white-space: normal; line-height: 16px !important; } .ls.tight .rw > :not(.nm) { font-size: 14.5px; } .ls.tight .con { padding: 0 2px; } .ls.tight .rw .nm { gap: 5px; } .ls.wide :is(.of, .sgp, .ros) :is(.hr, .rw) > :is(.nm, .val) { position: sticky; left: 0; right: 0; z-index: 1; background: #0a0a0b; } .ls.wide .ros .rh > :is(.nm, .val) { background: #1d1d22; } .ls.wide .sgp :is(.hr, .rw) > :is(.nm, .val) { background: #000; } .ls.wide .ros .rw.sel > :is(.nm, .val) { background: #29292b; }
+-[data-view=finder] :is(.hr, .rw) { text-align: center; padding-right: 0; align-items: stretch; } [data-view=finder] .hr > :not(.nm) { line-height: 28px; } [data-view=finder] .rw > :not(.nm, .bx2, i) { line-height: 37px; } [data-view=finder] :is(.hr, .rw) > :is(.ovr, .n1, .con, .min, .orole, .risk, .val) { border-left: 1px solid rgba(255, 255, 255, .1); } [data-view=finder] .con { padding: 0 6px; }
+-[data-view=finder] :is(.n1, .n2, .n3) { position: relative; } [data-view=finder] .gr { position: static; } [data-view=finder] .gr::after { left: 0; right: 0; bottom: 3px; width: auto; height: 1.5px; }
+-[data-view=finder] .rw.pk { display: grid; } [data-view=finder] .rw.pk .val { margin: 0; } [data-view=finder] .rw.pk .nm .lg { width: 46px; height: 28px; } [data-view=finder] .rw.pk .nm .lg + .lg { width: 28px; margin-left: -12px; } [data-view=finder] .rw.pk .pt2 { grid-column: 2 / -2; margin: 0; padding: 0 12px; text-align: left; align-self: center; font-size: 14px; line-height: 16px; color: #e4e4e5; }
++:is([data-view=finder], [data-view=block]) :is(.ofs, .bl.mine) { background: none; } :is([data-view=finder], [data-view=block]) .ls { overflow: auto; } :is([data-view=finder], [data-view=block]) .ls.open { overflow: hidden; } :is([data-view=finder], [data-view=block]) .of { margin-bottom: 14px; } :is([data-view=finder], [data-view=block]) .ls.wide > :is(.of, .sgp) { min-width: var(--w); } .ls.tight .rw .con { display: flex; align-items: center; justify-content: center; white-space: normal; line-height: 16px !important; } .ls.tight .rw > :not(.nm) { font-size: 14.5px; } .ls.tight .con { padding: 0 2px; } .ls.tight .rw .nm { gap: 5px; } .ls.wide :is(.of, .sgp, .ros) :is(.hr, .rw) > :is(.nm, .val) { position: sticky; left: 0; right: 0; z-index: 1; background: #0a0a0b; } .ls.wide .ros .rh > :is(.nm, .val) { background: #1d1d22; } .ls.wide .sgp :is(.hr, .rw) > :is(.nm, .val) { background: #000; } .ls.wide .ros .rw.sel > :is(.nm, .val) { background: #29292b; }
++:is([data-view=finder], [data-view=block]) :is(.hr, .rw) { text-align: center; padding-right: 0; align-items: stretch; } :is([data-view=finder], [data-view=block]) .hr > :not(.nm) { line-height: 28px; } :is([data-view=finder], [data-view=block]) .rw > :not(.nm, .bx2, i) { line-height: 37px; } :is([data-view=finder], [data-view=block]) :is(.hr, .rw) > :is(.ovr, .n1, .con, .mpg, .min, .orole, .risk, .val) { border-left: 1px solid rgba(255, 255, 255, .1); } :is([data-view=finder], [data-view=block]) .con { padding: 0 6px; }
++:is([data-view=finder], [data-view=block]) :is(.n1, .n2, .n3) { position: relative; } :is([data-view=finder], [data-view=block]) .gr { position: static; } :is([data-view=finder], [data-view=block]) .gr::after { left: 0; right: 0; bottom: 3px; width: auto; height: 1.5px; }
++:is([data-view=finder], [data-view=block]) .rw.pk { display: grid; } :is([data-view=finder], [data-view=block]) .rw.pk .val { margin: 0; } :is([data-view=finder], [data-view=block]) .rw.pk .nm .lg { width: 46px; height: 28px; } :is([data-view=finder], [data-view=block]) .rw.pk .nm .lg + .lg { width: 28px; margin-left: -12px; } :is([data-view=finder], [data-view=block]) .rw.pk .pt2 { grid-column: 2 / -2; margin: 0; padding: 0 12px; text-align: left; align-self: center; font-size: 14px; line-height: 16px; color: #e4e4e5; }
+ .sgp { background: #000; border-top: 2px solid #fff; margin-bottom: 14px; padding-bottom: 4px; } .sgp:not(:first-child) { margin-top: 36px; } .sgp .gt .lg { width: 48px; height: 48px; } .sgp .rw .nm :is(button, b) { font-size: 20px; letter-spacing: -.4px; } .sgp + .sgn, .of + .sgn { margin-top: 36px; } .sgn { padding: 0 2px 12px; text-align: center; } .sgn h4 { font-size: 17px; text-align: left; } .sgn + .sgp { margin-top: 0 !important; } .sgn + .sgn { margin-top: 26px; } .sgn:first-child { padding-top: 34px; } .sgn:first-child:has(h4) { padding-top: 0; }
+ .none > b { display: block; font-size: 19px; color: #fff; margin-bottom: 6px; } .none p { max-width: 640px; margin: 0 auto; } .none .bt, .sgn .bt { margin-top: 18px; color: #fff; } .none .wait { font-size: 17px; } .sgn > b { font-size: 19px; } .sgn > p { color: #b9b9bf; font-size: 16px; padding-top: 4px; }
+ [data-view=finder] .on .cv2 { rotate: 180deg; } [data-view=finder] .bot { position: relative; } [data-view=finder] .bot .vl { top: 9px; } .ln3 { color: #ffe0a0; font-size: 14.5px; line-height: 20px; padding: 4px 16px 7px 78px; border-top: 1px solid rgba(255, 255, 255, .07); } .ln3.bad { color: #ff9d9d; } .cd header .sx { margin-left: auto; font-size: 13.5px; line-height: 18px; white-space: nowrap; }
+@@ -118,6 +118,21 @@ sup.op { font-size: 9px; line-height: 0; margin-left: 1px; color: #ffd98a; } sup
+ .rh { position: sticky; top: 0; z-index: 3; background: #1d1d22; } .rh.two { position: static; } .rh button { text-align: center; font-size: 13.5px; white-space: nowrap; } .rh button.nm { text-align: left; font-size: 15px; } .rh button:hover, .rh .on { color: #fff; } .rh u { display: inline-block; font-size: 8px; text-decoration: none; margin-left: 3px; vertical-align: 1px; } .rh .nm { font-size: 15px; color: #fff; font-weight: var(--w6); } .ros > .wn { padding: 8px; }
+ .pn.why { height: 240px; } .why { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 44px; } .why h5 { font-size: 15.5px; line-height: 26px; display: flex; align-items: center; gap: 7px; } .why h5 .lg { width: 20px; height: 20px; } .why h5 span { margin-left: auto; font-weight: var(--w5); } .why dl > div { display: flex; justify-content: space-between; border-top: 1px solid rgba(255, 255, 255, .09); font-size: 14.5px; line-height: 23px; } .why dt { color: #c4c4cc; } .why p, .why summary { font-size: 14px; line-height: 19px; color: #c4c4cc; padding-top: 4px; } .why summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+ 
++/* block and wants (trade-desk-lists.js) */
++.ttl { font-size: 17px; } .nt3 { font-size: 14.5px; color: #d3d3d9; } .nt3 b { color: #fff; } .fd2 { display: grid; place-items: center; line-height: normal !important; } .tl { display: grid; place-items: center; } .tl .lg { width: 26px; height: 26px; }
++[data-view=block] .rw .fd, .ws2 .el { font-size: 14px; color: #e4e4e5; text-decoration: underline; text-underline-offset: 3px; } [data-view=block] .rw .fd:hover, .ws2 .el:hover:not(:disabled) { color: #fff; text-decoration-thickness: 2px; } [data-view=block] .ros .rw.pk .pt2 { grid-column: 3 / -3; }
++.ros.rc { min-width: 0; } [data-view=block] .ls.wide .ros :is(.hr, .rw) > .val { right: 50px; } [data-view=block] .ls.wide .ros :is(.hr, .rw) > .fd2 { position: sticky; right: 0; z-index: 1; background: #0a0a0b; } [data-view=block] .ls.wide .ros .rh > .fd2 { background: #1d1d22; } [data-view=block] .ls.wide .ros .rw.sel > .fd2 { background: #29292b; } [data-view=block] .rc :is(.hr, .rw) { grid-template-columns: 44px minmax(206px, 1fr) 48px 48px 62px 128px 62px minmax(240px, 1.5fr); } .rc .wy { padding-left: 16px; white-space: normal; line-height: 18px !important; font-size: 14.5px; color: #e4e4e5; }
++[data-of=wants].has-ed { grid-template-columns: minmax(0, 1fr) 420px; column-gap: 12px; } [data-of=wants] .tp { grid-column: 1 / -1; }
++.ws2 { min-width: 0; } .wh2 { height: 34px; display: flex; align-items: center; padding: 0 16px; background: #1d1d22; font-size: 15px; } .wr + .wh2 { margin-top: 18px; }
++.wr { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 6px 16px; border-top: 1px solid rgba(255, 255, 255, .07); } .wr:hover { background: rgba(255, 255, 255, .07); } .wr.sel { background: rgba(255, 255, 255, .13); } .wr.can { cursor: pointer; } .wr.ice > :not(.wa2) { opacity: .5; } .wr .bx2 { flex: none; width: 17px; height: 17px; }
++.wi { width: 16px; flex: none; text-align: center; color: #c4c4cc; } .wn2 { flex: none; min-width: 132px; font-size: 16px; } .wt3 { display: flex; flex-wrap: wrap; gap: 2px 20px; min-width: 0; } .wy { font-size: 14.5px; color: #d3d3d9; } .wr > .wy { margin-left: 10px; } .rc2 .wn2 { min-width: 250px; }
++.wa2 { margin-left: auto; flex: none; display: flex; align-items: center; gap: 14px; } .wa2 button:not(.el) { width: 22px; height: 28px; font-size: 17px; text-align: center; opacity: .8; } .wa2 button:not(.el):hover:not(:disabled) { opacity: 1; } .wa2 button:disabled { opacity: .3; }
++.ed { min-height: 0; } .we { height: 100%; display: flex; flex-direction: column; background: var(--panel); border-radius: 3px; padding: 12px 16px 14px; } .we h3 { font-size: 17px; line-height: 28px; } .es { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; } .es > .ln { margin-top: 12px; }
++.ef { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 42px; border-bottom: 1px solid rgba(255, 255, 255, .07); } .ef > span:first-child { color: #d3d3d9; flex: none; } .ep { display: flex; gap: 13px; } .ep label { cursor: pointer; white-space: nowrap; }
++.ch3 { gap: 6px; min-width: 0; } .ch3 b { font-weight: var(--w5); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-align: right; } .ch3:hover b { text-decoration-thickness: 2px; } .ch3 u { text-decoration: none; line-height: 10px; translate: 0 -3px; }
++.ec { display: grid; grid-template-columns: minmax(0, 1fr) 44px 78px auto; gap: 12px; align-items: center; min-height: 46px; border-bottom: 1px solid rgba(255, 255, 255, .07); } .ec .ch3 { justify-self: start; } .ec input { width: 78px; height: 32px; padding: 0 9px; background: #000; border: 1px solid rgba(255, 255, 255, .45); border-radius: 3px; text-align: center; user-select: text; } .ec .el { font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
++.er { min-height: 22px; color: #ff9d9d; font-size: 14.5px; } .eb { display: flex; align-items: center; justify-content: flex-end; gap: 20px; }
++
+ /* pocketed */
+ .pk2 { height: 100%; overflow: auto; background: #0a0a0b; border: 1px solid rgba(255, 255, 255, .26); border-radius: 3px; } .pr { display: grid; grid-template-columns: 1.2fr 70px 1.7fr 1.7fr 1.5fr 92px 112px 180px; gap: 16px; align-items: center; min-height: 52px; padding: 8px 16px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 15px; cursor: pointer; } .pr b { font-weight: var(--w5); } .pr:hover { background: rgba(255, 255, 255, .07); } .ph2 { min-height: 34px; padding: 0 16px; border: 0; border-bottom: 2px solid #f0f0f0; color: #c4c4cc; font-size: 13.5px; cursor: default; background: none !important; } .ph2 u { text-decoration: none; font-size: 9px; margin-left: 4px; color: #fff; } .pr s { text-decoration: line-through; } .wt { color: var(--gold); } .pk2 .quiet { padding: 10px 16px; }
+ 
+diff --git a/src/nba_gm_data/gui/trade-desk.js b/src/nba_gm_data/gui/trade-desk.js
+index 2fa0295e..e9e1e40f 100644
+--- a/src/nba_gm_data/gui/trade-desk.js
++++ b/src/nba_gm_data/gui/trade-desk.js
+@@ -1,5 +1,5 @@
+ /* trade-desk.js: the Trade Room as one page (Palate, Dec 23). The frame: title, tabs (Builder, Finder, Offers,
+-   Pocketed), the team tabs, the payroll panel, and what the views share. trade-desk-deals.js draws a list of deals for
++   Pocketed, and Block and Wants from trade-desk-lists.js), the team tabs, the payroll panel, and what the views share. trade-desk-deals.js draws a list of deals for
+    trade-desk-offers.js (Offers, and Pocketed) and trade-desk-find.js (Finder); trade-desk-build.js draws the Builder.
+ 
+    It draws and never decides: the deal in the tiles, the talks, the checks and the money are app-trades.js,
+@@ -283,7 +283,7 @@
+   }
+ 
+   // ------------------------------------------------------------------ the frame
+-  const view = () => { const s = st(); return s.tradeMarketOpen ? "market" : s.tradePocketOpen ? "pocket" : s.tradeOffersOpen ? "offers" : s.tradeTab === "finder" ? "finder" : "builder"; };
++  const view = () => { const s = st(); return D.views[s.tradeListOpen] ? s.tradeListOpen : s.tradeMarketOpen ? "market" : s.tradePocketOpen ? "pocket" : s.tradeOffersOpen ? "offers" : s.tradeTab === "finder" ? "finder" : "builder"; };
+   const offers = () => st().data?.dashboardOffers?.offers || st().data?.offers?.offers || [];
+   const seasonWords = () => `<span class="yrs"><button data-act="play" class="pb" aria-label="${D.play ? "Stop" : "Play the seasons"}" title="${D.play ? "Stop" : "Play the seasons"}">${D.play ? "❚❚" : "▶"}</button>${seasons().map((s, i) => `<button data-act="season" data-y="${i}" class="${i === D.y ? "on" : ""}">${shortSeason(s)}</button>`).join("")}</span>`;
+ 
+@@ -328,7 +328,7 @@
+     room.dataset.view = now;
+     const count = {finder: D.views.finder?.count?.() || 0, offers: offers().length, pocket: globalThis.TradePocket?.data?.deals?.length || 0};
+     const tab = (id, name, n = 0) => `<button data-act="tab" data-tab="${id}" class="${now === id ? "on" : ""}" aria-pressed="${now === id}">${name}${n ? `<sup>${n}</sup>` : ""}</button>`;
+-    set(room.querySelector(".tabs"), tab("builder", "Builder") + tab("finder", "Finder", count.finder) + tab("offers", "Offers", count.offers) + tab("pocket", "Pocketed", count.pocket) + (now === "market" ? tab("market", "Trade Market") : ""));
++    set(room.querySelector(".tabs"), tab("builder", "Builder") + tab("finder", "Finder", count.finder) + tab("offers", "Offers", count.offers) + tab("pocket", "Pocketed", count.pocket) + (D.views.block ? tab("block", "Block") + tab("wants", "Wants") : "") + (now === "market" ? tab("market", "Trade Market") : ""));
+     const page = D.views[now];
+     set(room.querySelector(".tms"), page?.head?.() || "");
+     const legacy = !page;
+@@ -390,6 +390,8 @@
+   async function goTo(tab) {
+     const s = st();
+     if (tab === "market") return;
++    if (tab === "block" || tab === "wants") return globalThis.TradeDesk.openList(tab);
++    s.tradeListOpen = "";
+     if (tab === "pocket") { s.tradeOffersOpen = false; return globalThis.TradePocket?.open?.(); }
+     if (tab === "offers") return openOffers();
+     s.tradeMarketOpen = false; s.tradePocketOpen = false; s.tradeOffersOpen = false;
+@@ -404,7 +406,7 @@
+     if (!s.data.dashboardOffers) s.data.dashboardOffers = await call("action", "user_trade_offers", call("savePayload"));
+     globalThis.CardBoard?.updateOfferCount(offers().length);
+     if (s.modal?.kind === "tradeRoom" && D.host?.isConnected) {
+-      s.tradeOffersOpen = true; s.tradeMarketOpen = false; s.tradePocketOpen = false;
++      s.tradeListOpen = ""; s.tradeOffersOpen = true; s.tradeMarketOpen = false; s.tradePocketOpen = false;
+       s.modal.offers = offers();
+       call("renderTradeRoom");
+     } else {
+@@ -439,7 +441,7 @@
+   }
+   // Escape and the arrow keys, before the window's own (which would close the whole room).
+   document.addEventListener?.("keydown", (event) => {
+-    if (!D.host?.isConnected || !on() || document.querySelector(".command-overlay, .askbox, dialog[open]") || D.host.querySelector(".tdk-pop")) return;
++    if (!D.host?.isConnected || !on() || document.body.classList.contains("team-page-over") || document.querySelector(".command-overlay, .askbox, dialog[open]") || D.host.querySelector(".tdk-pop")) return;
+     if (/^(input|select|textarea)$/i.test(event.composedPath()[0]?.tagName || "") && event.key !== "Escape") return;
+     if (D.views[view()]?.key?.(event)) { event.preventDefault(); event.stopImmediatePropagation(); }
+   }, true);
+diff --git a/src/nba_gm_data/gui/trade-offer.js b/src/nba_gm_data/gui/trade-offer.js
+index c08092f8..59cb77b6 100644
+--- a/src/nba_gm_data/gui/trade-offer.js
++++ b/src/nba_gm_data/gui/trade-offer.js
+@@ -238,6 +238,7 @@
+       state.tradeMarketOpen = false;
+       state.tradePocketOpen = false;
+       state.tradeOffersOpen = false;
++      state.tradeListOpen = "";
+       state.tradeNego = nego;
+       if (!await fill()) {
+         if (state.tradeNego === nego) { state.tradeNego = null; g("renderTradeRoom")?.(); }
+diff --git a/src/nba_gm_data/gui/trade-pocket.js b/src/nba_gm_data/gui/trade-pocket.js
+index 3087f8a3..9cd267dc 100644
+--- a/src/nba_gm_data/gui/trade-pocket.js
++++ b/src/nba_gm_data/gui/trade-pocket.js
+@@ -198,6 +198,7 @@
+     s.tradePocketOpen = true;
+     s.tradeMarketOpen = false;
+     s.tradeOffersOpen = false;
++    s.tradeListOpen = "";
+     g("renderTradeRoom")?.();
+     load(true).catch(() => {});
+   }
+@@ -272,6 +273,7 @@
+     s.tradePocketOpen = false;
+     s.tradeMarketOpen = false;
+     s.tradeOffersOpen = false;
++    s.tradeListOpen = "";
+     if (s.tradeTab !== "builder") { g("rememberTradeWorkspace")?.(); g("restoreTradeWorkspace")?.("builder"); s.tradeTab = "builder"; }
+     // The deal on the Builder stays one click away ("My deal", trade-help.js), never silently lost (review, Dec 15).
+     const had = (s.selectedFrom || []).length || (s.selectedTo || []).length;
+diff --git a/tests/trade_desk_lists.test.cjs b/tests/trade_desk_lists.test.cjs
+new file mode 100644
+index 00000000..ad9c8d3a
+--- /dev/null
++++ b/tests/trade_desk_lists.test.cjs
+@@ -0,0 +1,93 @@
++// The Trade Room's Block and Wants tabs (trade-desk-lists.js; Dec 24): the two older windows in the room's look. They
++// draw, and leave what may be saved to the server and team-wants.js.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const test = require('node:test');
++const vm = require('node:vm');
++
++const gui = path.join(__dirname, '../src/nba_gm_data/gui');
++const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
++const lists = read('trade-desk-lists.js');
++const user = () => ({team: 'MIN', assets: [], team_block_player_ids: ['p1'], team_block_pick_ids: ['k1'], league_block: []});
++
++function load(state, more = {}) {
++  const context = {state: {data: {}, ...state}, console, setTimeout, clearTimeout, setInterval, clearInterval, performance, structuredClone,
++    requestAnimationFrame: () => 1, userTeam: () => 'MIN', teamLabel: (t) => t, savePayload: () => ({save: 's'}), showToast: (text) => context.said.push(text), said: [],
++    matchMedia: () => ({matches: true}), fetch: () => Promise.reject(new Error('no server')),
++    document: {querySelector: () => null, addEventListener() {}, body: {classList: {contains: () => false}}}, ...more};
++  context.globalThis = context;
++  vm.createContext(context);
++  ['trade-desk.js', 'trade-desk-deals.js', 'trade-desk-offers.js', 'trade-desk-build.js', 'trade-desk-find.js', 'trade-desk-lists.js'].forEach((name) => vm.runInContext(read(name), context));
++  return context;
++}
++const click = (page, name, dataset = {}) => page.act(name, {dataset});
++const settle = () => new Promise((done) => setTimeout(done, 5));
++
++test('ticking a player saves the whole list at once, picks included', async () => {
++  const sent = [];
++  const c = load({currentSave: 's', data: {tradeUser: user()}}, {action: async (name, body) => { sent.push([name, body]); return {status: 'updated', team_block_player_ids: body.player_ids, team_block_pick_ids: body.pick_ids}; }});
++  click(c.TradeDesk.D.views.block, 'block', {kind: 'player', id: 'p2'});
++  assert.deepEqual([...c.state.data.tradeUser.team_block_player_ids], ['p1', 'p2'], 'shown before the answer');
++  await settle();
++  assert.equal(sent[0][0], 'set_team_block');
++  assert.deepEqual([...sent[0][1].player_ids], ['p1', 'p2']);
++  assert.deepEqual([...sent[0][1].pick_ids], ['k1']);
++});
++
++test('a refusal puts the last saved block back and says why', async () => {
++  const c = load({currentSave: 's', data: {tradeUser: user()}}, {action: async () => { throw new Error('Not now.'); }});
++  click(c.TradeDesk.D.views.block, 'block', {kind: 'player', id: 'p2'});
++  click(c.TradeDesk.D.views.block, 'block', {kind: 'pick', id: 'k1'});
++  await settle();
++  assert.deepEqual([...c.state.data.tradeUser.team_block_player_ids], ['p1']);
++  assert.deepEqual([...c.state.data.tradeUser.team_block_pick_ids], ['k1']);
++  assert.ok(c.said.some((text) => /Not now/.test(text)));
++});
++
++test('a seventh cannot be listed', async () => {
++  const full = {...user(), team_block_player_ids: ['a', 'b', 'c', 'd', 'e']}, sent = [];
++  const c = load({currentSave: 's', data: {tradeUser: full}}, {action: async (...a) => { sent.push(a); return {}; }});
++  click(c.TradeDesk.D.views.block, 'block', {kind: 'player', id: 'f'});
++  await settle();
++  assert.equal(sent.length, 0);
++});
++
++test('a want moves, and goes, through the game’s own save', async () => {
++  const saved = [], entries = [{id: 'a'}, {id: 'b'}, {id: 'c'}];
++  const c = load({currentSave: 's', data: {tradeUser: user()}, wantsRead: {save: 's', team: 'MIN', payload: {entries, revision: 4}}}, {saveTeamWants: async (rows, revision) => { saved.push([rows.map((r) => r.id).join(''), revision]); }});
++  click(c.TradeDesk.D.views.wants, 'wmove', {i: '2', by: '-1'});
++  click(c.TradeDesk.D.views.wants, 'wdrop', {i: '0'});
++  assert.deepEqual(saved, [['acb', 4], ['bc', 4]]);
++});
++
++test('when the room can’t open, the older window is used', async () => {
++  const c = load({currentSave: 's', data: {tradeUser: user()}});
++  assert.equal(await c.TradeDesk.openList('block'), false);
++  assert.match(read('home-desk.js'), /if \(await globalThis\.TradeDesk\?\.openList\?\.\(kind\)\) return;/);
++});
++
++test('nothing on the older windows was dropped', () => {
++  for (const words of ['Recommended', 'Minutes', 'Use this block', 'Top of the league', 'Team page', 'Find', 'Add a want', 'Use these wants', 'Edit', 'Remove', 'Publish', 'Cancel', 'Add a condition',
++    'Player profile', 'Young upside', 'Rotation help', 'Upgrade a player', 'Draft capital', 'First-round pick swap', 'From draft', 'Through draft', 'Protection', 'Quality', 'Top-4 or less', 'Unprotected only', 'Premium']) assert.ok(lists.includes(words), words);
++  for (const op of ['>=', '>', '<=', '<', '=']) assert.ok(lists.includes(`["${op}", `), op);
++  assert.doesNotMatch(lists, /fetch\(|callTool/);
++});
++
++test('a team’s page opened from the room covers it, and takes the keys', () => {
++  assert.match(read('trade-desk-frame.css'), /body\.team-page-over #tradeDesk \{ visibility: hidden; \}/);
++  assert.match(read('trade-desk.js'), /classList\.contains\("team-page-over"\)/);
++});
++
++test('every way to another tab leaves Block and Wants', () => {
++  assert.equal(read('trade-pocket.js').match(/tradeListOpen = "";/g).length, 2);
++  for (const name of ['trade-offer.js', 'app-trades.js', 'trade-desk.js']) assert.match(read(name), /tradeListOpen = "";/, name);
++});
++
++test('no style name of these two pages is one the rest of the room uses', () => {
++  const css = read('trade-desk.css'), at = css.indexOf('/* block and wants'), end = css.indexOf('/* pocketed */', at);
++  assert.ok(at > 0 && end > at);
++  const names = (text) => new Set((text.replace(/\/\*[^]*?\*\//g, ' ').replace(/\{[^}]*\}/g, ' ').match(/\.[a-z][\w-]*/gi) || []));
++  const rest = names(css.slice(0, at) + css.slice(end)), shared = ['.rw', '.hr', '.ros', '.rh', '.ls', '.wide', '.val', '.nm', '.sel', '.lg', '.ln', '.el', '.pk', '.pt2', '.tp', '.bx2', '.ice', '.can'];
++  assert.deepEqual([...names(css.slice(at, end))].filter((name) => rest.has(name) && !shared.includes(name)), []);
++});

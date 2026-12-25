@@ -139,7 +139,11 @@ function renderModal() {
   if (state.modal.kind === "standings") wireStandingsPopup(els.modalRoot);
   if (state.modal.kind === "teamOutlook") globalThis.HomeDepth?.drawAhead(els.modalRoot);
   if (state.modal.kind === "fitMap") globalThis.FitMap?.mount(els.modalRoot);
-  if (state.modal.kind === "teamPayroll") globalThis.PayrollRoom?.mount(els.modalRoot.querySelector("[data-payroll-room]"), {planner: true});
+  if (state.modal.kind === "teamPayroll") {
+    const host = els.modalRoot.querySelector("[data-payroll-room]");
+    if (globalThis.KeepBoth) globalThis.KeepBoth.mount(host, {chart: (deals) => globalThis.HomeDepth?.payrollWith(deals)});
+    else globalThis.PayrollRoom?.mount(host, {planner: true});
+  }
   // The staff room fills itself in (and again on coming back from a negotiation).
   if (state.modal.kind === "staffRoom") setStaffCardExpanded(true, els.modalRoot.querySelector("[data-staff-room-modal]"));
   if (state.modal.kind === "gameTool") {

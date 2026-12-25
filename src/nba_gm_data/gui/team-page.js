@@ -11,6 +11,7 @@
   let seq = 0;
   let shown = null;   // {team, payload}
   let waiting = 0;
+  let sort = null;    // how its roster table is sorted (your own page keeps its own)
 
   const WINDOW_WORDS = {entering: "Window opening", exiting: "Window closing", middle: "In the middle", rebuilding: "Rebuilding", contending: "Contending"};
   const STRATEGY_WORDS = {push_now: "Pushing now", build: "Building", retool: "Retooling", sell: "Selling", hold: "Holding"};
@@ -159,7 +160,7 @@
 
   // The staff as a compact list (Home's staff panel is built for a tall column): face, name and job, grade, pay.
   function staffBlock(dash) {
-    const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
+    const roles = ["Head Coach", "Performance Lead", "Development Lead", "Scouting Lead"];
     const rows = [...staffRows(dash)].sort((x, y) => {
       const order = (row) => { const i = roles.indexOf(staffRoleLabel(row.slot || row.role)); return i < 0 ? roles.length : i; };
       return order(x) - order(y);
@@ -170,10 +171,29 @@
       return `<li><button type="button" class="tp-staff-row" data-dashboard-staff-card="${esc(staffIdentity(row))}" aria-label="Open coach card for ${esc(staffName(row))}">
         <span class="tp-staff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
         <span class="tp-staff-who"><b>${esc(staffName(row))}</b><small>${esc(staffRoleLabel(row.slot || row.role))}</small></span>
-        <em style="${performanceBarStyle(grade)}">${grade.toFixed(0)}</em>
+        <em style="${performanceBarStyle(grade)}">${staffGradeText(row)}</em>
         <span class="tp-staff-deal">${pay ? esc(money(pay)) : "—"}${years ? ` · ${esc(years)}y` : ""}</span></button></li>`;
     }).join("");
     return `<section class="front-block tp-staff-block"><h2><span>Staff</span></h2><ol class="tp-staff-list">${items || `<li class="front-none">No staff loaded.</li>`}</ol></section>`;
+  }
+
+  // Another team's coach: a card from what this page already shows (name, job, grade, contract), with nothing to press.
+  async function rivalCoachCard(staffId) {
+    const dash = shown?.payload?.dashboard || {};
+    const rows = staffRows(dash);
+    const staff = rows.find((row, index) => staffIdentity(row, index) === String(staffId || ""));
+    if (!staff) return;
+    const spread = dash.staff_grade_spreads?.[String(staff.slot || staff.role || "")] || state.data.dashboard?.staff_grade_spreads?.[String(staff.slot || staff.role || "")];
+    const info = Array.isArray(spread) ? {spreads: {grade: spread}, peer_values: {grade: spread}} : {};
+    const pay = staffAav(staff), years = staffYears(staff);
+    const body = `<div class="coach-profile-card is-strip is-rival">
+      <section class="coach-profile-identity">
+        ${staffPortraitMarkup(staff, coachPortraitAssignments(rows).get(staffIdentity(staff)), "coach-profile-portrait")}
+        <div class="coach-profile-bio"><h2>${esc(staffName(staff))}</h2><p>${esc(staffRoleLabel(staff.slot || staff.role))}</p></div>
+        <dl class="coach-profile-contract" aria-label="Coach contract"><dt>Contract</dt><dd>${pay ? `${esc(money(pay))} × ${esc(years || "—")}` : "—"}</dd></dl>
+        <div class="coach-profile-overview" aria-label="Coach overview ratings">${coachRatingRow("Grade", staffGrade(staff), "grade", info, staff.grade_range)}</div>
+      </section></div>`;
+    await openPlayerCardOnClipboard({key: `coach:${staff.id || staffId}`, title: `${staffName(staff)} · Coach Card`, kind: "coach", body});
   }
 
   function draw(abbrev, payload) {
@@ -181,18 +201,32 @@
     if (!el) return;
     const dash = payload.dashboard || {};
     const rows = rosterRows(dash);
-    globalThis.HomeDepth?.setForeign?.({rows, morale: payload.morale, title: "Roster"});
+    globalThis.HomeDepth?.setForeign?.({rows, morale: payload.morale, title: "Roster", team: abbrev,
+      sortGet: () => sort, sortSet: (value) => { sort = value; }, redraw: () => drawRoster(rows)});
     el.querySelector(".tp-card").innerHTML = `${header(abbrev, payload)}
-      ${jobBar(payload)}
-      <section class="season-command-panel tp-depth">${globalThis.HomeDepth.markup(rows, false)}</section>
-      <section class="season-command-panel tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
-      ${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}
-      ${staffBlock(dash)}
-      <div class="tp-right">${rightColumn(payload)}</div>
-      ${rivalsBlock(payload)}`;
+      <div class="tp-body">
+        ${jobBar(payload)}
+        <section class="tp-depth">${globalThis.HomeDepth.markup(rows, false)}</section>
+        <div class="tp-lower">
+          <div class="tp-right">${rightColumn(payload)}</div>
+          <section class="tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
+          <div class="tp-people">${staffBlock(dash)}${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}</div>
+          ${rivalsBlock(payload)}
+        </div>
+      </div>`;
     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);
-    if (typeof wireDashboardStaffCards === "function") wireDashboardStaffCards(el);
-    el.querySelectorAll(".tp-depth [data-dashboard-player-card]").forEach(() => {});
+  }
+  // A sort redraws the roster alone, where the page is scrolled to.
+  function drawRoster(rows) {
+    const holder = rootEl()?.querySelector(".tp-depth");
+    if (!holder) return;
+    const slid = holder.querySelector(".yt-bench")?.scrollLeft || 0;
+    const held = document.activeElement?.closest?.(".tp-depth [data-team-sort]")?.dataset.teamSort;
+    holder.innerHTML = globalThis.HomeDepth.markup(rows, false);
+    const bench = holder.querySelector(".yt-bench");
+    if (bench) bench.scrollLeft = slid;
+    if (held) holder.querySelector(`[data-team-sort="${held}"]`)?.focus({preventScroll: true});
+    if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(holder);
   }
 
   async function open(abbrev) {
@@ -215,6 +249,7 @@
     document.body.classList.add("team-page-over");
     // Opened from a player's card while the page was stepped aside: bring it back, now showing this team.
     if (el.hidden) { el.hidden = false; clearInterval(waiting); }
+    if (shown?.team !== abbrev) sort = null;
     el.setAttribute("aria-label", `${abbrev} team page`);
     el.querySelector(".tp-card").innerHTML = `${header(abbrev, null)}<p class="tp-wait">Loading…</p>`;
     el.querySelector("[data-tp-close]")?.focus({preventScroll: true});
@@ -266,6 +301,8 @@
     if (!target?.closest) return;
     if (target.closest(`#${ROOT_ID} [data-dashboard-player-card], #${ROOT_ID} [data-dashboard-staff-card]`)) setTimeout(stepAside, 0);
     if (target.closest("[data-tp-close]")) { close(); return; }
+    const coach = target.closest(`#${ROOT_ID} [data-dashboard-staff-card]`);
+    if (coach) { rivalCoachCard(coach.dataset.dashboardStaffCard); return; }
     const tab = target.closest(`#${ROOT_ID} [data-tp-tab]`);
     if (tab && shown) {
       rightTab = tab.dataset.tpTab;

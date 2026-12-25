@@ -7,6 +7,12 @@
   transform-origin: top left;
 }
 [style*="--bracket-fit"] .phase-bracket-shell { overflow: hidden !important; }
+/* PASS15: the surprise lines sit in two rows kept under the bracket. */
+.seasonal-clipboard-card .playoff-command-center .phase-bracket-shell .tournament-bracket.has-stories { height: 508px; grid-template-rows: 456px 52px; }
+.tournament-bracket .bracket-stories { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 24px; gap: 2px 24px; align-content: end; overflow: hidden; }
+.tournament-bracket .bracket-stories p { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; color: var(--gm-ink); font-size: 15px; line-height: 22px; white-space: nowrap; }
+.tournament-bracket .bracket-stories img { width: 22px; height: 22px; object-fit: contain; flex: none; }
+.tournament-bracket .bracket-stories span { overflow: hidden; text-overflow: ellipsis; }
 
 /* Fix 5: empty bracket slots ("TBD", "9/10 winner", "7/8 loser") read as quiet placeholders that fit their box,
    and a series nobody is in yet no longer shows a made-up 0. Real teams always carry a logo. */
@@ -64,3 +70,7 @@ body.unified-terminal-ui .modal-standings > .modal-head.card-board-titlebar { bo
 body.unified-terminal-ui .modal-standings .modal-head [data-close-modal] { flex: 0 0 19px; width: 19px !important; padding: 2px !important; }
 body.unified-terminal-ui .modal-standings .modal-head [data-close-modal] .shortcut-hint { display: none !important; }
 body.unified-terminal-ui .modal-standings .modal-body { padding: 8px 10px 10px; }
+
+/* PASS16: what a signing or trade will stop you doing. */
+.cap-note { display: flex; flex-direction: column; gap: 2px; margin: var(--gm-space-1) 0; text-align: left; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1.35 var(--gm-font); white-space: normal; }
+.cap-note-more { text-decoration: underline dotted; cursor: help; }

@@ -30,6 +30,25 @@ def _with_habits(head: dict[str, Any], keep: str | None = None) -> dict[str, Any
     return {**head, "personality_traits": traits}
 
 
+def best_player(active: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The team's highest-rated player: the one "Without ..." leaves out."""
+    from . import save as S
+
+    neutral = neutral_view(active)
+    roster = [p for p in neutral["players"] if p.get("team_id") == team_id and not p.get("_inactive_player")]
+    return max(roster, key=lambda p: (S.player_attribute_summary(neutral, p["id"]).get("overall", 0.0), p["id"]),
+               default=None)
+
+
+def without_player(active: dict[str, Any], player_id: str) -> dict[str, Any]:
+    """The league with one player out: a copy for planning minutes, never saved."""
+    from .ratings_model import MODEL_KEY
+
+    view = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
+    view["players"] = [{**p, "team_id": None} if p.get("id") == player_id else p for p in active.get("players", [])]
+    return view
+
+
 def plan_for(active: dict[str, Any], save: dict[str, Any], team_id: str, head: dict[str, Any],
              neutral: dict[str, Any] | None = None) -> dict[str, float]:
     """The coach plan the Minutes chart would show if ``head`` were the head coach. Reads only."""

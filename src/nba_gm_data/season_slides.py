@@ -22,9 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REAL_SUMMARY_PATH = ROOT / "data/canonical/real_season_summary_2025_26.json"
 LOG = logging.getLogger(__name__)
 
-COACHING_SLOTS = ("head_coach", "offensive_coordinator", "defensive_coordinator")
-SLOT_LABELS = {"head_coach": "Head Coach", "offensive_coordinator": "Offensive Coordinator",
-               "defensive_coordinator": "Defensive Coordinator"}
+COACHING_SLOTS = ("head_coach",)
+SLOT_LABELS = {"head_coach": "Head Coach"}
 LEADER_STATS = (("points", "Points"), ("rebounds", "Rebounds"), ("assists", "Assists"), ("steals", "Steals"),
                 ("blocks", "Blocks"), ("fg3m", "Three-pointers made"), ("screen_assists", "Screen assists"))
 ROUND_RANK = {"lottery": 0, "play_in": 1, "first_round": 2, "conference_semifinals": 3, "conference_finals": 4, "finals": 5,
@@ -779,7 +778,7 @@ def recap_coaching_slide(ctx: dict[str, Any]) -> dict[str, Any]:
                      "in": {"name": hire.get("staff_name"), "grade": hire.get("staff_grade"), "style": style} if hire else None,
                      "importance": change["importance"]})
     return {"key": "coaching", "title": "Biggest coaching changes", "kicker": f"{len(changes)} coaching changes this season",
-            "changes": rows, "note": "Head coaches and coordinators, ranked by how big the league rated the firing and the hire, then the new coach's grade."}
+            "changes": rows, "note": "Head coaches, ranked by how big the league rated the firing and the hire, then the new coach's grade."}
 
 
 # ---- free agents and the summer

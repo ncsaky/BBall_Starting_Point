@@ -719,6 +719,25 @@ def _route_raise(route: str, bird: dict[str, Any] | None) -> float:
     return OUTSIDE_RAISE
 
 
+def bought_out_salary(save: dict[str, Any], player_id: str, season: str) -> float:
+    """What a player waived during ``season``'s regular season was due that season, when that is
+    more than the non-taxpayer mid-level; else 0. A team over the first apron may not sign such a player."""
+    if not player_id or season != str((save.get("meta") or {}).get("season") or ""):
+        return 0.0
+    from .offseason_calendar import opening_night
+    start = season_start(season)
+    first, last = opening_night(start, save).isoformat(), f"{start + 1}-04-13"   # the regular season
+    for row in save.get("waiver_wire", []):
+        if row.get("player_id") != player_id or not first <= str(row.get("date") or "") <= last:
+            continue
+        salary = next((float(s.get("salary") or 0.0) for s in (row.get("contract") or {}).get("seasons") or []
+                       if s.get("season") == season), 0.0)
+        from .payroll_plan import veteran_price
+        if salary > veteran_price(season):
+            return salary
+    return 0.0
+
+
 def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: dict[str, Any], salary: float,
           years: int, *, season: str | None = None, route: str | None = None, raise_rate: float | None = None,
           bird: dict[str, Any] | None | str = "auto", include_reservations: bool = True, today: str | None = None,
@@ -755,6 +774,7 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
                  - float((own_hold or {}).get("qualifying_offer") or 0.0))
     team_label = team_abbrev or str(team_id).replace("team_", "").upper()
     results: list[dict[str, Any]] = []
+    waived_pay = bought_out_salary(save, pid, season)
 
     def cap_after(charge: float) -> float:
         # His contract replaces his own hold; a new player fills one empty roster spot.
@@ -848,6 +868,12 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
                     reason = check_ceiling(charge, "second_apron")
                 else:
                     reason = check_ceiling(charge, level)
+        if waived_pay and not reason:
+            if apron_now + charge > lines["first_apron"] + 1:
+                reason = (f"He was due {_m(waived_pay)} when he was waived this season, more than the mid-level. "
+                          "A team that would be over the first apron can't sign him.")
+            else:
+                reason = check_ceiling(charge, "first_apron")
         sal, charges, rate = legal_schedule(r, first)
         results.append({"route": r, "ok": not reason, "reason": reason, "label": ROUTE_LABELS[r],
                         "short": ROUTE_SHORT[r], "salary": first, "cap_charge": charges[0],
@@ -884,7 +910,7 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
         return out
     r = chosen["route"]
     level = (bird or {}).get("level") if r == "bird" else None
-    trigger = ROUTE_HARD_CAP.get(r)
+    trigger = "first_apron" if waived_pay else ROUTE_HARD_CAP.get(r)
     charge = float(chosen["cap_charge"])
     over_cap_after = cap_after(charge) > lines["salary_cap"]
     seasons = [_label(season_start(season) + k) for k in range(years)]
@@ -904,8 +930,12 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
                                                    previous_salary=previous, first_salary=chosen["salary"],
                                                    over_cap_after=over_cap_after),
     }
+    locks = lock_text(r, trigger, lines, ceiling, season, team_label)
+    if waived_pay:
+        locks = (f"Signing a player waived this season on that salary hard-caps {team_label} at the first apron "
+                 f"({_m(lines['first_apron'])}) for the rest of {season}.")
     out.update(payment=payment, route=r, label=payment["label"], message="",
-               locks=lock_text(r, trigger, lines, ceiling, season, team_label),
+               locks=locks,
                cap_room_after=lines["salary_cap"] - cap_after(charge),
                apron_after=apron_now + charge)
     return out

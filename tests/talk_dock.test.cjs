@@ -146,7 +146,7 @@ test("before talks: the bar offers wait, ask his price and make the first offer;
   const html = realMarkup({});
   const bar = html.slice(html.indexOf("data-ct-bar"));
   assert.deepEqual([...bar.matchAll(/data-ct-(open="wait"|open="ask"|first)/g)].map((m) => m[1]), ['open="wait"', 'open="ask"', "first"]);
-  assert.match(bar, /data-ct-open="ask"><span>Ask his price<\/span><em>Costs a little patience<\/em>/);
+  assert.match(bar, /data-ct-open="ask"><span>Ask his price<\/span><em>costs patience<\/em>/);
   assert.match(bar, /data-ct-first><span>Make the first offer<\/span>/);
   assert.deepEqual(pinned(html), {main: null, more: [], final: false, docked: false});
 });

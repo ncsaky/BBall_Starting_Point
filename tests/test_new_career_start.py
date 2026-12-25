@@ -76,6 +76,8 @@ class NewCareerStartTests(unittest.TestCase):
             a=self.create(folder);b=Path(folder)/'reloaded.json';restore_export(b,create_export(a));states=[];events=[]
             for path in (a,b):
                 frames=[]
+                # The game skips resending unchanged minutes-chart data, so each copy starts with nothing sent.
+                sv._LIVE_NEXT['key']=None
                 with progress_listener(lambda e:frames.append(digest(e))):
                     self.action('advance_save',{'save_path':str(path),'next_event':True},folder)
                 states.append(business_state(sv.load_save(path,include_history=True)));events.append(frames)

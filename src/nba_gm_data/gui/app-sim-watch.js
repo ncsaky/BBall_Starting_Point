@@ -127,6 +127,14 @@ function simInjuryNoticeMarkup(injury, index) {
 // PASS6-CALL: one of your players (or a free agent) has made you an offer in contract talks: his call, his answer with a
 // counter, a call back. The sim stops at the end of that day; the button opens his talks.
 function simTalkNoticeMarkup(talk, index) {
+  if (talk.what === "owner") {
+    // PASS12: the owner's January talk; the button lands on it on Home.
+    return `<article class="sim-notice is-talk${simNoticeClasses(talk)}" data-sim-notice-key="${simNoticeKey(talk)}">
+    <div class="sim-notice-body"><h4>The owner wants a word</h4>
+      <p>Answer by Jan 25</p>
+      <button type="button" class="sim-notice-action" data-sim-talk-open data-index="${index}">Open talk</button></div>
+  </article>`;
+  }
   if (talk.what === "pocket") {
     // PASS6-1215: a pocketed deal's reminder came due (the sim stopped at the end of that day); the button restores it.
     return `<article class="sim-notice is-talk is-pocket${simNoticeClasses(talk)}" data-sim-notice-key="${simNoticeKey(talk)}">
@@ -225,7 +233,7 @@ const simListWords = (names) => (names.length > 1 ? `${names.slice(0, -1).join("
 function simStopMessage(injuries, date, talks = []) {
   const hurt = [...new Set((injuries || []).map((row) => row.name))];
   const stops = (talks || []).filter((row) => row.stops !== false);   // PASS61-MONEY: a result that only tells never stops
-  const callers = [...new Set(stops.filter((row) => row.what !== "pocket" && !row.result).map((row) => row.name))];
+  const callers = [...new Set(stops.filter((row) => row.what !== "pocket" && row.what !== "owner" && !row.result).map((row) => row.name))];
   const results = [...new Set(stops.filter((row) => row.result).map((row) => row.title || row.name))];
   const pocketed = stops.filter((row) => row.what === "pocket").length;
   const parts = [];
@@ -233,6 +241,7 @@ function simStopMessage(injuries, date, talks = []) {
   if (callers.length) parts.push(`${callers.length > 1 ? `the agents of ${simListWords(callers)} called` : `${callers[0]}'s agent called`}`);
   if (results.length) parts.push(simListWords(results));
   if (pocketed) parts.push(pocketed > 1 ? `${pocketed} pocketed deals can be made` : "a pocketed deal can be made");
+  if (stops.some((row) => row.what === "owner")) parts.push("the owner wants a word");
   const words = parts.join(". ");
   return `Stopped ${formatDashboardShortDate(date) || "today"}: ${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
 }
@@ -246,6 +255,7 @@ async function openSimTalk(talk) {
   window.SimRecap?.cancel();
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
+  if (talk.what === "owner") return showOwnerTalk();
   if (talk.what === "pocket") {
     // A pocketed deal: the Trade Room's Pocketed tab, then the deal itself restored into the Builder.
     if (typeof openTradeRoomModal !== "function") return;
@@ -257,6 +267,22 @@ async function openSimTalk(talk) {
   if (talk.talks === "extension" && typeof openExtensionNegotiation === "function") return openExtensionNegotiation(id);
   if (typeof freeAgencyCandidate === "function" && typeof openFreeAgentNegotiation === "function" && freeAgencyCandidate(id)) return openFreeAgentNegotiation(id);
   if (typeof dashboardPlayerCard === "function") return dashboardPlayerCard(id);
+}
+
+// PASS12: Home, with the owner's talk in view and lit for a moment. The block is filled by its own request, so wait.
+function showOwnerTalk(tries = 20) {
+  if (tries === 20) window.CardPages?.landHome?.();
+  const block = document.querySelector(".ex-talk");
+  if (!block) return tries > 0 ? setTimeout(() => showOwnerTalk(tries - 1), 500) : undefined;
+  block.classList.add("is-lit");
+  setTimeout(() => block.classList.remove("is-lit"), 2400);
+}
+
+// Answered on Home: its notice has done its job.
+function dropOwnerTalkNotice() {
+  if (!simNotices.talks.some((row) => row.what === "owner")) return;
+  simNotices.talks = simNotices.talks.filter((row) => row.what !== "owner");
+  renderSimNotices();
 }
 
 // Offers that lapsed or fell through before the sim ended lose their notice (the inbox no longer holds them).

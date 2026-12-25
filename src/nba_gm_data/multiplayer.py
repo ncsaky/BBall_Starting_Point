@@ -73,6 +73,7 @@ TEAM_MUTATIONS = {
     "fantasy_draft_watchlist",
     "fire_staff",
     "hire_staff",
+    "set_training_focus",
     "negotiate_staff",
     "respond_user_trade_offer",
     "resolve_staff_retention",
@@ -101,7 +102,9 @@ HOST_MUTATIONS = {
     "update_game_settings",
 }
 TEAM_DEFAULT_ACTIONS = {
+    "set_training_focus",
     "dashboard_trends",
+    "scout_calls",
     "draft_board",
     "fantasy_draft_watchlist",
     "draft_room",

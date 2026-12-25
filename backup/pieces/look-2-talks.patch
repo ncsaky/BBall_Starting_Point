@@ -1,0 +1,826 @@
+diff --git a/docs/UI_STYLE_GUIDE.md b/docs/UI_STYLE_GUIDE.md
+index bdd9e73f..e369e01b 100644
+--- a/docs/UI_STYLE_GUIDE.md
++++ b/docs/UI_STYLE_GUIDE.md
+@@ -421,6 +421,14 @@ its sections share the page's width and height. The rules live in `gui/full-page
+ - Finder: rows to browse, cards to study one deal. Deals stand under what they cost you. A pocketed deal leaves the list. No assistant advice there.
+ - Why a deal is refused stands in the team's tab; what would fix it stands beside Make offer.
+ 
++## Contract talks (user, 2026-12-23, chosen in Palate; replaces the older talks rules for the page's look)
++
++- The player bar stays; "Contract talks" is the first page of the sideways strip. Three panels: the offer, the payroll, the deals coming up. Extensions and free agents share it.
++- The payroll keeps true proportions in every season, biggest deal at the bottom, and nobody changes place while an offer is written. He is white, a new offer is the club's colour, options are striped. Pointing at a player dims the others.
++- Money lines: tax gold, hard cap red, dashed. The room left is written in the space it measures.
++- The cap sheet and the other ways to add a free agent open beside the offer, over the two right panels.
++- `gui/talks-page.css` decides the look alone, inside `.tk`. The older signing page, for players the talks don't cover, keeps its look.
++
+ ## The trade room's steps (user, 2026-11-26)
+ - A deal is three steps, each its own page: 1 Pick assets (only the lists, both teams side by side), 2 The deal
+   (each side's box takes the height: room for a dozen assets and more without scrolling; the salary check; the other
+diff --git a/docs/agents/tasks/palate-contract-talks.md b/docs/agents/tasks/palate-contract-talks.md
+new file mode 100644
+index 00000000..b4c3a00e
+--- /dev/null
++++ b/docs/agents/tasks/palate-contract-talks.md
+@@ -0,0 +1,17 @@
++# PALATE-CONTRACT-TALKS
++
++Progress: 6/6 - checked and handed over as a patch on `day-all-4.patch` plus the Trade Finder; nothing merged. The user sees it first.
++
++**Ask:** the user, the night of Dec 24: wire in more of the design buddy's work, like the Finder. Picture: `.palate/design-player-card-extension-talks.html`.
++
++**How it is built**
++- `talks-page.css` (new): one cascade layer inside `.tk`, the same method as `player-strip.css`. The older rules in `contract-talks.css` and `extension-window.css` still serve the signing page and the option page.
++- `contract-talks.js`: `payBars` draws the payroll columns from the numbers `payrollFromApp` already read. `pay3` returns the payroll and the "Deals coming up" panels. The talk's moves, calls and rules are unchanged.
++- `payroll-room.js`: only a class on the player in talks and the words "signed, 9 players".
++- `player-strip.*`: the talks fill the strip at full size (no 0.8 zoom); `teamColor` is shared.
++
++**Kept from before:** patience, relationship, leverage, other teams, what he cares about, the update's "why" line and cap notes, comparable deals, the legal limit, years, raises, promises, ways to pay, Make it final, the More menu, the conversation, tax and hard-cap room, options, dead money, deals ending, the tax curve.
++
++**Decided here, worth the user's eye:** "Total $X" for the sum; "costs patience" and "before his" under the two opening buttons; other players dim when one is pointed at.
++
++**Tests:** `tests/talks_page_look.test.cjs`, `tests/talk_dock.test.cjs`, and the talks' own files.
+diff --git a/src/nba_gm_data/gui/contract-talks.js b/src/nba_gm_data/gui/contract-talks.js
+index ad861dfa..51202e70 100644
+--- a/src/nba_gm_data/gui/contract-talks.js
++++ b/src/nba_gm_data/gui/contract-talks.js
+@@ -1019,7 +1019,7 @@
+     const m = Math.max(0, Math.min(4, Number(t.mood) || 0));
+     const spot = Number.isFinite(Number(t.moodAt)) ? Number(t.moodAt) : m * 20 + 10;
+     const steps = MOODS.map((w, i) => `<i class="${i < m ? "is-used" : ""}${i === m ? " is-now" : ""}"></i>`).join("");
+-    return `<span class="o3-pat" role="img" aria-label="His patience: ${esc(MOODS[m])}, step ${m + 1} of 5"><span class="o3-pat-track">${steps}<em class="o3-pat-cost" style="left:${spot.toFixed(1)}%"></em><b class="o3-pat-mark" style="left:${spot.toFixed(1)}%"></b></span><b class="o3-pat-word" style="color:${MOOD_TEXT[m]}">${esc(MOODS[m])}</b></span>`;
++    return `<span class="o3-pat" role="img" aria-label="His patience: ${esc(MOODS[m])}, step ${m + 1} of 5"><span class="o3-pat-track">${steps}<em class="o3-pat-cost" style="left:${spot.toFixed(1)}%;--at:${spot.toFixed(1)}%"></em><b class="o3-pat-mark" style="left:${spot.toFixed(1)}%;--at:${spot.toFixed(1)}%"></b></span><b class="o3-pat-word" style="color:${MOOD_TEXT[m]}">${esc(MOODS[m])}</b></span>`;
+   }
+   // One row of standing facts: relationship (his agency on hover), patience, what he has told you matters most, other
+   // teams' offers or interest and leverage. Labels in the small grey, values in the row size, no boxes.
+@@ -1030,7 +1030,7 @@
+     // Only what he has said, strongest first, in words (never bars or the weights behind them).
+     const known = (t.priorities || []).filter((p) => p.value != null).sort((a, b) => b.value - a.value);
+     const told = known.length ? `<div class="o3-fact" title="He has told you these matter most to him, in that order"><span>Cares most about</span><b>${known.map((p) => esc(p.label)).join(", ")}</b></div>` : "";
+-    const context = live && !ended(t) && logo ? `${othersMeter(t, logo)}${leverageMeter(t, null)}` : "";
++    const context = live && !ended(t) && logo ? `${leverageMeter(t, null)}${othersMeter(t, logo)}` : "";
+     // PASS14: one line saying why patience, the relationship or his price is not the usual one (only when it is stored).
+     const why = t.why ? `<p class="o3-why">${esc(t.why)}</p>` : "";
+     return rel || pat || told || context ? `<div class="o3-facts">${rel}${pat}${context}${told}</div>${why}` : why;
+@@ -1111,7 +1111,7 @@
+   }
+   function salary3(t, ui, off) {
+     const d = ui.draft, dom = domain3(t, ui), c = legalCeiling(t, ui), has = Number(d.aav) > 0;
+-    const ceiling = c ? `<span class="o3-ceiling"><span>Largest legal</span> <b>${esc(money(c.top))}</b>${c.rule ? ` <em>${esc(c.rule)}</em>` : ""}</span>` : "";
++    const ceiling = c ? `<span class="o3-ceiling"><span>Largest legal</span> <b>${esc(money(c.top))}</b>${c.rule ? ` <em>${esc(c.rule.replace(/ of his current salary$/, " of now").replace(/ of the league's average salary$/, " of the league average"))}</em>` : ""}</span>` : "";
+     return `<div class="o3-row o3-salary"><label class="o3-label" for="ctAav">First-year salary</label><div class="o3-field">
+         <div class="o3-line"><span class="ct-box"><b>$</b><input id="ctAav" type="number" inputmode="decimal" step="0.1" min="${dom.lo.toFixed(1)}" max="${(c?.top ?? dom.hi).toFixed(1)}" value="${has ? Number(d.aav).toFixed(1) : ""}" placeholder="—" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>${ceiling}</div></div></div>`;
+   }
+@@ -1144,7 +1144,7 @@
+   const total3 = (d, sched) => {
+     if (!hasDraft(d)) return "";
+     const sum = sched?.ok && (sched.schedule || []).length === Number(d.years) ? sched.schedule.reduce((a, r) => a + Number(r.salary_millions || 0), 0) : d.aav * d.years;
+-    return `${money(sum)} over ${d.years} ${Number(d.years) === 1 ? "season" : "seasons"}`;
++    return `Total ${money(sum)}`;
+   };
+   function editor3(t, ui) {
+     const d = ui.draft, off = t.status === "waiting" || Boolean(t.standingBid);
+@@ -1227,7 +1227,9 @@
+       const x = X(top), w = 13 * 6.2;
+       ceilLab = {x, w, left: Math.max(L, Math.min(W - R - w, x - w / 2)), y: 12};
+     }
+-    if (edit && !draftV) (lanes.b1 ||= []).push([W - R - 4 - 21 * 6.2, W - R - 4]);
++    // The click hint stands clear of the legal line: left of it when the line runs through its place.
++    const hintW = 21 * 6.2, hintX = ceilLab && ceilLab.x > W - R - 10 - hintW ? Math.max(L + hintW + 8, ceilLab.x - 9) : W - R - 4;
++    if (edit && !draftV) (lanes.b1 ||= []).push([hintX - hintW, hintX]);
+     const shown = marks.filter((m) => m.v > 0).map((m) => ({...m, x: X(m.v)}));
+     const draft = draftV ? {k: "draft", n: "Your draft", v: draftV, x: X(draftV)} : null;
+     if (draft) draft.label = place(draft.n, draft.x, ["b1"]);
+@@ -1241,7 +1243,7 @@
+     });
+     // The draft's legal range in the plot's unit; a drag never leaves the plot.
+     const lo = dom.lo / ratio, hi = Math.min(top ?? dom.hi / ratio, xMax);
+-    return {W, H, L, R, T, B, his, y0, y1, xMax, step, X, Y, rowY, pts, marks: shown, draft, name, nameLab, top, ceilLab, ratio, lo, hi, edit, rule: c?.rule || "", topFirst: c?.top ?? null};
++    return {W, H, L, R, T, B, his, y0, y1, xMax, step, X, Y, rowY, pts, marks: shown, draft, name, nameLab, top, ceilLab, ratio, lo, hi, edit, hintX, rule: c?.rule || "", topFirst: c?.top ?? null};
+   }
+   function plotSvg(t, ui, data, m) {
+     const {W, H, L, R, T, B, X, Y, rowY} = m;
+@@ -1281,7 +1283,7 @@
+         handle = `<g class="o3-q is-draft is-drag" data-o3-drag tabindex="0" role="slider" aria-orientation="horizontal" aria-label="Your draft's first-year salary, in millions" aria-valuemin="${(m.lo * m.ratio).toFixed(1)}" aria-valuemax="${(m.hi * m.ratio).toFixed(1)}" aria-valuenow="${first.toFixed(1)}" aria-valuetext="${esc(text)}"><circle class="o3-hit" cx="${dv.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="13"/><circle class="o3-grip" cx="${dv.x.toFixed(1)}" cy="${rowY.toFixed(1)}" r="6.5"/></g>${lab("is-draft", dv.n, dv.label)}`;
+       }
+     }
+-    const hint = m.edit && !m.draft ? `<text class="o3-hint" x="${(W - R - 4).toFixed(1)}" y="${(rowY + LANE_Y.b1).toFixed(1)}">Click to set a salary</text>` : "";
++    const hint = m.edit && !m.draft ? `<text class="o3-hint" x="${m.hintX.toFixed(1)}" y="${(rowY + LANE_Y.b1).toFixed(1)}">Click to set a salary</text>` : "";
+     const said = m.edit ? "Your draft sits on his row: click the plot or drag along his row to set its salary." : "";
+     const geo = `data-ratio="${m.ratio.toFixed(4)}" data-lo="${m.lo.toFixed(2)}" data-hi="${m.hi.toFixed(2)}" data-xmax="${m.xMax}"${m.edit ? ' data-edit="1"' : ""}`;
+     return `<svg class="o3-plot${m.edit ? " is-edit" : ""}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${geo} role="group" aria-label="${esc(`Signed contracts of players like him: average salary a season across, current OVR up. ${said}`.trim())}"><rect class="o3-hitbg" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>${grid.join("")}${ys.join("")}${ceil}${row}${pts}${qs}${hint}${ghost}${handle}</svg>`;
+@@ -1399,9 +1401,9 @@
+     }
+     if (entryState(t, ui)) {
+       const opening = can(t, "open") && !allOver(t);
+-      const ask = opening ? `<button type="button" class="ct-main cx-main o3-ask" data-ct-open="ask"><span>Ask his price</span><em>Costs a little patience</em></button>` : "";
++      const ask = opening ? `<button type="button" class="ct-main cx-main o3-ask" data-ct-open="ask"><span>Ask his price</span><em>costs patience</em></button>` : "";
+       const wait = opening ? `<button type="button" class="ui-command cx-chip o3-waitbtn" data-ct-open="wait">Wait for his call</button>` : "";
+-      return `<div class="cx-bar o3-bar is-entry" data-ct-bar>${wait}<span class="cx-gap"></span>${ask}<button type="button" class="ct-main cx-main o3-first" data-ct-first${can(t, "offer") && !allOver(t) ? "" : " disabled"}><span>Make the first offer</span><em>Your number, before his</em></button></div>`;
++      return `<div class="cx-bar o3-bar is-entry" data-ct-bar>${wait}<span class="cx-gap"></span>${ask}<button type="button" class="ct-main cx-main o3-first" data-ct-first${can(t, "offer") && !allOver(t) ? "" : " disabled"}><span>Make the first offer</span><em>before his</em></button></div>`;
+     }
+     // Pass 6.1: before talks, once you start a draft, asking his price and waiting for his call stay under More.
+     const move = mainMove(t, ui), items = moreItems(t, ui);
+@@ -1447,7 +1449,7 @@
+     const tabs = entry ? "" : tabs3(t, {...ui, panel}, waitOnly || t.status === "over" ? "Decision" : t.status === "on-hold" ? "Status" : "Offer");
+     const sub = "";
+     return `<section class="ct-col o3-talks${entry ? " is-entry" : ""}" aria-label="The talks">
+-      ${status3(t)}${sub}${facts3(t, logo)}${sides3(t, ui)}${quote3(t, ui)}${tabs}
++      ${status3(t)}${sub}${facts3(t, logo)}${sides3(t, ui)}${quote3(t, ui) || tabs ? `<div class="o3-said">${quote3(t, ui)}${tabs}</div>` : ""}
+       <div class="o3-body o3-panel--${esc(panel)}" data-ct-scroll>${body}</div>
+       <p class="ct-blocked cx-blocked" data-ct-blocked role="alert" hidden></p>${bar3(t, ui)}</section>`;
+   }
+@@ -1460,11 +1462,14 @@
+   // Right column: the payroll for the four seasons from his new deal's first, at full height, then whose deals end.
+   function pay3(t, ui, logo) {
+     const fa = isFA(t) && ui.panels && !ended(t);
+-    const links = fa ? `<div class="o3-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
+-    const chart = t.status === "signed" ? payrollMarkup(t) : `<div class="cx-payroll" data-ct-live-payroll></div>`;
+-    return `<section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">Payroll</h4>${links}</div>
+-      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow">${chart}</div><div class="o3-ends" data-o3-ends></div><div class="o3-room" data-payroll-room></div></div></section>`;
+-  }
++    const links = fa ? `<div class="o3-links">${chip('data-ct-tab="cap"', "Cap sheet")}${chip('data-ct-tab="other" title="Other ways to add him"', Number(ui.otherCount) > 0 ? `Other ways ${Number(ui.otherCount)}` : "Other ways")}</div>` : "";
++    const chart = t.status === "signed" ? payBars(t.payroll) : "";
++    return `<section class="ct-col o3-pay" aria-label="Payroll"><div class="o3-head"><h4 class="o3-h">${esc(`${myTeam()} payroll`.trim().replace(/^p/, "P"))}</h4>${links}</div>
++      <div class="o3-pay-body" data-ct-scroll><div class="cx-payrow o3-payrow"${t.status === "signed" ? "" : " data-ct-live-payroll"}>${chart}</div><div class="o3-ends" data-o3-ends></div></div></section>
++      <section class="ct-col o3-next" aria-label="Deals coming up" data-ct-scroll><div class="o3-room" data-payroll-room></div></section>`;
++  }
++  const myTeam = () => { try { return typeof userTeam === "function" ? String(userTeam() || "") : ""; } catch { return ""; } };
++  const myColor = () => { try { return globalThis.PlayerStrip?.teamColor?.(myTeam()) || ""; } catch { return ""; } };
+   // Whose contracts end each season (his own when the draft or deal ends there), options marked.
+   function endsMarkup(p) {
+     if (!p?.seasons?.length) return "";
+@@ -1474,14 +1479,14 @@
+         .sort((a, b) => Number(b.salary_by_year[s]) - Number(a.salary_by_year[s]));
+       const names = ending.map((r) => {
+         const opt = String(r.option_by_year?.[s] || "");
+-        const mark = opt.includes("player") ? " (PO)" : opt.includes("team") ? " (TO)" : "";
++        const mark = opt.includes("player") ? '<sup class="is-player">PO</sup>' : opt.includes("team") ? '<sup class="is-team">TO</sup>' : "";
+         const words = opt ? ` (${opt.split("_").join(" ")})` : "";
+         const title = `${r.name}: ${money(r.salary_by_year[s])} in ${s}, his last season${words}`;
+         const cls = String(r.id) === String(p.changedId) ? ' class="is-him"' : "";
+-        return `<span${cls} title="${esc(title)}">${esc(lastName(r.name))}${mark}</span>`;
++        return `<span${cls} data-tk-who="${esc(r.id)}" title="${esc(title)}">${esc(lastName(r.name))}${mark}</span>`;
+       });
+-      // One name a line, in full; past five players the rest are counted in words and named on hover.
+-      const k = names.length > 5 ? 4 : names.length;
++      // One name a line, in full; past six players the rest are counted in words and named on hover.
++      const k = names.length > 6 ? 5 : names.length;
+       const all = ending.map((r) => lastName(r.name)).join(", ");
+       const rest = ending.slice(k).map((r) => lastName(r.name));
+       const shown = names.slice(0, k).join(""), more = rest.length ? `<em title="${esc(`Also ending: ${rest.join(", ")}`)}">and ${rest.length} more</em>` : "";
+@@ -1496,7 +1501,7 @@
+     if (signed && prev && prev.status !== "signed") signed.centre = signed.centre.replace('class="ct-banner ', 'class="ct-banner is-arriving ');
+     const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !ended(t));
+     const wide = isFA(t) && ui.panels && !ended(t) ? `<div class="ct-wide cx-wide" data-ct-wide hidden></div>` : "";
+-    return `<div class="ct ct2 ct3${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
++    return `<div class="ct ct2 ct3 tk${isWide ? " is-wide" : ""}"${myColor() ? ` style="--t:${esc(myColor())}"` : ""} data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
+       ${talks3(t, prev, ui, logo, typing, signed)}
+       ${pay3(t, ui, logo)}${wide}</div>`;
+   }
+@@ -1643,35 +1648,33 @@
+     // salaries and dead money, the numbers the tax and apron checks use; cap holds are not in the bars, so his own hold
+     // is never counted beside his new salary. His new seasons are outlined; they follow the form as it changes.
+     function fillPayroll() {
+-      const ends = el.querySelector("[data-o3-ends]");
+-      const box = el.querySelector("[data-ct-live-payroll]");
+-      if (!box) { if (ends) ends.innerHTML = inst.talks?.payroll ? endsMarkup(inst.talks.payroll) : ""; return; }
+-      const t = inst.talks, row0 = box.closest(".cx-payrow");
++      const ends = el.querySelector("[data-o3-ends]"), box = el.querySelector("[data-ct-live-payroll]"), room = el.querySelector("[data-payroll-room]");
++      const t = inst.talks, id = options.id || t?.player?.id;
++      if (!box) { if (ends) ends.innerHTML = t?.payroll ? endsMarkup(t.payroll) : ""; if (room) globalThis.PayrollRoom?.follow(room, {playerId: id, draft: null}); return; }
+       let base = null;
+       try { base = typeof options.payroll === "function" ? options.payroll(t) : null; } catch { base = null; }
+       const start = Number.parseInt(String(inst.ui.startSeason || base?.seasons?.[0] || ""), 10);
+-      if (!base || !Number.isFinite(start)) { if (row0) row0.hidden = true; box.innerHTML = ""; if (ends) ends.innerHTML = ""; return; }
+-      if (row0) row0.hidden = false;
++      if (!base || !Number.isFinite(start)) { box.hidden = true; box.innerHTML = ""; if (ends) ends.innerHTML = ""; return; }
++      box.hidden = false;
+       // No draft yet: the payroll as it stands. A draft goes in on its own terms (a free agent's salaries come from the
+       // quote when it is for these terms: rising, flat or declining).
+-      const d = panelDraft(), q = inst.ui.quote;
++      const d = panelDraft(), q = inst.ui.quote, drafted = hasDraft(inst.ui.draft);
+       const sched = isFA(t) ? (q?.ok && (q.schedule || []).length === d.years ? q.schedule : null)
+-        : hasDraft(inst.ui.draft) ? localSched(t, {...inst.ui.draft, aav: d.aav, years: d.years}, start)?.schedule || null : null;
+-      const shown = hasDraft(inst.ui.draft) ? withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option}) : base;
+-      box.innerHTML = payrollMarkup({payroll: shown});
+-      if (ends) { ends.innerHTML = endsMarkup(shown); alignEnds(box, ends); }
+-      // What this draft leaves for the next contract (PASS61-MONEY), drawn under the payroll by payroll-room.js.
+-      globalThis.PayrollRoom?.follow(el.querySelector("[data-payroll-room]"), {playerId: options.id || t.player?.id, draft: hasDraft(inst.ui.draft) ? {aav: d.aav, years: d.years, salary_path: inst.ui.draft.path || "", option: d.option} : null});
+-    }
+-    // Each season's names sit under that season's bar: the row copies the chart's column positions.
+-    function alignEnds(box, ends) {
+-      const row = ends.querySelector(".o3-ends-row"), cols = [...box.querySelectorAll(".salary-horizon-year")].slice(0, 4);
+-      const r0 = row?.getBoundingClientRect?.();
+-      if (!row || cols.length !== 4 || !r0?.width) return;
+-      const b = cols.map((c) => c.getBoundingClientRect());
+-      row.style.paddingLeft = `${Math.max(0, b[0].left - r0.left).toFixed(1)}px`;
+-      row.style.columnGap = `${Math.max(0, b[1].left - b[0].right).toFixed(1)}px`;
+-      row.style.gridTemplateColumns = `repeat(4, ${b[0].width.toFixed(1)}px)`;
++        : drafted ? localSched(t, {...inst.ui.draft, aav: d.aav, years: d.years}, start)?.schedule || null : null;
++      const shown = drafted ? withDeal(base, {name: t.player.name, start, years: d.years, aav: d.aav, schedule: sched, option: d.option}) : base;
++      box.innerHTML = payBars(shown, drafted ? base : null);
++      if (ends) ends.innerHTML = endsMarkup(shown);
++      // What this draft leaves for the next contract (PASS61-MONEY), drawn beside the payroll by payroll-room.js.
++      globalThis.PayrollRoom?.follow(el.querySelector("[data-payroll-room]"), {playerId: id, draft: drafted ? {aav: d.aav, years: d.years, salary_path: inst.ui.draft.path || "", option: d.option} : null});
++    }
++    // One player's money through the four seasons: pointing at a block, or at his name under the chart, dims the rest.
++    function lightPay(ev) {
++      const pay = el.querySelector(".o3-pay");
++      if (!pay) return;
++      const who = ev.type === "pointerleave" ? null : ev.target?.closest?.(".o3-pay [data-tk-who]")?.dataset.tkWho || null;
++      if ((pay.dataset.lit || null) === who) return;
++      if (who) pay.dataset.lit = who; else delete pay.dataset.lit;
++      pay.querySelectorAll("[data-tk-who]").forEach((n) => n.classList.toggle("is-lit", n.dataset.tkWho === who));
+     }
+     // The comparables plot, drawn when its data is here (read once per player and day) in the room the column leaves it:
+     // its line above and its key below are laid out first, then the plot fills what is left (Pass 6.1, one view). Your
+@@ -2347,6 +2350,8 @@
+     // The comparables plot (Pass 6.1): hover words, setting your draft's salary by pointer or keys, opening a deal's card.
+     // (A click on a deal and the plot's keys are handled by the page's own click and keydown listeners.)
+     el.addEventListener("pointermove", plotHover);
++    el.addEventListener("pointerover", lightPay);
++    el.addEventListener("pointerleave", lightPay);
+     el.addEventListener("pointerdown", plotPress);
+     el.addEventListener("pointerout", (ev) => { const svg = ev.target?.closest?.("svg.o3-plot"); if (!svg || inst.dragging || svg.contains(ev.relatedTarget)) return; hidePlotTip(); lightDeal(svg, null); const q = curPlot(); if (q) ghostAt(q.svg, q.m, null); });
+     el.addEventListener("focusout", (ev) => { if (ev.target?.closest?.("[data-o3-pt], [data-o3-drag]")) hidePlotTip(); });
+@@ -2484,6 +2489,46 @@
+     };
+   }
+   // The four-year payroll chart for a signed screen, from the app's own refreshed data.
++  // The payroll as the talks page draws it (the picture the user chose, Dec 2026): four true-to-scale columns, one
++  // block a player, always at the same place, his white and your offer in the club's colour, option years hatched, the
++  // tax line and the hard cap across. `before` is the payroll without the offer. Pointing at a block, or at a name under
++  // the chart, lights that player's seasons (wirePayroll). A height goes in as --h: the page clears plain inline styles.
++  function payBars(p, before = null) {
++    if (!p?.seasons?.length) return "";
++    const scale = Number(p.scaleMaximum) || 1, pct = (v) => `${Math.max(0, Math.min(100, (Number(v) || 0) / scale * 100)).toFixed(2)}%`;
++    // Biggest deal at the bottom, the same order in every season, and nobody moves while an offer is being written.
++    const worth = (r) => p.seasons.reduce((sum, s) => sum + Number(r?.salary_by_year?.[s] || 0), 0);
++    const total = new Map(p.rows.map((r) => [String(r.id), worth(before?.rows.find((x) => String(x.id) === String(r.id))) || worth(r)]));
++    const rows = [...p.rows].sort((a, b) => total.get(String(a.id)) - total.get(String(b.id)) || String(b.id).localeCompare(String(a.id)));
++    const him = String(p.changedId), old = before?.rows.find((r) => String(r.id) === him);
++    const cols = p.seasons.slice(0, 4).map((s) => {
++      const cap = p.capByYear?.[s] || {}, tax = Number(cap.tax_line_millions) || 0, hard = Number(cap.hard_cap_millions) || 0;
++      const blocks = rows.map((r) => ({r, v: Number(r.salary_by_year?.[s] || 0)})).filter((x) => x.v > 0);
++      const known = blocks.reduce((sum, x) => sum + x.v, 0), sum = Math.max(known, Number(p.payrollByYear?.[s] ?? known));
++      const block = ({r, v}) => {
++        const mine = String(r.id) === him, fresh = mine && before && Math.abs(v - Number(old?.salary_by_year?.[s] || 0)) > 0.005;
++        const opt = String(r.option_by_year?.[s] || ""), kind = opt.includes("player") ? "player option" : opt.includes("team") ? "team option" : opt ? "option" : "";
++        const words = `${fresh ? "Your offer" : r.name}: ${money(v)} in ${shortSeason(s)}${kind ? `, ${kind}` : ""}`;
++        return `<span class="tk-b${mine ? fresh ? " is-offer" : " is-him" : ""}${kind ? " is-option" : ""}" data-tk-who="${esc(r.id)}" style="--h:${pct(v)}" title="${esc(words)}"><span>${esc(lastName(r.name))}</span></span>`;
++      };
++      // Waived, bought-out and stretched money, a block a contract, and anything the rows do not account for.
++      const rest = sum - known, waived = typeof waivedSegments === "function" && rest > 0.005 ? waivedSegments(cap, Math.min(rest, Number(cap.waived_salary_millions || 0))) : [];
++      const other = rest - waived.reduce((a, w) => a + w.salary, 0);
++      const dead = [...waived.map((w) => [w.name, w.salary]), ...(other > 0.05 ? [["Other salary", other]] : [])]
++        .map(([name, v]) => `<span class="tk-b is-dead" style="--h:${pct(v)}" title="${esc(`${name}: ${money(v)} in ${shortSeason(s)}`)}"></span>`).join("");
++      const line = (v, cls, name) => (v > 0 ? `<i class="tk-line${cls}" style="--y:${pct(v)}" title="${esc(`${name} ${money(v)}`)}"></i>` : "");
++      // The room left, written in the space it measures: up to the tax line, and up to the hard cap above it.
++      const room = (from, to, v, name) => (to - from > 0.05 ? `<span class="tk-room" style="--y:${pct(from)};--h:${pct(to - from)}" title="${esc(`${money(v)} under ${name}`)}"><b>${esc(money(v))}</b></span>` : "");
++      const was = before ? Number(before.payrollByYear?.[s] ?? 0) : sum, move = sum - was;
++      return {head: `<div class="tk-sum"><b class="${hard > 0 && sum > hard ? "is-hard" : tax > 0 && sum > tax ? "is-tax" : ""}">${esc(money(sum))}</b>${before ? `<em class="${Math.abs(move) < 0.05 ? "" : move > 0 ? "is-up" : "is-down"}">${Math.abs(move) < 0.05 ? "no change" : `${move > 0 ? "+" : "−"}${Math.abs(move).toFixed(1)}`}</em>` : ""}</div>`,
++        col: `<div class="tk-col" data-tk-season="${esc(s)}" role="group" aria-label="${esc(`${s} payroll ${money(sum)}, tax line ${money(tax)}, hard cap ${money(hard)}`)}">${dead}${blocks.map(block).join("")}${room(sum, tax, tax - sum, "the tax line")}${room(Math.max(sum, tax), hard, hard - sum, "the hard cap")}${line(tax, "", "Tax line")}${line(hard, " is-hard", "Hard cap")}</div>`,
++        foot: `<span class="tk-yr">${esc(shortSeason(s))}</span>`};
++    });
++    const option = p.rows.some((r) => p.seasons.some((s) => r.option_by_year?.[s] && Number(r.salary_by_year?.[s]) > 0));
++    return `<div class="tk-bars">${cols.map((c) => c.head).join("")}${cols.map((c) => c.col).join("")}${cols.map((c) => c.foot).join("")}</div>
++      <div class="tk-key"><span><i></i>Tax</span><span><i class="is-hard"></i>Hard cap</span>${option ? '<span><i class="is-option"></i>Option</span>' : ""}</div>`;
++  }
++
+   function payrollFromApp(talks) {
+     const st = appState();
+     const dash = st?.data?.statusDashboard || st?.data?.dashboard;
+@@ -2914,5 +2959,5 @@
+     document.addEventListener("click", hide, true);
+   }
+ 
+-  globalThis.ContractTalks = Object.freeze({compsMarkup, plotModel, markTip, shapeRatio, mainMove, moreItems, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, favouriteWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, columnWheel, othersMeter, infoMark});
++  globalThis.ContractTalks = Object.freeze({compsMarkup, plotModel, markTip, shapeRatio, mainMove, moreItems, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, favouriteWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, payBars, columnWheel, othersMeter, infoMark});
+ })();
+diff --git a/src/nba_gm_data/gui/index.html b/src/nba_gm_data/gui/index.html
+index 9e5e032b..d4ac4381 100644
+--- a/src/nba_gm_data/gui/index.html
++++ b/src/nba_gm_data/gui/index.html
+@@ -36,7 +36,7 @@
+     <link rel="stylesheet" href="/team-identity.css?v=identity6" />
+     <link rel="stylesheet" href="/trade-market.css?v=polish-d28" />
+     <link rel="stylesheet" href="/player-page.css?v=p6-polish3" />
+-    <link rel="stylesheet" href="/player-strip.css?v=day2">
++    <link rel="stylesheet" href="/player-strip.css?v=tk2">
+     <link rel="stylesheet" href="/trade-desk-frame.css?v=desk1">
+     <link rel="stylesheet" href="/team-floor.css?v=floor3">
+     <link rel="stylesheet" href="/player-compare.css?v=uin1211162023" />
+@@ -48,6 +48,7 @@
+     <link rel="stylesheet" href="/extension-window.css?v=polish-d29" />
+     <link rel="stylesheet" href="/contract-talks.css?v=pass16-4" />
+     <link rel="stylesheet" href="/payroll-room.css?v=p61m3" />
++    <link rel="stylesheet" href="/talks-page.css?v=tk7" />
+     <link rel="stylesheet" href="/keep-both.css?v=pass16-3" />
+     <link rel="stylesheet" href="/smooth.css?v=pass1-1213b" />
+     <link rel="stylesheet" href="/player-talk.css?v=p7b" />
+@@ -231,7 +232,7 @@
+     <script src="/honor-moment.js?v=honors1212" defer></script>
+     <script src="/prospect-comps.js?v=pcomps1211b" defer></script>
+     <script src="/player-career.js?v=strip2" defer></script>
+-    <script src="/player-strip.js?v=day2" defer></script>
++    <script src="/player-strip.js?v=tk2" defer></script>
+     <script src="/trade-market.js?v=polish-d28" defer></script>
+     <script src="/startup-team-preview.js?v=newsave-1202" defer></script>
+     <script src="/startup-cards.js?v=pass3-c9" defer></script>
+@@ -250,9 +251,9 @@
+     <script src="/body-outlines.js?v=polish-d28" defer></script>
+     <script src="/arena-banners.js?v=hall-3" defer></script>
+     <script src="/arena.js?v=notes1208f1" defer></script>
+-    <script src="/payroll-room.js?v=p61m3" defer></script>
++    <script src="/payroll-room.js?v=p61m4" defer></script>
+     <script src="/keep-both.js?v=pass16-3" defer></script>
+-    <script src="/contract-talks.js?v=pass16-5" defer></script>
++    <script src="/contract-talks.js?v=tk4" defer></script>
+     <script src="/player-talk.js?v=p7b" defer></script>
+     <script src="/smooth.js?v=night-1" defer></script><script src="/app.js?v=merge13" defer></script>
+     <script src="/app-tutorial.js?v=notes1208d" defer></script>
+diff --git a/src/nba_gm_data/gui/payroll-room.js b/src/nba_gm_data/gui/payroll-room.js
+index d1008b8d..4ac55a96 100644
+--- a/src/nba_gm_data/gui/payroll-room.js
++++ b/src/nba_gm_data/gui/payroll-room.js
+@@ -157,7 +157,7 @@
+     return `<span class="prm-c prm-c-ext${e.apron_bound ? " is-bound" : ""}${e.waits ? " is-waits" : ""}" title="${esc(words)}">${most > 0 ? esc(money(most)) : "—"}</span>`;
+   }
+ 
+-  function rowMarkup(row, scale, drafted, planner, alt) {
++  function rowMarkup(row, scale, drafted, planner, alt, him) {
+     const face = row.headshot_url || (typeof knownPlayerRow === "function" ? knownPlayerRow(row.player_id)?.headshot_url : "") || "";
+     const z = zonesFor(row);
+     const ends = row.kind === "free_agent" ? "your free agent" : `deal ends after ${short(row.ends)}`;
+@@ -166,7 +166,7 @@
+     const nameCell = planner
+       ? `<button type="button" class="prm-name" data-prm-pick="${esc(row.player_id)}" title="${esc(`${name}. Plan his next deal`)}">${esc(lastName(row.name))}</button>`
+       : `<span class="prm-name" title="${esc(name)}">${esc(lastName(row.name))}</span>`;
+-    return `<div class="prm-row${alt ? " is-alt" : ""}" role="row" data-prm-row="${esc(row.player_id)}">
++    return `<div class="prm-row${alt ? " is-alt" : ""}${String(row.player_id) === String(him || "") ? " is-him" : ""}" role="row" data-prm-row="${esc(row.player_id)}">
+       <span class="prm-c prm-c-name"><span class="prm-face">${face ? `<img src="${esc(face)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}</span>${nameCell}</span>
+       ${extCell(row)}${birdCell(row)}
+       <span class="prm-c prm-c-bar"><span class="prm-bar" role="img" tabindex="0" aria-label="${esc(label)}" data-prm-bar="${esc(row.player_id)}">${barMarkup(row, scale, drafted)}</span></span>
+@@ -184,7 +184,7 @@
+       + `first apron ${money(lines.first_apron)}, second apron ${money(lines.second_apron)}.`
+       + (r.hard_cap ? ` Hard-capped at ${r.hard_cap.words} (${money(r.hard_cap.amount_millions)}) after ${r.hard_cap.trigger}.` : "");
+     const plus = Math.abs(delta) > 0.05 ? ` <em>${delta > 0 ? "+" : "−"}${esc(money(Math.abs(delta)))}</em>` : "";
+-    return `<div class="prm-season" role="row" title="${esc(tip)}"><b>${esc(short(r.season))}</b><span>${esc(money(r.payroll_millions))} signed${plus} · ${r.roster_count} players</span></div>`;
++    return `<div class="prm-season" role="row" title="${esc(tip)}"><b>${esc(short(r.season))}</b><span>${esc(money(r.payroll_millions))} signed${plus}, ${r.roster_count} players</span></div>`;
+   }
+ 
+   function planStrip(el) {
+@@ -230,7 +230,7 @@
+           <span class="prm-c prm-c-bar"><span class="prm-axis" aria-hidden="true">${ticks}</span></span></div>
+         ${seasons.map((season) => {
+           const group = rows.filter((r) => r.season === season);
+-          return `${seasonRow(group, data)}${group.map((r, i) => rowMarkup(r, scale, drafted, Boolean(inst.opts.planner), i % 2 === 1)).join("")}`;
++          return `${seasonRow(group, data)}${group.map((r, i) => rowMarkup(r, scale, drafted, Boolean(inst.opts.planner), i % 2 === 1, inst.opts.playerId)).join("")}`;
+         }).join("")}
+       </div>
+       <div class="prm-curve" data-prm-curve></div>
+diff --git a/src/nba_gm_data/gui/player-strip.css b/src/nba_gm_data/gui/player-strip.css
+index cb51b84c..1562b240 100644
+--- a/src/nba_gm_data/gui/player-strip.css
++++ b/src/nba_gm_data/gui/player-strip.css
+@@ -120,6 +120,8 @@ button:hover > .px-lk { text-decoration-thickness: 2px !important; }
+ .px-strip:focus-visible { outline: 2px solid #fff !important; outline-offset: -2px !important; }
+ .px-strip > .px-sec { display: flex !important; gap: 10px !important; align-items: stretch !important; flex: none !important; width: auto !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; overflow: visible !important; zoom: 1 !important; transform: none !important; opacity: 1 !important; animation: none !important; }
+ .px-strip > .px-first { display: block !important; width: calc(var(--px-w, 1400px) - 52px) !important; align-self: start !important; height: var(--px-h, 100%) !important; min-height: 380px !important; contain: size !important; cursor: default !important; padding: 4px 6px !important; box-sizing: border-box !important; background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
++.px-strip > .px-first:has(.tk) { padding: 0 !important; background: none !important; box-shadow: none !important; }
++.px-first [data-ct-host] { height: 100% !important; }
+ .px-pn { background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; padding: 8px 15px !important; display: flex !important; flex-direction: column !important; min-width: 0 !important; }
+ .px-pn.is-rate { width: 560px !important; } .px-pn.is-tend { width: 600px !important; } .px-pn.is-pass { width: 660px !important; } .px-pn.is-mix { width: 540px !important; }
+ .px-pn .px-gr + .px-gr, .px-fit { margin-top: 7px !important; }
+@@ -332,8 +334,10 @@ button.px-gh:hover > b { text-decoration: underline !important; text-underline-o
+   .px-bar { grid-template-columns: 186px minmax(230px,1.3fr) auto minmax(112px,.6fr) minmax(112px,.6fr) !important; }
+   .px-ph .px-im { left: -26px !important; } .px-id .px-fr { gap: 8px !important; } .px-news, .px-news p { white-space: normal !important; }
+ }
+-/* The talks fit a small window whole, so the offer buttons never sit below its edge. */
+-@media (max-width: 1360px), (max-height: 800px) { .px-first > * { zoom: .8 !important; } }
+-@media (max-height: 800px) { .px-strip.px-strip { --rh: 27px; } }
++/* An option or a signing fits a small window whole, so its buttons never sit below the edge (the talks fit themselves:
++   talks-page.css). */
++@media (max-width: 1360px), (max-height: 800px) { .px-first:not(:has(.tk)) > * { zoom: .8 !important; } }
++/* A short window: the talks keep a workable height, and the strip moves down a little under the player bar. */
++@media (max-height: 800px) { .px-strip.px-strip { --rh: 27px; } .px-strip > .px-first:has(.tk) { min-height: 548px !important; } }
+ @media (prefers-reduced-motion: reduce) { .px-mk { transition: none !important; } .px-rg .pc4-rg > .pc4-rg-dot { transform: none !important; transition: none !important; } }
+ }
+diff --git a/src/nba_gm_data/gui/player-strip.js b/src/nba_gm_data/gui/player-strip.js
+index 96b6da89..4cb2c36f 100644
+--- a/src/nba_gm_data/gui/player-strip.js
++++ b/src/nba_gm_data/gui/player-strip.js
+@@ -351,10 +351,10 @@
+       const sideways = Math.abs(event.deltaX) >= Math.abs(event.deltaY) || event.ctrlKey;
+       if (!sideways && (strip.querySelector(".is-scroll-on") || listUnder(event.target))) return;
+       event.stopImmediatePropagation();
+-      if (sideways || (strip.scrollHeight > strip.clientHeight + 3 && !event.shiftKey)) return;
+-      const before = strip.scrollLeft;
+-      strip.scrollLeft += event.deltaMode ? event.deltaY * 32 : event.deltaY;
+-      if (strip.scrollLeft !== before) event.preventDefault();
++      if (sideways) return;
++      const way = strip.scrollHeight > strip.clientHeight + 3 && !event.shiftKey ? "scrollTop" : "scrollLeft", before = strip[way];
++      strip[way] += event.deltaMode ? event.deltaY * 32 : event.deltaY;
++      if (strip[way] !== before) event.preventDefault();
+     }, {passive: false});
+     g.CardPages?.wireStrip?.(strip);
+ 
+@@ -465,5 +465,5 @@
+     }
+   }
+ 
+-  g.PlayerStrip = {on, body, shell, wire, bar, health, fitBody, outlookChart, markBar, brief};
++  g.PlayerStrip = {on, body, shell, wire, bar, health, fitBody, outlookChart, markBar, brief, teamColor};
+ })();
+diff --git a/src/nba_gm_data/gui/talks-page.css b/src/nba_gm_data/gui/talks-page.css
+new file mode 100644
+index 00000000..d9c84b43
+--- /dev/null
++++ b/src/nba_gm_data/gui/talks-page.css
+@@ -0,0 +1,292 @@
++/* Contract talks in the look the user chose with Palate (Dec 2026): three panels under the player bar, the offer, the
++   payroll and the deals coming up. Markup: contract-talks.js (shell, talks3, pay3, payBars) and payroll-room.js.
++   Values: docs/UI_LOOK_STANDARD.md, .palate/DESIGN-BRIEF.md.
++
++   Same method as player-strip.css: an important rule inside a cascade layer beats every rule outside layers, so this
++   file alone decides how the talks look, and nothing in it reaches the rest of the game (every selector needs .tk). What
++   the free-agency code draws over the page (cap sheet, other ways: .cx-wide) keeps its own look. */
++@layer talks-page {
++:where(.tk, .tk *:not(svg, svg *, .cx-wide, .cx-wide *, .o3-pat-cost, .o3-pat-mark, .o3-pat-word, .cx-lev-fill, .cx-lev-dot, .ct-moodmark, .prm-z, .prm-ghost, .prm-ext, .prm-cap, .prm-axis > span, .prm-tip)) { all: revert !important; box-sizing: border-box !important; margin: 0 !important; padding: 0 !important; color: inherit !important; font: inherit !important; letter-spacing: inherit !important; }
++:where(.tk, .ct-plot-tip) { color: #fff !important; font: var(--gm-weight-regular) 15px/1.3 var(--px-font) !important; font-size-adjust: .49 !important; font-variant-numeric: tabular-nums !important; font-feature-settings: "tnum" !important; letter-spacing: -.1px !important; }
++:where(.tk) :where(b, strong) { font-weight: var(--gm-card-weight-bold) !important; }
++:where(.tk) :where(em, i) { font-style: normal !important; }
++:where(.tk) :where(button) { appearance: none !important; background: none !important; border: 0 !important; text-align: left !important; cursor: pointer !important; }
++:where(.tk) :where(button:not(.cx-wide *))::before, :where(.tk) :where(button:not(.cx-wide *))::after { content: none !important; }
++:where(.tk) :where(img) { display: block !important; }
++.tk :is(button, input, [tabindex]):focus-visible { outline: 2px solid #fff !important; outline-offset: 2px !important; }
++.tk button:not(:disabled):active { transform: scale(.97) !important; }
++.tk button:disabled { cursor: default !important; opacity: .4 !important; }
++
++/* ---- The three panels. */
++.tk { --ln: rgba(255,255,255,.14); position: relative !important; display: grid !important; grid-template-columns: minmax(0,1.32fr) minmax(0,1fr) minmax(0,.98fr) !important; grid-template-rows: minmax(0,1fr) !important; gap: 0 10px !important; width: 100% !important; height: 100% !important; }
++.tk > .ct-col { display: flex !important; flex-direction: column !important; min-width: 0 !important; min-height: 0 !important; padding: 11px 15px 12px !important; background: rgba(6,6,7,.93) !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
++.tk [data-ct-scroll], .tk .ct-thread-body { overflow: hidden auto !important; overscroll-behavior: contain !important; scrollbar-width: thin !important; scrollbar-color: rgba(255,255,255,.4) transparent !important; }
++
++.tk [data-ct-scroll].has-below { mask-image: linear-gradient(#000 calc(100% - 24px), transparent) !important; }  /* more below */
++
++/* ---- The offer: what is happening, the standing facts, the two sides. */
++.tk .o3-status { flex: none !important; display: flex !important; align-items: center !important; gap: 16px !important; min-height: 24px !important; margin-bottom: 4px !important; }
++.tk .o3-state { font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; letter-spacing: -.3px !important; }
++.tk .o3-state > i { display: none !important; }
++.tk .o3-state.is-bad { color: #ff9a8f !important; } .tk .o3-state.is-warn { color: #f5c76a !important; } .tk .o3-state.is-good { color: #8fe0a8 !important; }
++.tk .o3-when { margin-left: auto !important; font-size: 14px !important; color: #f5c76a !important; white-space: nowrap !important; }
++.tk .o3-sub, .tk .o3-why, .tk .o3-plain { font-size: 14.5px !important; line-height: 19px !important; color: #d3d3d9 !important; }
++.tk .o3-headsub { flex: none !important; padding-bottom: 5px !important; } .tk .o3-why { flex: none !important; padding-top: 6px !important; }
++.tk .o3-facts { flex: none !important; display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px 22px !important; padding: 4px 0 9px !important; border-bottom: 1px solid var(--ln) !important; }
++.tk :is(.o3-fact, .cx-meter) { display: flex !important; align-items: center !important; gap: 8px !important; white-space: nowrap !important; }
++.tk :is(.o3-fact > span:first-child, .cx-mlabel) { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .o3-fact > b { font-weight: var(--gm-weight-regular) !important; }
++.tk .o3-dot { display: none !important; }
++.tk .o3-fact > b:has(> .is-bad) { color: #ff9a8f !important; } .tk .o3-fact > b:has(> .is-warn) { color: #f5c76a !important; }
++.tk .o3-pat { display: flex !important; align-items: center !important; gap: 8px !important; color: #fff !important; }
++.tk .o3-pat-track { position: relative !important; display: flex !important; gap: 3px !important; }
++.tk .o3-pat-track > i { width: 17px !important; height: 6px !important; background: rgba(255,255,255,.22) !important; }
++.tk .o3-pat-track > i:is(.is-used, .is-now) { background: #f3e3a0 !important; }
++.tk .o3-pat-mark { all: unset !important; position: absolute !important; top: -3px !important; width: 2px !important; height: 12px !important; margin-left: -1px !important; background: #fff !important; box-shadow: 0 0 0 1px #000 !important; }
++.tk .o3-pat-mark[style] { left: var(--at, 10%) !important; }
++.tk .o3-pat-cost { all: unset !important; position: absolute !important; left: var(--at, 10%) !important; top: 0 !important; width: 4% !important; height: 6px !important; background: #ff6f61 !important; opacity: 0 !important; transition: opacity .16s !important; }
++.tk:has([data-ct-open="ask"]:is(:hover, :focus-visible), [data-ct-cost]:is(:hover, :focus-visible)) .o3-pat-cost { opacity: 1 !important; }
++.tk .o3-pat-word { font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; }
++.tk .cx-lev { flex-direction: row !important; }
++.tk .cx-lev > .cx-mword { order: 3 !important; }
++.tk .cx-lev-bar { display: flex !important; align-items: center !important; gap: 8px !important; }
++.tk .cx-lev-track { position: relative !important; width: 62px !important; height: 4px !important; background: rgba(255,255,255,.24) !important; }
++.tk .cx-lev-mid { position: absolute !important; left: 50% !important; top: -3px !important; width: 1px !important; height: 10px !important; background: #fff !important; }
++.tk .cx-lev-fill { display: none !important; }
++.tk .cx-lev-dot { position: absolute !important; top: -4px !important; width: 7px !important; height: 12px !important; margin: 0 0 0 -3px !important; padding: 0 !important; background: #fff !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; transform: none !important; transition: left .5s cubic-bezier(.23,1,.32,1) !important; }
++.tk .cx-mval { display: flex !important; align-items: center !important; gap: 7px !important; }
++.tk .cx-mval img { width: 20px !important; height: 20px !important; object-fit: contain !important; }
++.tk .cx-mval > img + b { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }  /* the logo says the club; its letters are on hover */
++.tk .cx-mval > b + span { font-weight: var(--gm-card-weight-bold) !important; }
++.tk .ct-info { position: relative !important; display: inline-block !important; margin-left: 6px !important; }
++.tk .g-info { display: inline-grid !important; place-items: center !important; width: 15px !important; height: 15px !important; font-size: 12px !important; line-height: 1 !important; color: #d3d3d9 !important; border: 1px solid rgba(255,255,255,.45) !important; border-radius: 50% !important; cursor: help !important; }
++.tk .ss-info-tip { display: none !important; }
++.tk .o3-sides { flex: none !important; display: grid !important; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr) !important; align-items: center !important; gap: 0 16px !important; padding: 9px 0 !important; border-bottom: 1px solid var(--ln) !important; }
++.tk .o3-side { display: flex !important; flex-wrap: wrap !important; align-items: baseline !important; gap: 1px 10px !important; min-width: 0 !important; }
++.tk .o3-side.is-him { justify-content: flex-end !important; text-align: right !important; }
++.tk .o3-who { flex: 0 0 100% !important; font-size: 14px !important; line-height: 18px !important; color: #c4c4cc !important; }
++.tk .o3-fig { font-size: 21px !important; line-height: 26px !important; font-weight: var(--gm-card-weight-strong) !important; letter-spacing: -.4px !important; white-space: nowrap !important; }
++.tk .o3-fig.is-none { color: #8d8d96 !important; }
++.tk :is(.o3-terms, .o3-until) { font-size: 14px !important; color: #d3d3d9 !important; } .tk .o3-until { color: #f5c76a !important; }
++.tk .ct-mark { font-size: 14px !important; } .tk .ct-mark > i { display: none !important; }
++.tk .o3-gap { display: flex !important; flex-direction: column !important; align-items: center !important; gap: 5px !important; font-size: 14.5px !important; color: #d3d3d9 !important; white-space: nowrap !important; }
++.tk .o3-lapsed { flex: none !important; display: flex !important; align-items: center !important; gap: 14px !important; padding: 7px 0 !important; border-bottom: 1px solid var(--ln) !important; }
++.tk .o3-said { flex: none !important; display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 4px 22px !important; min-height: 34px !important; }
++.tk .o3-quote { font-size: 15px !important; line-height: 20px !important; }
++.tk .o3-tabs { flex: none !important; display: flex !important; gap: 20px !important; }
++.tk .ct-thumb { display: none !important; }
++.tk .o3-tabs > button { height: 28px !important; font-size: 15px !important; color: #d3d3d9 !important; border-bottom: 2px solid transparent !important; }
++.tk .o3-tabs > button[aria-selected="true"] { color: #fff !important; border-color: #fff !important; font-weight: var(--gm-card-weight-strong) !important; } .tk .o3-tabs > button:hover { color: #fff !important; }
++.tk .o3-tabs em { margin-left: 5px !important; font-size: 13px !important; color: #c4c4cc !important; }
++
++/* ---- The form: the salary, the deals of players like him, then a line for each term. */
++.tk .o3-body { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; }
++.tk .o3-form { flex: 1 0 auto !important; display: flex !important; flex-direction: column !important; }
++.tk .o3-form.is-waiting { opacity: .62 !important; }
++.tk .o3-row { flex: none !important; display: grid !important; grid-template-columns: 92px minmax(0,1fr) !important; align-items: center !important; min-height: 37px !important; border-top: 1px solid rgba(255,255,255,.1) !important; }
++.tk .o3-label { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .o3-field { display: flex !important; align-items: center !important; flex-wrap: wrap !important; gap: 0 17px !important; min-width: 0 !important; white-space: nowrap !important; }
++.tk .o3-row.o3-salary { grid-template-columns: auto minmax(0,1fr) !important; gap: 14px !important; padding: 9px 0 5px !important; border-top: 0 !important; }
++.tk .o3-salary > .o3-label { font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
++.tk .o3-line { display: flex !important; align-items: center !important; gap: 14px !important; }
++.tk .ct-box { display: flex !important; align-items: center !important; height: 44px !important; padding: 0 12px !important; font-size: 24px !important; border: 1px solid rgba(255,255,255,.5) !important; border-radius: 3px !important; }
++.tk .ct-box > b { font-weight: var(--gm-card-weight-mid) !important; }
++.tk .ct-box > input { appearance: textfield !important; width: 78px !important; background: none !important; border: 0 !important; outline: 0 !important; font-size: 26px !important; font-weight: var(--gm-card-weight-strong) !important; text-align: center !important; }
++.tk input::-webkit-inner-spin-button { display: none !important; }
++.tk .ct-box > input::placeholder { color: #8d8d96 !important; }
++.tk .ct-box:focus-within { border-color: #fff !important; box-shadow: 0 0 0 1px #fff !important; }
++.tk .o3-ceiling { white-space: normal !important; } .tk .o3-ceiling > :is(span, em) { font-size: 14px !important; color: #d3d3d9 !important; }
++.tk .o3-compare { flex: 1 1 150px !important; min-height: 138px !important; display: flex !important; flex-direction: column !important; }
++.tk .o3-compare-head { flex: none !important; display: flex !important; align-items: center !important; gap: 14px !important; min-height: 22px !important; font-size: 14px !important; color: #d3d3d9 !important; }
++.tk .o3-few { color: #f5c76a !important; }
++.tk .o3-legend { margin-left: auto !important; display: flex !important; gap: 14px !important; white-space: nowrap !important; }
++.tk .o3-key { display: inline-block !important; width: 9px !important; height: 9px !important; margin-right: 6px !important; border: 1.5px solid #fff !important; border-radius: 50% !important; } .tk .o3-key.is-close { background: #fff !important; }
++.tk .o3-plotbox text { paint-order: stroke !important; stroke: #0a0a0b !important; stroke-width: 3px !important; stroke-linejoin: round !important; }  /* names stay readable over the dots */
++.tk .o3-plotbox { position: relative !important; flex: 1 1 0 !important; min-height: 112px !important; }
++.tk .o3-plot { display: block !important; position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; max-height: none !important; margin: 0 !important; overflow: visible !important; }
++.tk .o3-plot.is-edit { cursor: crosshair !important; }
++.tk .o3-plot text { font-family: var(--px-font) !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; fill: #d3d3d9 !important; letter-spacing: 0 !important; }
++.tk .o3-plot :is(.o3-lab.is-name, .o3-lab.is-draft, .o3-ylab.is-his) { fill: #fff !important; font-weight: var(--gm-card-weight-bold) !important; }
++.tk .o3-plot .o3-grid { stroke: rgba(255,255,255,.14) !important; }
++.tk .o3-plot .o3-row-line { stroke: #fff !important; stroke-dasharray: 4 4 !important; opacity: .8 !important; }
++.tk .o3-plot .o3-ceil { stroke: #dd6464 !important; stroke-width: 2px !important; stroke-dasharray: 6 5 !important; }
++.tk .o3-plot .o3-pt { fill: #060607 !important; stroke: #fff !important; stroke-width: 1.5px !important; cursor: pointer !important; }
++.tk .o3-plot .o3-pt.is-close { fill: #fff !important; }
++.tk .o3-plot .o3-pt:is(.is-on, :hover, :focus-visible) { stroke-width: 4px !important; }
++.tk .o3-plot .o3-q.is-now > line { stroke: #fff !important; stroke-width: 3px !important; }
++.tk .o3-plot .o3-q:is(.is-ask, .is-counter) > circle { fill: #f5c76a !important; stroke: #060607 !important; stroke-width: 1.5px !important; }
++.tk .o3-plot .o3-q.is-last > circle { fill: #060607 !important; stroke: #6fb1ea !important; stroke-width: 2.5px !important; }
++.tk .o3-plot .o3-q.is-draft .o3-grip { fill: #2f86c9 !important; stroke: #fff !important; stroke-width: 2px !important; }
++.tk .o3-years > button, .tk .o3-path > button { height: 28px !important; padding: 0 3px !important; color: #d3d3d9 !important; border-bottom: 2px solid transparent !important; }
++.tk :is(.o3-years, .o3-path) { display: flex !important; gap: 17px !important; }
++.tk .o3-years > button { min-width: 22px !important; text-align: center !important; }
++.tk :is(.o3-years, .o3-path) > button:not(:disabled):hover { color: #fff !important; }
++.tk :is(.o3-years, .o3-path) > button[aria-checked="true"] { color: #fff !important; border-color: #fff !important; font-weight: var(--gm-card-weight-strong) !important; }
++.tk .cx-check { display: inline-flex !important; align-items: center !important; gap: 7px !important; height: 28px !important; white-space: nowrap !important; cursor: pointer !important; }
++.tk .cx-check > input { appearance: none !important; flex: none !important; width: 16px !important; height: 16px !important; background: none center/12px no-repeat !important; border: 1px solid rgba(255,255,255,.55) !important; border-radius: 2px !important; cursor: pointer !important; }
++.tk .cx-check:hover > input { border-color: #fff !important; }
++.tk .cx-check > input:checked { background-color: #2f6fc0 !important; border-color: #2f6fc0 !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.3l2.7 2.7L10 3.4' fill='none' stroke='%23fff' stroke-width='1.8'/%3E%3C/svg%3E") !important; }
++.tk .cx-mins { display: inline-flex !important; align-items: center !important; gap: 5px !important; color: #d3d3d9 !important; }
++.tk .cx-mins > input { width: 48px !important; height: 26px !important; background: none !important; border: 1px solid rgba(255,255,255,.5) !important; border-radius: 3px !important; color: #fff !important; text-align: center !important; }
++.tk .cx-route { display: inline-flex !important; align-items: center !important; } .tk .cx-route > .glass-select-native { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
++.tk .glass-select { display: inline-flex !important; align-items: center !important; gap: 7px !important; height: 26px !important; min-width: 0 !important; border-bottom: 1px solid rgba(255,255,255,.55) !important; white-space: nowrap !important; } .tk .glass-select:not(:disabled):hover { border-color: #fff !important; } .tk .glass-select > i { width: 0 !important; height: 0 !important; border: 4px solid transparent !important; border-top: 5px solid #fff !important; border-bottom: 0 !important; }
++.tk .ct-sched { display: flex !important; flex-direction: column !important; min-width: 0 !important; white-space: normal !important; }
++.tk .ct-sched-line { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 0 15px !important; }
++.tk .ct-sched-line > span:not(.ct-info) { white-space: nowrap !important; } .tk .ct-sched-line em { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .o3-byyear.is-pending .ct-sched { opacity: .5 !important; }
++.tk .ct-qmsg { color: #ff9a8f !important; } .tk .ct-qmsg > b { font-weight: var(--gm-weight-regular) !important; } .tk .ct-qmsg > i { display: none !important; }
++.tk .cap-note { display: grid !important; gap: 2px !important; padding: 2px 0 !important; font-size: 14px !important; line-height: 18px !important; color: #f5c76a !important; }
++.tk .o3-total { margin-left: auto !important; } .tk .o3-byyear .o3-field { flex-wrap: nowrap !important; padding: 4px 0 !important; }
++
++/* Once figures are on the table the rows sit a little closer, so the whole form stays in view. */
++.tk:has(.o3-sides) .o3-row { min-height: 28px !important; } .tk:has(.o3-sides) .o3-row.o3-salary { padding: 4px 0 !important; } .tk:has(.o3-sides) .ct-box { height: 38px !important; } .tk:has(.o3-sides) .o3-compare { flex-basis: 108px !important; min-height: 108px !important; } .tk:has(.o3-sides) .o3-plotbox { min-height: 84px !important; } .tk:has(.o3-sides) :is(.cx-check, .o3-years > button, .o3-path > button) { height: 26px !important; }
++
++/* ---- The buttons: words for the quiet moves, one white button. */
++.tk .o3-bar { flex: none !important; position: relative !important; display: flex !important; align-items: center !important; gap: 14px !important; padding-top: 10px !important; border-top: 1px solid rgba(255,255,255,.1) !important; }
++.tk .cx-gap { flex: 1 1 0 !important; }
++.tk .cx-chip { font-size: 15px !important; text-decoration: underline !important; text-decoration-thickness: 1px !important; text-underline-offset: 4px !important; white-space: nowrap !important; } .tk .cx-chip:not(:disabled):hover { text-decoration-thickness: 2px !important; }
++.tk .cx-main { height: 40px !important; padding: 0 20px !important; font-size: 16px !important; font-weight: var(--gm-card-weight-strong) !important; white-space: nowrap !important; text-align: center !important; color: #0b0b0d !important; background: #fff !important; border-radius: 3px !important; transition: transform .22s cubic-bezier(.23,1,.32,1), background .16s !important; } .tk .cx-main:not(:disabled):hover { background: #e4e4e8 !important; }
++.tk .o3-accept { height: 34px !important; padding: 0 14px !important; font-size: 15px !important; }
++.tk .cx-chip.o3-send, .tk .cx-main.o3-first { height: 40px !important; padding: 0 16px !important; font-size: 15.5px !important; font-weight: var(--gm-card-weight-strong) !important; text-decoration: none !important; color: #fff !important; background: none !important; border: 1px solid rgba(255,255,255,.42) !important; border-radius: 3px !important; } .tk :is(.cx-chip.o3-send, .cx-main.o3-first):not(:disabled):hover { background: rgba(255,255,255,.12) !important; }
++.tk .o3-bar.is-entry { gap: 10px !important; } .tk .o3-bar.is-entry > .cx-gap { display: none !important; } .tk .o3-waitbtn { padding-right: 6px !important; }
++.tk .o3-bar.is-entry > .cx-main { flex: 1 1 0 !important; height: 46px !important; padding: 0 8px !important; }
++.tk .o3-bar.is-entry > .cx-main > em { margin-left: 8px !important; font-size: 14px !important; font-weight: var(--gm-weight-regular) !important; color: #44444b !important; } .tk .o3-bar.is-entry > .o3-first > em { color: #d3d3d9 !important; }
++.tk .o3-legal { font-size: 14.5px !important; color: #ff9a8f !important; white-space: normal !important; } .tk .o3-legal.is-wait { color: #f5c76a !important; }
++.tk .cx-more { position: relative !important; } .tk .cx-chev { display: inline-block !important; width: 9px !important; margin-left: 6px !important; }
++.tk .cx-menu { position: absolute !important; z-index: 5 !important; right: 0 !important; bottom: calc(100% + 8px) !important; display: grid !important; min-width: 200px !important; padding: 5px 0 !important; background: #0b0b0d !important; border-radius: 3px !important; box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 12px 30px rgba(0,0,0,.6) !important; }
++.tk .cx-item { height: 34px !important; padding: 0 14px !important; white-space: nowrap !important; } .tk .cx-item:is(:hover, :focus-visible) { background: rgba(255,255,255,.1) !important; outline: 0 !important; }
++.tk .ct-blocked { flex: none !important; padding: 6px 0 0 !important; font-size: 14.5px !important; line-height: 19px !important; color: #ff9a8f !important; }
++.tk.is-sending .o3-form { opacity: .62 !important; }
++
++/* ---- The conversation. */
++.tk .o3-panel--talk { overflow: hidden !important; } .tk .ct-thread { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; }
++.tk .ct-thread-body { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; gap: 8px !important; padding: 10px 4px 10px 0 !important; }
++.tk .ct-thread-body.is-dim { opacity: .8 !important; }
++.tk .ct-day { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .ct-wire { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 14.5px !important; color: #d3d3d9 !important; } .tk .ct-wire img, .tk .ct-me { width: 20px !important; height: 20px !important; object-fit: contain !important; }
++.tk .ct-msg { display: flex !important; align-items: flex-end !important; gap: 8px !important; max-width: 82% !important; } .tk .ct-msg.is-you { align-self: flex-end !important; }
++.tk .ct-bubble { display: flex !important; flex-wrap: wrap !important; align-items: baseline !important; gap: 3px 10px !important; padding: 8px 12px !important; line-height: 20px !important; background: rgba(255,255,255,.1) !important; border-radius: 3px !important; }
++.tk .is-you > .ct-bubble { background: #1f4f8c !important; } .tk .ct-bubble > p { flex: 0 0 100% !important; } .tk .is-pending { opacity: .7 !important; }
++.tk .ct-offer { display: flex !important; gap: 10px !important; } .tk .ct-moodmark { font-size: 14px !important; } .tk .ct-moodmark > b { margin-right: 4px !important; font-size: 12px !important; }
++.tk .ct-wait { flex: none !important; padding: 8px 0 !important; color: #f5c76a !important; border-top: 1px solid rgba(255,255,255,.1) !important; }
++.tk .ct-dots { display: flex !important; gap: 4px !important; padding: 7px 0 !important; } .tk .ct-dots > i { width: 6px !important; height: 6px !important; border-radius: 50% !important; background: #d3d3d9 !important; animation: tk-dot 1.1s infinite !important; } .tk .ct-dots > i:nth-child(2) { animation-delay: .15s !important; } .tk .ct-dots > i:nth-child(3) { animation-delay: .3s !important; }
++@keyframes tk-dot { 0%, 60%, 100% { opacity: .35; } 30% { opacity: 1; } }
++
++/* ---- He waits, he walked away, what would bring him back. */
++.tk .o3-wait { flex: none !important; margin-bottom: 10px !important; }
++.tk .o3-wrow { display: grid !important; grid-template-columns: 190px minmax(0,1fr) !important; gap: 0 14px !important; align-items: baseline !important; padding: 8px 0 !important; border-bottom: 1px solid rgba(255,255,255,.1) !important; } .tk .o3-wrow > span { font-size: 14px !important; color: #c4c4cc !important; } .tk .o3-wrow > b { font-weight: var(--gm-card-weight-strong) !important; } .tk .o3-wrow > em { grid-column: 2 !important; font-size: 14px !important; color: #d3d3d9 !important; }
++.tk .o3-body > .o3-plain { flex: none !important; padding: 10px 0 !important; font-size: 15px !important; color: #fff !important; }
++.tk .o3-body > .o3-h { flex: none !important; font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; padding: 10px 0 4px !important; }
++.tk .ct-back { flex: none !important; margin-bottom: 10px !important; } .tk .ct-back-row { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 14px !important; min-height: 37px !important; border-top: 1px solid rgba(255,255,255,.1) !important; } .tk .ct-back-text { display: flex !important; flex-wrap: wrap !important; gap: 0 12px !important; } .tk .ct-back-text > span { color: #d3d3d9 !important; } .tk .ct-back-row.is-met .ct-back-text > strong { color: #8fe0a8 !important; }
++.tk .ct-gone { flex: none !important; display: flex !important; align-items: center !important; gap: 14px !important; padding: 18px 0 !important; font-size: 20px !important; } .tk .ct-gone img { width: 54px !important; height: 54px !important; object-fit: contain !important; }
++
++/* ---- Signed. */
++.tk .o3-talks.is-signed .o3-body { gap: 16px !important; padding-top: 6px !important; }
++.tk .ct-banner { display: flex !important; align-items: flex-end !important; gap: 18px !important; min-height: 116px !important; padding: 0 18px 0 6px !important; background: linear-gradient(90deg, var(--t, #1f6399), color-mix(in srgb, var(--t, #1f6399) 24%, #060607)) !important; border-radius: 3px !important; overflow: hidden !important; }
++.tk .ct-photo { flex: none !important; width: 146px !important; height: 116px !important; } .tk .ct-photo img { width: 146px !important; height: 116px !important; object-fit: cover !important; object-position: top !important; }
++.tk .ct-headline { align-self: center !important; display: grid !important; gap: 3px !important; } .tk .ct-headline > strong { font-size: 22px !important; line-height: 27px !important; font-weight: var(--gm-card-weight-strong) !important; } .tk .ct-headline > span { font-size: 17px !important; }
++.tk .ct-banner.is-arriving { animation: tk-in .6s cubic-bezier(.23,1,.32,1) !important; }
++@keyframes tk-in { from { opacity: 0; transform: translateY(10px); } }
++.tk .ct-quote { padding-top: 12px !important; font-size: 16px !important; line-height: 21px !important; }
++.tk .ct-sub { font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; margin-bottom: 4px !important; }
++.tk .ct-morale-row { display: grid !important; grid-template-columns: 110px minmax(0,1fr) !important; align-items: center !important; height: 34px !important; border-top: 1px solid rgba(255,255,255,.1) !important; } .tk .ct-morale-row > span:first-child { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .ct-div { position: relative !important; display: block !important; height: 8px !important; background: rgba(255,255,255,.12) !important; } .tk .ct-div-mid { position: absolute !important; left: 50% !important; top: -4px !important; width: 1px !important; height: 16px !important; background: #fff !important; }
++.tk .ct-div > b { position: absolute !important; top: 0 !important; height: 8px !important; left: 50% !important; width: 0 !important; background: #6fce90 !important; transition: width .7s cubic-bezier(.23,1,.32,1) !important; } .tk .ct-div > b.is-down { left: auto !important; right: 50% !important; background: #ec8080 !important; } .tk .ct-div > b.is-grown { width: calc(var(--v) * 50%) !important; } .tk .ct-div > b.is-still { transition: none !important; }
++.tk .ct-fuse { padding-top: 8px !important; color: #f5c76a !important; }
++.tk .ct-deal { display: flex !important; flex-wrap: wrap !important; gap: 4px 22px !important; padding: 10px 0 !important; border-top: 1px solid var(--ln) !important; } .tk .ct-deal-row { display: flex !important; gap: 7px !important; } .tk .ct-deal-row > span { font-size: 14px !important; color: #c4c4cc !important; }
++.tk .ct-kept { display: flex !important; gap: 18px !important; } .tk .ct-kept b { margin-right: 6px !important; color: #8fe0a8 !important; }
++
++/* ---- The payroll. */
++.tk .o3-head { flex: none !important; display: flex !important; align-items: center !important; min-height: 24px !important; margin-bottom: 5px !important; }
++.tk .o3-head > .o3-h { font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; letter-spacing: -.3px !important; } .tk .o3-links { margin-left: auto !important; display: flex !important; gap: 16px !important; }
++.tk .o3-pay-body { flex: 1 1 0 !important; min-height: 0 !important; display: flex !important; flex-direction: column !important; }
++.tk .o3-payrow { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; min-height: 210px !important; }
++.tk .tk-bars { flex: 1 1 0 !important; min-height: 0 !important; display: grid !important; grid-template: auto minmax(0,1fr) auto / repeat(4,minmax(0,1fr)) !important; gap: 0 11px !important; text-align: center !important; }
++.tk .tk-sum { margin-bottom: 5px !important; } .tk .tk-sum > b { display: block !important; font-size: 16.5px !important; line-height: 21px !important; font-weight: var(--gm-card-weight-strong) !important; } .tk .tk-sum > b.is-tax { color: #f5c76a !important; } .tk .tk-sum > b.is-hard { color: #ec8080 !important; }
++.tk .tk-sum > em { display: block !important; font-size: 14px !important; line-height: 17px !important; color: #d3d3d9 !important; } .tk .tk-sum > em.is-up { color: #f08c8c !important; } .tk .tk-sum > em.is-down { color: #8fe0a8 !important; }
++.tk .tk-col { position: relative !important; display: flex !important; flex-direction: column !important; justify-content: flex-end !important; min-height: 0 !important; padding: 0 4px !important; background: rgba(255,255,255,.045) !important; border-bottom: 2px solid #fff !important; }
++.tk .tk-b { flex: none !important; display: block !important; height: var(--h) !important; container-type: size !important; overflow: hidden !important; background: #37373c !important; border-top: 1px solid #0a0a0b !important; transition: opacity .16s !important; }
++.tk .tk-b > span { display: none !important; padding-top: 2px !important; font-size: 12.6px !important; line-height: 15px !important; white-space: nowrap !important; }
++@container (min-height: 17px) { .tk .tk-b > span { display: block !important; } }
++.tk .tk-b.is-option { background: repeating-linear-gradient(-45deg, #46464c 0 3px, #2c2c31 3px 7px) !important; }
++.tk .tk-b.is-dead { background: #232327 !important; }
++.tk .tk-b.is-him { background: #fff !important; color: #0b0b0d !important; } .tk .tk-b.is-him.is-option { background: repeating-linear-gradient(-45deg, #fff 0 4px, #cfcfd6 4px 7px) !important; }
++.tk .tk-b.is-offer { background: var(--t, #1f6399) !important; } .tk .tk-b.is-offer.is-option { background: repeating-linear-gradient(-45deg, var(--t, #1f6399) 0 4px, color-mix(in srgb, var(--t, #1f6399) 70%, #000) 4px 7px) !important; }
++.tk .tk-b:is(.is-him, .is-offer) > span { font-weight: var(--gm-card-weight-bold) !important; }
++.tk .o3-pay[data-lit] :is(.tk-b, .o3-end > span):not(.is-lit) { opacity: .28 !important; }
++.tk .tk-line { position: absolute !important; left: -4px !important; right: -4px !important; bottom: var(--y) !important; border-top: 2px dashed #d9a548 !important; } .tk .tk-line.is-hard { border-color: #dd6464 !important; }
++.tk .tk-room { position: absolute !important; left: 0 !important; right: 0 !important; bottom: var(--y) !important; height: var(--h) !important; display: grid !important; place-items: center !important; container-type: size !important; }
++.tk .tk-room > b { display: none !important; font-size: 12.6px !important; line-height: 15px !important; font-weight: var(--gm-weight-regular) !important; color: #d3d3d9 !important; } @container (min-height: 18px) { .tk .tk-room > b { display: block !important; } }
++.tk .tk-yr { padding-top: 3px !important; font-size: 14px !important; }
++.tk .tk-key { flex: none !important; display: flex !important; flex-wrap: wrap !important; gap: 3px 13px !important; margin-top: 7px !important; font-size: 13px !important; color: #d3d3d9 !important; }
++.tk .tk-key i { display: inline-block !important; width: 14px !important; margin-right: 5px !important; vertical-align: 4px !important; border-top: 2px dashed #d9a548 !important; } .tk .tk-key i.is-hard { border-color: #dd6464 !important; } .tk .tk-key i.is-option { height: 9px !important; vertical-align: 0 !important; border: 0 !important; background: repeating-linear-gradient(-45deg, #66666e 0 3px, #2c2c31 3px 6px) !important; }
++.tk .o3-ends { flex: none !important; }
++.tk .o3-ends-row { display: grid !important; grid-template-columns: repeat(4,minmax(0,1fr)) !important; gap: 0 11px !important; margin-top: 7px !important; padding-top: 6px !important; border-top: 1px solid var(--ln) !important; font-size: 13.6px !important; line-height: 18px !important; text-align: center !important; }
++.tk .o3-ends-lab { grid-column: 1 / 5 !important; font-size: 14px !important; color: #c4c4cc !important; text-align: left !important; }
++.tk .o3-end > :is(span, em, i) { display: block !important; white-space: nowrap !important; transition: opacity .16s !important; } .tk .o3-end > .is-him { font-weight: var(--gm-card-weight-bold) !important; } .tk .o3-end > :is(em, i) { color: #c4c4cc !important; }
++.tk .o3-end sup { margin-left: 3px !important; font-size: 12px !important; line-height: 0 !important; vertical-align: 3px !important; font-weight: var(--gm-card-weight-strong) !important; } .tk .o3-end sup.is-player { color: #c98aa6 !important; } .tk .o3-end sup.is-team { color: #8fb4d6 !important; }
++
++/* ---- Deals coming up (payroll-room.js). */
++.tk .o3-next:not(:has(.prm, .prm-none)) { visibility: hidden !important; }
++.tk .prm { position: relative !important; display: flex !important; flex-direction: column !important; } .tk .prm-head { display: contents !important; }
++.tk .prm-head > h4 { height: 24px !important; margin-bottom: 5px !important; font-size: 17px !important; font-weight: var(--gm-card-weight-strong) !important; letter-spacing: -.3px !important; }
++.tk .prm-table { order: 1 !important; } .tk .prm-key { order: 2 !important; } .tk .prm-curve { order: 3 !important; }
++.tk :is(.prm-hrow, .prm-row) { display: grid !important; grid-template-columns: minmax(104px,1fr) 58px 58px 38% !important; align-items: center !important; gap: 0 4px !important; }
++.tk .prm-hrow { height: 24px !important; font-size: 14px !important; color: #d3d3d9 !important; } .tk .prm-hrow > :not(.prm-c-name) { text-align: center !important; }
++.tk .prm-axis { position: relative !important; display: block !important; height: 18px !important; }
++.tk .prm-axis > span { position: absolute !important; top: 0 !important; font: var(--gm-weight-regular) 14px/18px var(--px-font) !important; color: #d3d3d9 !important; transform: translateX(-50%) !important; } .tk .prm-axis > span:first-child { transform: none !important; } .tk .prm-axis > span:last-child:not(:first-child) { transform: translateX(-70%) !important; }
++.tk .prm-season { display: flex !important; align-items: center !important; gap: 9px !important; height: 34px !important; font-size: 14.5px !important; color: #d3d3d9 !important; border-top: 1px solid rgba(255,255,255,.4) !important; } .tk .prm-season > b { color: #fff !important; } .tk .prm-season em { color: #f08c8c !important; }
++.tk .prm-row { height: 37px !important; border-top: 1px solid rgba(255,255,255,.09) !important; } .tk .prm-row:is(:hover, .is-read) { background: rgba(255,255,255,.08) !important; } .tk .prm-row.is-him { background: rgba(255,255,255,.1) !important; }
++.tk .prm-row > .prm-c-name { align-self: stretch !important; display: flex !important; align-items: center !important; gap: 7px !important; min-width: 0 !important; font-weight: var(--gm-card-weight-strong) !important; white-space: nowrap !important; }
++.tk .prm-face { flex: none !important; align-self: flex-end !important; width: 32px !important; height: 27px !important; overflow: hidden !important; } .tk .prm-face > img { width: 32px !important; height: 27px !important; object-fit: cover !important; object-position: top !important; }
++.tk .prm-row > :is(.prm-c-ext, .prm-c-bird) { text-align: right !important; white-space: nowrap !important; } .tk .prm-c-bird > i { display: block !important; font-size: 12px !important; line-height: 12px !important; color: #c4c4cc !important; } .tk .prm-c.is-none { color: #c4c4cc !important; } .tk .prm-row > :is(.is-bound, .is-capped) { color: #f5c76a !important; }
++.tk .prm-row > .prm-c-bar { padding-left: 6px !important; } .tk .prm-hrow > .prm-c-bar { padding-left: 6px !important; }
++.tk .prm-bar { position: relative !important; display: block !important; height: 9px !important; cursor: crosshair !important; }
++.tk .prm-bar::before { content: "" !important; position: absolute !important; inset: -13px 0 !important; }
++.tk .prm-z { position: absolute !important; top: 0 !important; height: 9px !important; border: 0 !important; border-radius: 0 !important; opacity: 1 !important; }
++.tk :is(.prm-z, .prm-swatch).is-under { background: #74cf94 !important; } .tk :is(.prm-z, .prm-swatch).is-tax { background: #e8c466 !important; } .tk :is(.prm-z, .prm-swatch).is-first { background: #e39250 !important; } .tk :is(.prm-z, .prm-swatch).is-second { background: #dd6464 !important; }
++.tk .prm-ext { position: absolute !important; top: -4px !important; width: 3px !important; height: 17px !important; margin: 0 !important; background: #fff !important; border: 0 !important; border-radius: 0 !important; box-shadow: 0 0 0 1px #000 !important; transform: none !important; }
++.tk .prm-ghost { position: absolute !important; top: -4px !important; height: 17px !important; width: 0 !important; border: 0 !important; border-left: 2px dashed #fff !important; background: none !important; }
++.tk .prm-cap { position: absolute !important; top: -5px !important; width: 2px !important; height: 19px !important; background: #ec8080 !important; border: 0 !important; }
++.tk .prm-key { display: flex !important; flex-wrap: wrap !important; gap: 3px 12px !important; margin-top: 8px !important; font-size: 13px !important; color: #d3d3d9 !important; } .tk .prm-swatch { display: inline-block !important; width: 11px !important; height: 8px !important; margin-right: 5px !important; text-decoration: none !important; } .tk .prm-swatch.is-ext { width: 3px !important; height: 13px !important; vertical-align: -3px !important; background: #fff !important; } .tk .prm-swatch.is-ghost { width: 0 !important; height: 13px !important; vertical-align: -3px !important; border-left: 2px dashed #fff !important; }
++.tk .prm-curve-head { margin-top: 12px !important; padding-top: 8px !important; border-top: 1px solid var(--ln) !important; font-size: 14px !important; line-height: 18px !important; color: #d3d3d9 !important; } .tk .prm-curve-head b { margin-right: 6px !important; color: #fff !important; font-weight: var(--gm-card-weight-strong) !important; }
++.tk .prm-curve svg { display: block !important; width: 100% !important; height: auto !important; } .tk .prm-curve svg text { font: var(--gm-weight-regular) 13px var(--px-font) !important; fill: #d3d3d9 !important; }
++.tk .prm-tip { display: none !important; } /* the same words stand over the curve */
++.tk .prm:not(.has-curve) .prm-tip:not([hidden]) { display: block !important; position: absolute !important; z-index: 3 !important; left: 0 !important; right: 0 !important; padding: 7px 10px !important; font: var(--gm-weight-regular) 14px/18px var(--px-font) !important; color: #fff !important; background: #0b0b0d !important; border: 0 !important; border-radius: 3px !important; box-shadow: 0 0 0 1px rgba(255,255,255,.28) !important; }
++.tk .prm-none { color: #d3d3d9 !important; } .tk .is-waiting .prm-table { opacity: .6 !important; }
++
++/* ---- The cap sheet and the other ways to add him take the two right panels; the offer stays in view. */
++.tk > .cx-wide { grid-column: 2 / 4 !important; grid-row: 1 !important; min-width: 0 !important; min-height: 0 !important; overflow: hidden auto !important; padding: 11px 15px 12px !important; background: rgba(6,6,7,.93) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1) !important; }
++.tk.is-wide > :is(.o3-pay, .o3-next) { display: none !important; }
++
++.ct-plot-tip { max-width: 330px !important; padding: 8px 11px !important; background: #0b0b0d !important; border: 0 !important; border-radius: 3px !important; box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 10px 26px rgba(0,0,0,.6) !important; }
++.ct-plot-tip > * { display: block !important; font-size: 14px !important; line-height: 18px !important; font-style: normal !important; color: #d3d3d9 !important; } .ct-plot-tip > b { font-size: 15px !important; font-weight: var(--gm-card-weight-bold) !important; color: #fff !important; }
++
++.tk .ct-loading { display: flex !important; align-items: center !important; gap: 8px !important; font-size: 14.5px !important; color: #d3d3d9 !important; } .tk .ct-loading > i { display: none !important; }
++
++/* ---- Smaller windows. */
++@media (max-width: 1500px) {
++  .tk > .ct-col { padding: 9px 11px 10px !important; } .tk { gap: 0 8px !important; }
++  .tk .o3-facts { gap: 5px 15px !important; } .tk .o3-row { grid-template-columns: 76px minmax(0,1fr) !important; } .tk .o3-field, .tk :is(.o3-years, .o3-path) { column-gap: 12px !important; }
++  .tk .o3-line, .tk .o3-row.o3-salary { gap: 10px !important; } .tk .o3-bar.is-entry { gap: 8px !important; }
++  .tk .o3-bar.is-entry > .cx-main { font-size: 14.5px !important; line-height: 17px !important; } .tk .o3-bar.is-entry > .cx-main > em { display: block !important; margin: 0 !important; font-size: 12.5px !important; line-height: 15px !important; }
++  .tk :is(.tk-bars, .o3-ends-row) { column-gap: 7px !important; } .tk .tk-sum > b { font-size: 14.5px !important; } .tk .o3-ends-row { font-size: 12.6px !important; }
++  .tk :is(.prm-hrow, .prm-row) { grid-template-columns: minmax(74px,1fr) 52px 52px 34% !important; } .tk .prm-row { font-size: 13.8px !important; } .tk .prm-face { display: none !important; }
++  .tk .o3-compare-head { gap: 9px !important; font-size: 13px !important; } .tk .o3-legend { gap: 9px !important; }
++}
++@media (max-width: 1500px) {
++  .tk .o3-ceiling > em { display: block !important; } .tk .prm-axis > span:nth-child(2):not(:last-child) { display: none !important; }
++}
++@media (max-width: 1360px) {
++  .tk .o3-facts { gap: 3px 12px !important; padding: 1px 0 6px !important; font-size: 13.8px !important; } .tk :is(.o3-fact, .cx-meter, .o3-pat, .cx-lev-bar, .cx-mval) { gap: 6px !important; } .tk .o3-pat-word { font-size: 13.8px !important; } .tk .o3-pat-track > i { width: 13px !important; } .tk .cx-lev-track { width: 44px !important; }
++  .tk :is(.prm-hrow, .prm-row) { grid-template-columns: minmax(66px,1fr) 52px 52px 29% !important; gap: 0 3px !important; }
++  .tk .o3-compare-head { line-height: 15px !important; } .tk .o3-field { font-size: 14px !important; } .tk .ct-sched-line { gap: 0 10px !important; font-size: 13.5px !important; } .tk .ct-sched-line em { font-size: 13px !important; } .tk .o3-total { font-size: 13.5px !important; }
++}
++@media (max-height: 800px) {
++  .tk .o3-compare { min-height: 118px !important; } .tk .o3-plotbox { min-height: 86px !important; }
++  .tk .o3-row { min-height: 29px !important; } .tk .cx-check, .tk .o3-years > button, .tk .o3-path > button { height: 26px !important; } .tk .o3-byyear .o3-field { padding: 2px 0 !important; } .tk .ct-box { height: 36px !important; font-size: 20px !important; } .tk .ct-box > input { font-size: 21px !important; } .tk .o3-row.o3-salary { padding: 5px 0 3px !important; } .tk .o3-bar { padding-top: 7px !important; }
++  .tk .o3-bar.is-entry > .cx-main { height: 40px !important; } .tk .prm-row { height: 31px !important; } .tk .prm-season { height: 29px !important; } .tk .o3-payrow { min-height: 180px !important; }
++}
++.tk.tk.tk [hidden] { display: none !important; }
++@media (prefers-reduced-motion: reduce) { .tk *, .tk *::before { transition: none !important; animation: none !important; } }
++}
+diff --git a/tests/talk_dock.test.cjs b/tests/talk_dock.test.cjs
+index 398c4c55..f7fdfc0b 100644
+--- a/tests/talk_dock.test.cjs
++++ b/tests/talk_dock.test.cjs
+@@ -146,7 +146,7 @@ test("before talks: the bar offers wait, ask his price and make the first offer;
+   const html = realMarkup({});
+   const bar = html.slice(html.indexOf("data-ct-bar"));
+   assert.deepEqual([...bar.matchAll(/data-ct-(open="wait"|open="ask"|first)/g)].map((m) => m[1]), ['open="wait"', 'open="ask"', "first"]);
+-  assert.match(bar, /data-ct-open="ask"><span>Ask his price<\/span><em>Costs a little patience<\/em>/);
++  assert.match(bar, /data-ct-open="ask"><span>Ask his price<\/span><em>costs patience<\/em>/);
+   assert.match(bar, /data-ct-first><span>Make the first offer<\/span>/);
+   assert.deepEqual(pinned(html), {main: null, more: [], final: false, docked: false});
+ });
+diff --git a/tests/talks_page_look.test.cjs b/tests/talks_page_look.test.cjs
+new file mode 100644
+index 00000000..0ba5f251
+--- /dev/null
++++ b/tests/talks_page_look.test.cjs
+@@ -0,0 +1,74 @@
++// The contract talks in the look chosen with Palate: talks-page.css decides it alone, only inside .tk, and the payroll
++// columns (payBars) show the numbers the dashboard gave, in an order that never changes while an offer is written.
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const fs = require("node:fs");
++const path = require("node:path");
++const vm = require("node:vm");
++
++const gui = path.join(__dirname, "..", "src", "nba_gm_data", "gui");
++const read = (name) => fs.readFileSync(path.join(gui, name), "utf8");
++const css = read("talks-page.css");
++
++function talks() {
++  const context = vm.createContext({console, setTimeout, clearTimeout});
++  context.globalThis = context;
++  vm.runInContext(read("contract-talks.js"), context);
++  return context.ContractTalks;
++}
++const S = ["2026-27", "2027-28", "2028-29", "2029-30"];
++const caps = Object.fromEntries(S.map((s, i) => [s, {tax_line_millions: 200 + 10 * i, hard_cap_millions: 210 + 10 * i}]));
++const base = (him = {}) => {
++  const rows = [
++    {id: "big", name: "Big Deal", salary_by_year: {[S[0]]: 50, [S[1]]: 54}},
++    {id: "him", name: "The Man", salary_by_year: {[S[0]]: 30, ...him}},
++    {id: "small", name: "Small Deal", salary_by_year: {[S[0]]: 5, [S[1]]: 5.2}, option_by_year: {[S[1]]: "player_option"}},
++  ];
++  return {seasons: S, capByYear: caps, changedId: "him", rows, scaleMaximum: 250,
++    payrollByYear: Object.fromEntries(S.map((s) => [s, rows.reduce((n, r) => n + (r.salary_by_year[s] || 0), 0)]))};
++};
++const order = (html, season) => [...html.split(`data-tk-season="${season}"`)[1].split('class="tk-col"')[0].matchAll(/data-tk-who="([^"]+)"/g)].map((m) => m[1]);
++
++test("the page is one layer, held inside the talks, and loaded once", () => {
++  assert.match(css, /@layer talks-page \{/);
++  const index = read("index.html");
++  assert.equal(index.match(/href="\/talks-page\.css/g).length, 1);
++  const body = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@layer talks-page \{/, "");
++  for (const m of body.matchAll(/(?:^|[{}])\s*([^{}@]+)\{/g)) {
++    const selector = m[1].trim();
++    if (/^(from|to|[\d.]+%)/.test(selector)) continue;
++    assert.match(selector, /\.tk|\.ct-plot-tip/, `reaches past the talks: ${selector.slice(0, 90)}`);
++  }
++});
++
++test("payroll columns carry the dashboard's own totals and each player's true height", () => {
++  const html = talks().payBars(base());
++  assert.match(html, /\$85\.0M/);
++  assert.match(html, /\$59\.2M/);
++  assert.match(html, /data-tk-who="big" style="--h:20\.00%"/);      // 50 of 250
++  assert.match(html, /Small Deal: \$5\.2M in 27-28, player option/);
++  assert.match(html, /tk-b is-him/);
++  assert.doesNotMatch(html, /is-offer/);
++});
++
++test("an offer adds his seasons and says by how much, and nobody else moves", () => {
++  const T = talks(), before = base(), after = base({[S[1]]: 40});
++  const html = T.payBars(after, before);
++  assert.match(html, /tk-b is-offer/);
++  assert.match(html, /\+40\.0/);
++  assert.match(html, /no change/);
++  assert.deepEqual(order(html, S[0]), order(T.payBars(before), S[0]));
++  assert.deepEqual(order(T.payBars(base({[S[1]]: 90}), before), S[0]), order(html, S[0]));
++});
++
++test("a total past the tax line and one past the hard cap are marked", () => {
++  const p = base(); p.payrollByYear[S[0]] = 205; p.payrollByYear[S[1]] = 230;
++  const html = talks().payBars(p);
++  assert.match(html, /class="is-tax">\$205\.0M/);
++  assert.match(html, /class="is-hard">\$230\.0M/);
++});
++
++test("no payroll in the save draws nothing", () => {
++  assert.equal(talks().payBars(null), "");
++  assert.equal(talks().payBars({seasons: []}), "");
++});

@@ -751,6 +751,8 @@ def make_offer(active: dict[str, Any], save: dict[str, Any], payload: dict[str, 
     if not partner or partner in human:
         raise OfferError("Offers go to computer-run teams. Send this one from the trade desk.")
     candidate = offer_candidate(active, package, today, seed)
+    from .play import draft_standing_offer   # draft night: the buyer's own offer for your pick gets its own yes
+    candidate = draft_standing_offer(active, save, candidate) or candidate
     if (candidate.get("legality") or {}).get("status") != "legal":
         issue = next(iter((candidate.get("legality") or {}).get("issues") or []), "")
         return {"status": "illegal", "answer": "That one can't go through." + (
@@ -927,8 +929,10 @@ def answer_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
     memory = None if multi else memory_check(active, save, partner, user_id, package, price, scale, today)
     floor = floors(active, save, candidate, partner, user_id, today, package=package)
     needed = floor["needed"]
+    from .play import draft_standing_offer
+    standing_offer = draft_standing_offer(active, save, candidate) is not None
     # Patience: an offer past his comfort is pressing, and he may end the talks.
-    if _press(active, save, offer, talk, partner, today):
+    if not standing_offer and _press(active, save, offer, talk, partner, today):
         _record(active, save, partner, user_id, package, candidate, "ended", today, offer_id=offer.get("id"))
         talk["thread"].append(_line("them", f"We're not getting anywhere. {abbrev} is moving on.", today))
         talks._close(talk, "they_walked")
@@ -942,7 +946,8 @@ def answer_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
     beaten = bool((competition or {}).get("beaten"))
     rival = f"{(competition or {}).get('text')}" if beaten and (competition or {}).get("text") else ""
     worse = bool(memory and memory.get("worse"))
-    yes = (_all_yes(candidate, human) if multi else _two_team_yes(candidate, partner, needed)) and not beaten
+    yes = standing_offer or (
+        (_all_yes(candidate, human) if multi else _two_team_yes(candidate, partner, needed)) and not beaten)
     rule = None if multi else rule_refusal(evaluation)
     if yes:
         entry = _record(active, save, partner, user_id, package, candidate, "yes", today, offer_id=offer.get("id"))
@@ -1085,6 +1090,10 @@ def accept_check(active: dict[str, Any], save: dict[str, Any], talk: dict[str, A
     """The deal on the table checked again on today's rosters: (candidate, he still says yes)."""
     candidate = offer_candidate(active, {k: v for k, v in package.items() if k not in {"agreed", "counter", "memory_n"}},
                                 today, seed)
+    from .play import draft_standing_offer
+    standing = draft_standing_offer(active, save, candidate)
+    if standing:
+        return standing, True
     if (candidate.get("legality") or {}).get("status") != "legal":
         return candidate, False
     if package.get("transfers"):

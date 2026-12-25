@@ -198,6 +198,7 @@
     s.tradePocketOpen = true;
     s.tradeMarketOpen = false;
     s.tradeOffersOpen = false;
+    s.tradeListOpen = "";
     g("renderTradeRoom")?.();
     load(true).catch(() => {});
   }
@@ -272,6 +273,7 @@
     s.tradePocketOpen = false;
     s.tradeMarketOpen = false;
     s.tradeOffersOpen = false;
+    s.tradeListOpen = "";
     if (s.tradeTab !== "builder") { g("rememberTradeWorkspace")?.(); g("restoreTradeWorkspace")?.("builder"); s.tradeTab = "builder"; }
     // The deal on the Builder stays one click away ("My deal", trade-help.js), never silently lost (review, Dec 15).
     const had = (s.selectedFrom || []).length || (s.selectedTo || []).length;

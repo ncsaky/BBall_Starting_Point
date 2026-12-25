@@ -2,7 +2,7 @@
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has([data-depth-scout]) {
   flex-wrap:wrap; height:auto; min-height:32px; row-gap:var(--gm-space-1); padding-bottom:var(--gm-space-1);
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has([data-depth-scout]) .depth-rule { min-width:min-content; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has([data-depth-scout]) .depth-rule { min-width:min-content; min-height:24px; }
 html body.unified-terminal-ui #modalRoot#modalRoot .modal-player-finder .scout {
   display:flex; flex-direction:column; padding:var(--gm-space-4); gap:var(--gm-space-3);
   height:min(660px,calc(100dvh - 108px)); min-height:0; overflow:auto; box-sizing:border-box;

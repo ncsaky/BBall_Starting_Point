@@ -2372,6 +2372,7 @@ def _apply_trade_to_state(
         # room shows the same numbers beforehand) and stored once the players have moved.
         morale_effect = None
         if live is not None:
+            hard_cap_combiners(save, live, proposal_payload, date, config)
             from .trade_morale import compute_trade_morale, trade_moves
             morale_effect = compute_trade_morale(live, save, trade_moves(live, proposal_payload))
         for asset in proposal_payload.get("from_assets", []):
@@ -2426,6 +2427,16 @@ def _apply_trade_to_state(
     ]
     pruned = prune_trade_offers_touching_assets(save, proposal_asset_identity_keys(proposal), exclude_proposal_id=proposal_id)
     return {"status": "applied", "save": save_label, "transaction_log": deepcopy(log_record), "pruned": pruned}
+
+
+def hard_cap_combiners(save: dict[str, Any], live: dict[str, Any], proposal: Any, date: str,
+                       config: dict[str, Any] | None = None) -> None:
+    """A team that added salaries together is hard capped at the second apron for the rest of the cap year
+    (``live``: the league before the players move)."""
+    from . import cap_ledger
+    for team_id in teams_that_combine(live, proposal, config):
+        cap_ledger.trigger_hard_cap(save, team_id, cap_ledger.cap_year(save), "second_apron",
+                                    "combining salaries in a trade", date)
 
 
 def saved_trade_salary_legality(
@@ -3551,6 +3562,7 @@ def annotate_pick_obligation_context(canonical: dict[str, Any]) -> None:
             locked.add(pick_id)
             by_pick.setdefault(pick_id, []).append({**obligation, "_fallback_lock": True})
     picks_by_id = None
+    from . import frozen_picks
     for pick in canonical.get("draft_picks", []):
         pick["_active_season"] = str(canonical.get("meta", {}).get("active_season") or CANONICAL_SEASON)
         pick.pop("_obligations", None)
@@ -3560,6 +3572,7 @@ def annotate_pick_obligation_context(canonical: dict[str, Any]) -> None:
         pick_id = pick.get("id")
         if pick_id in locked:
             pick["_obligation_locked"] = True
+        frozen_picks.mark(pick, canonical.get("apron_frozen_picks") or {})
         obligations_for_pick = by_pick.get(pick_id, [])
         if obligations_for_pick:
             pick["_obligations"] = obligations_for_pick
@@ -3865,6 +3878,9 @@ def pick_display_label(canonical: dict[str, Any], pick: dict[str, Any], include_
     ownership = f"owned by {owner}" if owner != original else "own pick"
     note = pick_obligation_context_note(canonical, pick, include_fallback=include_fallback)
     suffix = f"; {note}" if note else ""
+    if pick.get("_apron_frozen"):
+        from .frozen_picks import LABELS
+        suffix += f"; {LABELS[pick['_apron_frozen']]}"
     return f"{pick.get('season', '----')} R{pick.get('round', '?')} {original} ({ownership}){suffix}"
 
 
@@ -6102,6 +6118,8 @@ def trade_legality(canonical: dict[str, Any], proposal: TradeProposal, config: d
                     issues.append(f"{named if named != asset.get('id') else 'That pick'} is not owned by {team_by_id(canonical, team_id)['abbrev']}.")
                 elif pick.get("status") == "forfeited":
                     issues.append(f"{pick_label(canonical, pick)} was forfeited and cannot be traded.")
+                elif pick.get("_apron_frozen"):
+                    issues.append(f"{pick_label(canonical, pick)} can't be traded.")
                 elif pick.get("_obligation_locked"):
                     issues.append(f"{pick_label(canonical, pick)} is locked as protection collateral and cannot be traded.")
             elif asset["kind"] == "pick_swap":
@@ -7005,6 +7023,23 @@ def package_value_for_team(
     return total + concentration
 
 
+def asked_out_price_cut(canonical: dict[str, Any], incoming: list[dict[str, Any]], buyer_team_id: str) -> dict[str, str]:
+    """PASS14: {player_id: "public" | "toxic"} for incoming players this buyer really pays less for because they asked
+    out: the buyer's own valuation (package_value_components) with and without the request."""
+    from .player_people import asked_out_discount
+    marks = canonical.get("people_asked_out") or {}
+    cut = {}
+    for asset in incoming:
+        pid = str(asset.get("id"))
+        if asset.get("kind") != "player" or not asked_out_discount(canonical, pid):
+            continue
+        without = {**canonical, "people_asked_out": {k: v for k, v in marks.items() if k != pid}}
+        if (package_value_components(canonical, incoming, buyer_team_id)[0]
+                < package_value_components(without, incoming, buyer_team_id)[0] - 1e-9):
+            cut[pid] = marks[pid]
+    return cut
+
+
 def package_value_components(
     canonical: dict[str, Any],
     assets: list[dict[str, Any]],
@@ -7476,6 +7511,91 @@ def evaluation_notes(canonical: dict[str, Any], team_id: str, net: float, thresh
     return f"{team['abbrev']} {verdict}: net {net:.2f} vs threshold {threshold:.2f}. Phase={phase}; strategic fit {strategic:.2f}; personality adjustment {personality['total']:.2f}."
 
 
+def matching_applies(payroll_after: float, season: str) -> bool:
+    """Salary matching limits what a team takes back only when the trade leaves it over the tax line."""
+    return payroll_after > cap_lines_for_season(season)["tax_line"]
+
+
+def adds_past_apron(current: float, after: float, season: str) -> bool:
+    """A trade may not leave a team over the second apron having added more than $0.25M."""
+    return after > cap_lines_for_season(season)["hard_cap"] and after > current + 250_000
+
+
+def adds_past_hard_cap(current: float, after: float, triggered: float | None) -> bool:
+    """A hard cap the team triggered this season is a ceiling a trade can't add past."""
+    return bool(triggered) and after > float(triggered) + 1 and after > current + 1
+
+
+APRON_SLACK = 250_000.0   # what a trade may add over the second apron (adds_past_apron)
+
+
+def fits_without_combining(outgoing: list[float], incoming: list[float], cover, spare: float = 0.0) -> bool:
+    """Can every incoming salary be matched by one outgoing salary, so no two outgoing salaries are added together?
+    Each outgoing salary covers ``cover(salary)``, and may cover several incoming players up to that; ``spare`` is one
+    shared allowance over it. Spare outgoing players simply go for nothing, which is legal (CBA Art. VII §6(j))."""
+    room = [float(cover(salary)) for salary in outgoing]
+    items = sorted(incoming, reverse=True)
+
+    def place(index: int, left_over: float) -> bool:
+        if index == len(items):
+            return True
+        tried = set()
+        for k, free in enumerate(room):
+            if free in tried:
+                continue
+            tried.add(free)
+            over = max(0.0, items[index] - max(0.0, free))
+            if over > left_over + 1:
+                continue
+            room[k] = free - items[index]
+            placed = place(index + 1, left_over - over)
+            room[k] = free
+            if placed:
+                return True
+        return False
+
+    return place(0, float(spare))
+
+
+def combines_salaries(canonical: dict[str, Any], team_id: str, outgoing: list[dict[str, Any]],
+                      incoming: list[dict[str, Any]], config: dict[str, Any] | None = None) -> bool:
+    """Whether this team has to add two or more outgoing salaries together to take back what it takes back: what a
+    team over the second apron may not do, and what hard caps any other team at it. Not when one salary each covers
+    the arrivals, when cap room takes them, or for minimum contracts coming in (their own exception)."""
+    season = str(canonical.get("meta", {}).get("active_season") or CANONICAL_SEASON)
+    out = [a for a in outgoing if a.get("kind") == "player"]
+    credits = [c for c in (package_matching_credit(canonical, [a]) for a in out) if c > 0]
+    if len(credits) < 2:
+        return False
+    from .cap_ledger import minimum_salary, years_of_service
+    total = team_current_salary_total(canonical, team_id)
+    after = total - (package_salary(canonical, out) or 0.0)
+    arrivals = []
+    for asset in incoming:
+        if asset.get("kind") != "player":
+            continue
+        salary = float(current_salary(contract_for_player(canonical, asset["id"])) or 0.0)
+        after += salary
+        player = player_by_id(canonical, asset["id"]) or {}
+        if salary > minimum_salary(season, years_of_service(player, season)):
+            arrivals.append(salary)
+    lines = cap_lines_for_season(season)
+    if not arrivals or after <= lines["salary_cap"]:
+        return False
+    if after > lines["second_apron"]:
+        return not fits_without_combining(credits, arrivals, lambda salary: salary, APRON_SLACK)
+    rules = (config or default_transaction_model_config()).get("salary_matching", {})
+    floor = float(rules.get("salary_floor", 7_500_000))
+    multiplier = float(rules.get("incoming_multiplier", 1.25))
+    plus = min(float(rules.get("incoming_plus", 7_500_000)), 5_000_000)
+    return not fits_without_combining(credits, arrivals, lambda salary: max(floor, salary * multiplier + plus))
+
+
+def teams_that_combine(canonical: dict[str, Any], proposal: Any, config: dict[str, Any] | None = None) -> list[str]:
+    return [team_id for team_id, outgoing, incoming in trade_team_flows(proposal)
+            if combines_salaries(canonical, team_id, outgoing, incoming, config)]
+
+
 def salary_matching_issue(canonical: dict[str, Any], proposal: TradeProposal, config: dict[str, Any]) -> str | None:
     salary_config = config.get("salary_matching", {})
     if not salary_config.get("enabled", True):
@@ -7490,7 +7610,6 @@ def salary_matching_issue(canonical: dict[str, Any], proposal: TradeProposal, co
     multiplier = float(salary_config.get("incoming_multiplier", 1.25))
     plus = min(float(salary_config.get("incoming_plus", 7_500_000)), 5_000_000)
     active_season = str(canonical.get("meta", {}).get("active_season") or CANONICAL_SEASON)
-    tax_line = cap_lines_for_season(active_season)["tax_line"]
     flows = trade_team_flows(proposal)
     for team_id, outgoing, incoming in flows:
         outgoing_salary, incoming_salary = package_salary(canonical, outgoing), package_salary(canonical, incoming)
@@ -7498,30 +7617,41 @@ def salary_matching_issue(canonical: dict[str, Any], proposal: TradeProposal, co
             continue
         after = team_current_salary_total(canonical, team_id) - outgoing_salary + incoming_salary
         credit = package_matching_credit(canonical, outgoing)
-        if incoming_salary > floor and incoming_salary > credit * multiplier + plus and after > tax_line:
+        if incoming_salary > floor and incoming_salary > credit * multiplier + plus and matching_applies(after, active_season):
             return f"{team_by_id(canonical, team_id)['abbrev']} incoming salary exceeds practical matching tolerance."
     for team_id, outgoing, incoming in flows:
         current_total = team_current_salary_total(canonical, team_id)
         outgoing_salary = package_salary(canonical, outgoing) or 0.0
         incoming_salary = package_salary(canonical, incoming) or 0.0
         after_total = current_total - outgoing_salary + incoming_salary
-        hard_cap = cap_lines_for_season(active_season)["hard_cap"]
-        if after_total > hard_cap and after_total > current_total + 250_000:
-            return f"{team_by_id(canonical, team_id)['abbrev']} would move above the hard-cap/apron guardrail."
+        second = cap_lines_for_season(active_season)["second_apron"]
+        if adds_past_apron(current_total, after_total, active_season):
+            more = max(0.1, (after_total - current_total - APRON_SLACK) / 1e6)
+            return (f"{team_by_id(canonical, team_id)['abbrev']} would be over the second apron, so it can't take back "
+                    f"more salary than it sends. Send out ${more:.1f}M more, or finish ${(after_total - second) / 1e6:.1f}M lower.")
+        if after_total > second and combines_salaries(canonical, team_id, outgoing, incoming, config):
+            return (f"{team_by_id(canonical, team_id)['abbrev']} is over the second apron, so it can't add salaries "
+                    f"together. Send one player who makes at least ${max(0.0, incoming_salary - APRON_SLACK) / 1e6:.1f}M, "
+                    f"or get ${(after_total - second) / 1e6:.1f}M under.")
         # FA-REAL slice 4 (minimal hook): a hard cap the team triggered this season (the mid-level, the bi-annual,
         # receiving a sign-and-trade; cap_ledger via save.canonical_with_save) is a ceiling a trade can't add past.
         triggered = (canonical.get("triggered_hard_caps") or {}).get(team_id)
-        if triggered and after_total > float(triggered) + 1 and after_total > current_total + 1:
+        if adds_past_hard_cap(current_total, after_total, triggered):
             return f"{team_by_id(canonical, team_id)['abbrev']} is hard-capped at ${float(triggered) / 1e6:.1f}M this season."
         # AI-TRADES-SENSE: and an AI team keeps room under it to fill a 14-man roster with minimum contracts
         # (cap_ledger.AI_HARD_CAP_ROSTER_FILL): no trade leaves it short and stuck.
-        if triggered and team_id not in set(canonical.get("_human_team_ids") or []):
-            from .cap_ledger import AI_HARD_CAP_ROSTER_FILL, minimum_salary
+        ai = team_id not in set(canonical.get("_human_team_ids") or [])
+        # Combining salaries hard caps a team at the second apron, so an AI team checks its roster room under that too.
+        from .cap_ledger import AI_HARD_CAP_ROSTER_FILL, minimum_salary
+        fill = float(minimum_salary(active_season, 0))
+        if (ai and after_total <= second and after_total + AI_HARD_CAP_ROSTER_FILL * fill > second
+                and combines_salaries(canonical, team_id, outgoing, incoming, config)):
+            triggered = min(float(triggered or second), second)
+        if triggered and ai:
             roster = sum(1 for p in canonical.get("players", []) if p.get("team_id") == team_id
                          and not p.get("_inactive_player"))
             moved = (sum(1 for a in incoming if a.get("kind") == "player")
                      - sum(1 for a in outgoing if a.get("kind") == "player"))
-            fill = float(minimum_salary(active_season, 0))
             need_before = current_total + max(0, AI_HARD_CAP_ROSTER_FILL - roster) * fill
             need_after = after_total + max(0, AI_HARD_CAP_ROSTER_FILL - roster - moved) * fill
             if need_after > float(triggered) + 1 and need_after > need_before + 1:
