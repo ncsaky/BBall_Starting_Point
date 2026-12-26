@@ -506,7 +506,7 @@ function playerSummaryRatings(player) {
     ["OFF", player.offense ?? ratings.offense ?? (offenseParts.length ? offenseParts.reduce((sum,value) => sum + value, 0) / offenseParts.length : null)],
     ["DEF", player.defense ?? ratings.defense],
   ];
-  return `<span class="player-summary-ratings">${values.map(([label,value]) => `<span class="player-summary-rating"><small>${label}</small><span class="linked-rating assets-rating-bar player-rating-bar"><span>${value == null ? "—" : draftMetric(value)}</span><i>${value == null ? "" : `<b style="${playerRatingBarStyle(value)}"></b>`}</i></span></span>`).join("")}</span>`;
+  return `<span class="player-summary-ratings">${values.map(([label,value]) => `<span class="player-summary-rating"><small>${label}</small><span class="linked-rating assets-rating-bar player-rating-bar"><span class="bar-figure">${value == null ? "—" : draftMetric(value)}</span><i>${value == null ? "" : `<b style="${playerRatingBarStyle(value)}"></b>`}</i></span></span>`).join("")}</span>`;
 }
 
 // A player's contract from this season on, as every other screen reads it (contractSpan): signed seasons split where

@@ -68,6 +68,28 @@ class SecondApronTests(unittest.TestCase):
         self.assertIn("can't take back more salary than it sends", found)
         self.assertIn("Send out $1.8M more, or finish $12.0M lower.", found)
 
+    def test_following_the_advice_always_works(self):
+        """Review finding 6: two $12M men for $12.26M said "at least $12.0M", which both already make."""
+        for back in (12.26, 12.2501, 12.349, 12.35, 13.0):
+            data = team(15 * M)
+            found = issue(data, deal(data, ["a7", "a8"], ["b0"], {"b0": back * M}))
+            need, under = (float(part.split("M")[0]) for part in found.split("$")[1:3])
+            self.assertGreater(need * M, 12 * M)
+            data = team(15 * M)
+            self.assertIsNone(issue(data, deal(data, ["a7"], ["b0"], {"a7": need * M, "b0": back * M})), back)
+            data = team((15 - under) * M)
+            self.assertIsNone(issue(data, deal(data, ["a7", "a8"], ["b0"], {"b0": back * M})), back)
+        for back in (12.26, 12.31, 14.0):
+            data = team(15 * M)
+            found = issue(data, deal(data, ["a7"], ["b0"], {"b0": back * M}))
+            if back == 12.26:
+                self.assertIn("Send out $0.1M more", found)
+            more, lower = (float(part.split("M")[0]) for part in found.split("$")[1:3])
+            data = team(15 * M)
+            self.assertIsNone(issue(data, deal(data, ["a7"], ["b0"], {"a7": (12 + more) * M, "b0": back * M})), back)
+            data = team((15 - lower) * M)
+            self.assertIsNone(issue(data, deal(data, ["a7"], ["b0"], {"b0": back * M})), back)
+
     def test_getting_under_the_line_lifts_the_ban_and_hard_caps(self):
         data = team(M)  # $1M over; sends $24M, takes $22M: ends $1M under
         proposal = deal(data, ["a7", "a8"], ["b0"], {"b0": 22 * M})

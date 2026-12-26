@@ -712,8 +712,18 @@
       Object.assign(frame.querySelector(".card-board-body").style, {left: "", top: "", width: "", height: "", transform: ""});
       Object.assign(entry.card.style, {width: "", height: ""});
     }
+    // What a table's row height was worked out from. While none of it moves, the height it was given stays right: clearing
+    // and setting it again restyled every cell twice, about ten times while a save opened (2026-12-24).
+    const rowBasis = (table) => {
+      const body = table.closest(".pages-slot-body"), rows = table.tBodies[0]?.rows;
+      return [rows?.length || 0, body?.clientWidth, body?.clientHeight, table.offsetWidth, table.offsetHeight].join("|");
+    };
+    const rowSettled = (table) => Boolean(table.pagesRow) && table.pagesRow.first === table.tBodies[0]?.rows[0]
+      && table.style.getPropertyValue("--full-row-px") === table.pagesRow.px && table.pagesRow.basis === rowBasis(table);
     function layoutFull(el, stage, slots) {
       el.classList.remove("is-growing", "is-scrolling");
+      const settled = new Set();
+      for (const slot of slots) if (!slot.pagesItem.natural) for (const table of slot.querySelectorAll("table")) if (table.pagesRow && rowSettled(table)) settled.add(table);
       // The bracket: the series your team plays in carries a mark the style can pick out.
       const mine = appState()?.home?.save?.user_team;
       const mineId = String(mine?.id ?? mine?.team_id ?? mine ?? "");
@@ -728,6 +738,7 @@
         clearFrame(slot.dataset.pagesSlot);
         // A table stretches its rows to share the height, up to the lone-table row height: it needs its row count.
         for (const table of slot.querySelectorAll("table")) {
+          if (settled.has(table)) continue;
           table.style.setProperty("--full-rows", String(table.tBodies[0]?.rows.length || 1));
           table.style.removeProperty("--full-row-px");
         }
@@ -806,21 +817,30 @@
         frame.style.zoom = String(Math.max(.5, zoom));
       }
       // Headshots fill their row: they need the height the rows came out at.
-      for (const slot of slots) for (const table of slot.querySelectorAll("table")) {
-        const rowHeight = table.tBodies[0]?.rows[0]?.offsetHeight;
-        if (rowHeight) table.style.setProperty("--full-row-px", `${rowHeight}px`);
-      }
+      // A table that kept its height is checked again now that the page is laid out: if its room changed, it is measured afresh.
+      for (const table of settled) if (!rowSettled(table)) { settled.delete(table); table.style.removeProperty("--full-row-px"); }
+      // Everything is measured first and written after: each height written restyles its whole table, and measuring the
+      // next one in between made the page work that out again for every table (2026-12-25).
+      const heights = slots.flatMap((slot) => [...slot.querySelectorAll("table")]).filter((table) => !settled.has(table))
+        .map((table) => [table, table.tBodies[0]?.rows[0]?.offsetHeight]);
       // The prospect board is a long list that scrolls: its rows are as many as fit, each 34px to 42px, so the last
       // visible row is not cut.
-      for (const list of stage.querySelectorAll(".season-prospect-list-expanded, .draft-prospect-scroll, .draft-summary-scroll, .fa-market-scroll")) {
+      const lists = [...stage.querySelectorAll(".season-prospect-list-expanded, .draft-prospect-scroll, .draft-summary-scroll, .fa-market-scroll")].map((list) => {
         const table = list.querySelector("table");
         const legend = list.querySelector(".season-prospect-legend");
-        if (!table || !list.clientHeight) continue;
-        const room = list.clientHeight - 26 - (legend ? legend.offsetHeight : 0);
+        return !table || settled.has(table) || !list.clientHeight ? null : [table, list.clientHeight - 26 - (legend ? legend.offsetHeight : 0)];
+      }).filter(Boolean);
+      for (const [table, rowHeight] of heights) if (rowHeight) table.style.setProperty("--full-row-px", `${rowHeight}px`);
+      for (const [table, room] of lists) {
         const count = Math.max(1, Math.floor(room / 34));
         const rowPx = Math.min(42, room / count);
         table.style.setProperty("--prospect-row", `${rowPx.toFixed(2)}px`);
         table.style.setProperty("--full-row-px", `${rowPx.toFixed(2)}px`);
+      }
+      const measured = slots.flatMap((slot) => slot.pagesItem.natural ? [] : [...slot.querySelectorAll("table")]).filter((table) => !settled.has(table));
+      for (const table of measured) {
+        const px = table.style.getPropertyValue("--full-row-px");
+        table.pagesRow = px ? {first: table.tBodies[0]?.rows[0], px, basis: rowBasis(table)} : null;
       }
     }
 
@@ -1316,7 +1336,16 @@
     };
     document.addEventListener("keydown", onKey);
     // The Assistant GM's phone keeps clear of the next-step button, however wide the phase's buttons are.
-    const dockObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--pages-dock-w", `${Math.ceil(toolbar.offsetWidth || 0)}px`));
+    // The width goes in a rule of the phone's own: written on the document it made the browser restyle the whole page each
+    // time the button's words changed, eight times in a week's sim (2026-12-25).
+    let dockStyle = document.getElementById("pages-dock-width"), dockWidth = null;
+    if (!dockStyle) { dockStyle = document.createElement("style"); dockStyle.id = "pages-dock-width"; document.head?.append(dockStyle); }
+    const dockObserver = new ResizeObserver(() => {
+      const width = Math.ceil(toolbar.offsetWidth || 0);
+      if (width === dockWidth) return;
+      dockWidth = width;
+      dockStyle.textContent = `.assistant-gm-phone { --pages-dock-w: ${width}px; }`;
+    });
     dockObserver.observe(toolbar);
     // The footer ticker's width, kept by an observer: measuring it while a page was being built laid the whole page
     // out twice more at the end of every sim (about 70 ms, pass 3, 2026-12-14). The observer reads it after the page's

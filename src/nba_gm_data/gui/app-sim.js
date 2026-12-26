@@ -120,11 +120,13 @@ async function loadDashboardSnapshot(team) {
 function applyDashboardSnapshot(snapshot, team) {
   state.home = snapshot.home || state.home;
   state.dashboardRevision = snapshot.revision || "";
+  // Your promises come with it, before anything is drawn (asked for afterwards, they drew Home a second time).
+  const promised = Boolean(snapshot.contract_promises && globalThis.ContractTalks?.takePromises?.(snapshot.contract_promises));
   // The offseason snapshot carries the morale numbers alone (the depth chart's faces, 2026-12-09).
   if (snapshot.morale) state.data.dashboardMorale = snapshot.morale;
   if (snapshot.phase_only) return snapshot;
   state.data.dashboard = snapshot.dashboard;
-  if (team === userTeam()) { state.data.statusDashboard = snapshot.dashboard; globalThis.ContractTalks?.loadPromises?.(); }
+  if (team === userTeam()) { state.data.statusDashboard = snapshot.dashboard; if (!promised) globalThis.ContractTalks?.loadPromises?.(); }
   if (team === userTeam()) state.data.setRoster = snapshot.set_roster || null;
   state.data.dashboardStandings = snapshot.standings;
   state.data.dashboardSummaryLeaders = snapshot.summary_leaders;

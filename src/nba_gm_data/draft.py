@@ -256,7 +256,22 @@ def draft_class_for_save(canonical: dict[str, Any], seed: Any) -> dict[str, Any]
     return overlay
 
 
+_HELD_DRAFT_TABLES = ("teams", "players", "draft_picks", "pick_obligations", "team_strategic_states", "player_asset_valuations",
+                      "save_team_records", "draft_classes", "draft_prospects", "draft_board_entries")
+
+
+def held_draft_context(canonical: dict[str, Any] | Any, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``with_draft_context`` for a run of questions about one unchanging league (the thirty teams asked about one pick):
+    each of them then takes the context as it is, instead of checking and copying the whole class again. A copy with
+    another table in it is worked out afresh."""
+    canonical = with_draft_context(canonical, config)
+    return {**canonical, "_draft_context_held": tuple(canonical.get(key) for key in _HELD_DRAFT_TABLES)}
+
+
 def with_draft_context(canonical: dict[str, Any] | Any, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    held = canonical.get("_draft_context_held") if isinstance(canonical, dict) else None
+    if held is not None and all(canonical.get(key) is table for key, table in zip(_HELD_DRAFT_TABLES, held)):
+        return canonical
     canonical = with_transaction_context(canonical)
     # Keep generated classes shared across the temporary draft contexts.
     canonical.setdefault("_generated_draft_records_cache", {})
@@ -991,6 +1006,19 @@ def pick_recommendations(
         decision = gm_decision(canonical, scouting, team, pick, row, rows, seed)
         recommendations.append({"entry": entry, "decision": to_plain(decision)})
     return {"team": team, "pick": pick, "recommendation_count": len(recommendations), "recommendations": recommendations}
+
+
+def pick_board_order(canonical: dict[str, Any] | Any, team_query: str, pick_id: str) -> list[str]:
+    """Every prospect of the pick's class in the order ``pick_recommendations`` would list them for this team, taken
+    players included: the ids alone, without each one's scouting page and the GM's reasons."""
+    canonical = with_draft_context(canonical)
+    team = resolve_team(canonical, team_query)
+    pick = pick_by_id(canonical, pick_id)
+    if not pick:
+        raise ValueError(f"No pick found with id {pick_id!r}")
+    scouting = draft_scouting.class_scouting(canonical, str(pick.get("season") or "2026"), draft_scouting.DRAFT_MONTH)
+    rows = gm_rows(canonical, scouting, team["id"], pick_overall(pick), list(scouting["boards"].get(team["id"]) or []))
+    return [row["prospect_id"] for row in rows]
 
 
 def find_draft_trade(canonical: dict[str, Any] | Any, team_query: str, pick_id: str, limit: int = 5, seed: int = 1, config: dict[str, Any] | None = None) -> dict[str, Any]:

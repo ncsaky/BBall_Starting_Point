@@ -363,25 +363,28 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
     # Day resolution shares a prepared skills view. Earlier accepted deals must
     # still change this counterfactual before the next agreement is applied.
     owners = save.get('roster_overrides') or {}
-    effective = [dict(p, team_id=owners.get(p['id'], p.get('team_id'))) for p in canonical.get('players', [])]
+    # Each player with his team as of now; only the few players the trial holds are copied (this ran a copy of the
+    # whole league per signing weighed, some 1,400 times on a July day).
+    effective = [(p, owners.get(p['id'], p.get('team_id'))) for p in canonical.get('players', [])]
     contracts = {c['player_id']: c for c in canonical.get('contracts', [])}
     for pid, override in (save.get('contract_overrides') or {}).items():
         if override:
             contracts[pid] = {**contracts.get(pid, {}), 'player_id': pid,
                               'seasons': override.get('seasons') or offer_to_contract_seasons(override)}
-    roster = [dict(p, minutes_projection=24) for p in effective
-              if p.get('team_id') == team_id and p['id'] != player['id'] and not p.get('_inactive_player')]
+    roster = [dict(p, team_id=team, minutes_projection=24) for p, team in effective
+              if team == team_id and p['id'] != player['id'] and not p.get('_inactive_player')]
     pending = {o['player_id'] for o in save.get('free_agent_offers', [])
                if o.get('team_id') == team_id and o.get('status') == 'active' and o['player_id'] != player['id']}
     existing = {p['id'] for p in roster}
-    roster += [dict(p, team_id=team_id, minutes_projection=24) for p in effective if p['id'] in pending-existing]
+    bidding = pending-existing
+    roster += [dict(p, team_id=team_id, minutes_projection=24) for p, _ in effective if p['id'] in bidding]
     # RFA-BOOKKEEPING: a restricted free agent still unsigned takes a place, and the plan never cuts him. When the
     # signing is one of them, the team is keeping its own and the others don't count against him.
     from .offseason_decisions import open_tender_ids
     held = open_tender_ids(save, team_id)
     held = set() if player['id'] in held else held
-    roster += [dict(p, team_id=team_id, minutes_projection=24) for p in effective
-               if p['id'] in held - existing - pending]
+    tendered = held - existing - pending
+    roster += [dict(p, team_id=team_id, minutes_projection=24) for p, _ in effective if p['id'] in tendered]
     newcomer = dict(player, team_id=team_id, minutes_projection=24)
     trial = {k: v for k, v in canonical.items() if not str(k).startswith('_')}
     trial['players'] = roster+[newcomer]

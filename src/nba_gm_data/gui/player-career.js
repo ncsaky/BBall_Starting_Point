@@ -103,8 +103,8 @@
     });
     const one = (value) => (value == null ? "–" : Number(value).toFixed(1));
     // The compared player's line: his name spans the season and team columns, so it never widens them.
-    const line = (row, who = "") => `<tr class="${row.career ? "is-career" : ""}${who ? " is-versus" : ""}">${who ? `<th scope="row" colspan="2" title="${esc(`${who}'s career`)}"><i class="pp-vs-mark" aria-hidden="true">◆</i>${esc(who)}</th>` : `<th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
-      <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>`}
+    const line = (row, who = "") => `<tr class="${row.career ? "is-career" : ""}${who ? " is-versus" : row.career && versus ? " is-over-versus" : ""}">${who ? `<th scope="row" colspan="2" title="${esc(`${who}'s career`)}"><i class="pp-vs-mark" aria-hidden="true">◆</i>${esc(who)}</th>` : `<th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
+      <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span class="pp-team-word">${esc(row.teams[0] || "")}</span>`}</td>`}
       <td>${row.games}</td><td>${one(row.mpg)}</td>${view.mode === "advanced"
         ? row.advanced.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")
         : `${row.counting.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")}${row.shooting.map((value) => `<td>${one(value)}</td>`).join("")}`}</tr>`;

@@ -251,7 +251,10 @@ class CoachMarketTest(unittest.TestCase):
         """A new screen cannot leak by accident: whatever any action returns passes the filter."""
         coach = next(self.first_timers())
         answer = {"rows": [{"deep": ({"coach": copy.deepcopy(coach)},)}]}
-        with mock.patch.object(app_actions, "_dispatch_save_action", lambda *args: copy.deepcopy(answer)):
+        # No save behind these made-up answers: each kept read gets an empty context of its own (SPEED-1224).
+        with mock.patch.object(app_actions, "_dispatch_save_action", lambda *args: copy.deepcopy(answer)), \
+             mock.patch.object(app_actions, "dashboard_read_context", lambda *args: {"revision": None}), \
+             mock.patch.object(app_actions, "save_file_revision", lambda *args: None):
             for action in source_actions() - app_actions.NO_STAFF_ACTIONS:
                 out = app_actions.dispatch_save_action(action, {}, ROOT, self.canonical, ROOT)
                 sent = out["rows"][0]["deep"][0]["coach"]

@@ -48,3 +48,28 @@ test('he says to move down only when the player should last and a team will move
   assert.ok(!/move down/.test(last(onClock).text));
   assert.ok(!/move down/.test(last({...onClock, down: [40]}).text));
 });
+
+// Your pick, on the clock first, between two prospects who are fully scouted and ranked the same everywhere.
+const choice = (first, second, extra = {}) => lines({rows: [
+  {id: 'a', name: 'First Guy', position: 'SF', rank: 1, consensusRank: 1, scoutedPct: 100, ...first},
+  {id: 'b', name: 'Second Guy', position: 'SF', rank: 2, consensusRank: 2, scoutedPct: 100, ...second}],
+picks: [{overall: 1, team: 'GSW', prospectId: ''}], clock: 1, me: 'GSW', needs: {}, grade: 60, ...extra}).at(-1).text;
+
+test('he calls it close only when the numbers on the board are close', () => {
+  const star = {floor: 94, potential: 97, ceiling: 99};
+  assert.equal(choice(star, {floor: 46, potential: 48, ceiling: 50}), 'My pick is First Guy.');
+  assert.equal(choice(star, {floor: 93.2, potential: 96.4, ceiling: 98.5}), "My pick is First Guy. It's close with Second Guy.");
+  // The same expected peak, but one can go much further than the other: not the same bet.
+  assert.equal(choice({floor: 74, potential: 78, ceiling: 88}, {floor: 77, potential: 78, ceiling: 79}), 'My pick is First Guy.');
+  assert.equal(choice(star, {floor: null, potential: null}), 'My pick is First Guy.', 'nothing to compare');
+});
+
+test('the other name is dropped too when he is not close', () => {
+  // Every doubt already given on earlier picks: the last resort names the next man only when he is close.
+  const board = Array.from({length: 8}, (_, i) => ({id: `r${i}`, name: `Man ${i}`, position: 'SF', rank: i + 1, consensusRank: i + 1,
+    scoutedPct: 100, floor: 90 - 5 * i, potential: 92 - 5 * i, ceiling: 94 - 5 * i}));
+  const order = Array.from({length: 6}, (_, i) => ({overall: i + 1, team: 'GSW', prospectId: i < 5 ? `r${i}` : ''}));
+  for (const line of lines({rows: board, picks: order, clock: 6, me: 'GSW', needs: {}, grade: 60})) {
+    assert.match(line.text, /^(My pick is|Take) Man \d\.$/);
+  }
+});

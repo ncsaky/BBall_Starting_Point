@@ -46,7 +46,37 @@ def said(stored, games=(), **kwargs):
 
 class ReturningStarTests(unittest.TestCase):
     def test_the_record_with_and_without_him(self):
-        self.assertEqual("Low City went 20-10 with Sam Star, 8-12 without him. He is back.", said(season()))
+        self.assertEqual("Low City went 20-10 with Sam Star, 8-12 without him.", said(season()))
+
+    def played(self, pattern):
+        """One game a letter: x he played, - he missed. The team wins two in three with him, one in three without."""
+        low, counts = [], {True: 0, False: 0}
+        for mark in pattern:
+            on = mark == "x"
+            counts[on] += 1
+            low.append((counts[on] % 3 != 0 if on else counts[on] % 3 == 0, rotation(star=on)))
+        return ps.Season({"low": team(low), "high": team([(i < 10, {"x": line()}) for i in range(50)])})
+
+    def test_he_is_back_only_after_a_real_and_recent_absence(self):
+        records = "Low City went 20-10 with Sam Star, 5-10 without him."
+        back = records + " He is back."
+        for pattern, words in (("-" * 15 + "x" * 30, records),                  # missed the start, then played thirty
+                               ("x" * 22 + "-" * 15 + "x" * 8, back),            # out until eight games ago
+                               ("x" * 10 + "-" * 15 + "x" * 20, records),        # back a while already
+                               ("x" * 3 + ("-" * 5 + "x" * 9) * 3, records)):    # three short absences
+            self.assertEqual(words, said(self.played(pattern)), pattern)
+        ended_hurt = self.played("x" * 30 + "-" * 15)
+        self.assertIsNone(said(ended_hurt))
+        self.assertEqual(back, said(ended_hurt, [game("low")]))                  # returned in the series
+
+    def test_a_player_traded_for_did_not_miss_the_games_before_he_came(self):
+        stored = self.played("-" * 20 + "x" * 30)
+        arrived = stored.teams["low"][20]["date"]
+        self.assertIsNotNone(said(stored))
+        self.assertIsNone(said(stored, trades={"star": arrived}))                # hurt for his old team: no game there
+        stored = self.played("-" * 10 + "-" * 15 + "x" * 25)
+        since = said(stored, trades={"star": stored.teams["low"][10]["date"]})
+        self.assertIn("5-10 without him", since)                                 # only the games he missed for us
 
     def test_no_line_without_the_numbers(self):
         self.assertIsNone(said(season(without_games=14, without_wins=4)))           # missed fewer than fifteen

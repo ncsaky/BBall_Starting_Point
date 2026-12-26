@@ -45,7 +45,7 @@ test('the salary picture uses the engine numbers: $7.5M floor, 125% of outgoing 
   assert.match(engine, /plus = min\(float\(salary_config\.get\("incoming_plus", 7_500_000\)\), 5_000_000\)/);
   assert.match(engine, /incoming_salary > floor and incoming_salary > credit \* multiplier \+ plus and matching_applies\(after, active_season\)/);
   assert.match(engine, /return payroll_after > cap_lines_for_season\(season\)\["tax_line"\]/);
-  assert.match(engine, /if adds_past_apron\(current_total, after_total, active_season\):/);
+  assert.match(engine, /if adds_past_apron\(now, after, season\):/);
   assert.match(engine, /after > cap_lines_for_season\(season\)\["hard_cap"\] and after > current \+ 250_000/);
   assert.match(engine, /if after < minimum and after < current:/);
   assert.match(engine, /"minimum_roster": 12/);
@@ -54,7 +54,7 @@ test('the salary picture uses the engine numbers: $7.5M floor, 125% of outgoing 
   // 23.1 out can take back up to 23.1 * 1.25 + 5 = 33.875 above the tax line.
   assert.equal(flow([player('a', 23.1)], [player('b', 33.8)], {salary_total_millions: 200}).tone, 'good');
   const over = flow([player('a', 23.1)], [player('b', 34.5)]);
-  assert.equal(over.tone, 'bad'); assert.match(over.status, /Takes back \$0\.6M too much/);
+  assert.equal(over.tone, 'bad'); assert.match(over.status, /Takes back \$0\.7M too much/);
   // Under the tax after the deal: no matching needed, as in the engine.
   assert.match(flow([player('a', 5)], [player('b', 20)], {salary_total_millions: 150}).status, /Under the tax/);
   // Small incoming salary (at or under $7.5M) always fits the matching rule.
@@ -146,6 +146,30 @@ test('over the second apron the Trade Room refuses two salaries for one bigger o
   assert.match(two.fix, /at least .* or get .* under/);
   assert.equal(flow([man(12e6), man(12e6)], [man(12e6)]).tone, 'good');
   assert.equal(flow([man(24e6)], [man(12e6), man(11e6)]).tone, 'good');
+});
+
+test('the live check counts qualifying offers and cap charges, like the real one', () => {
+  const facts = {season: '2026-27', payroll: 220.7e6, apron: 228.7e6, offers: 8e6, tax: 200e6, hard: 221.7e6, second: 221.7e6,
+    cap: 165e6, slack: 250000, floor: 7500000, multiplier: 1.25, plus: 5000000, future: []};
+  const ctx = context();
+  const man = (salary, charge = salary) => ({kind: 'player', trade_pay: {salary, credit: salary, charge, minimum: false, future: []}});
+  const flow = (extra, sends, receives) => ctx.tradeSalaryFlow('GSW', {trade_payroll: {...facts, ...extra}, players: Array(15).fill({})}, sends, receives);
+  const blocked = flow({}, [man(12e6), man(12e6)], [man(24e6)]);
+  assert.equal(blocked.status, 'Over the second apron');
+  assert.match(blocked.fix, /its \$8\.0M in qualifying offers counts: withdrawing would fix this/);
+  assert.equal(flow({apron: 220.7e6, offers: 0}, [man(12e6), man(12e6)], [man(24e6)]).tone, 'good');
+  assert.ok(Math.abs(flow({}, [], []).apronAfter - 228.7) < 1e-6);   // what the room under the hard cap is counted from
+});
+
+test('the advice is rounded so that following it always works', () => {
+  const facts = {season: '2026-27', payroll: 235e6, tax: 200e6, hard: 221e6, second: 221e6, slack: 250000,
+    floor: 7500000, multiplier: 1.25, plus: 5000000, future: []};
+  const ctx = context();
+  const man = salary => ({kind: 'player', trade_pay: {salary, credit: salary, minimum: false, future: []}});
+  const flow = (sends, receives) => ctx.tradeSalaryFlow('GSW', {trade_payroll: facts, players: Array(15).fill({})}, sends, receives);
+  assert.match(flow([man(12e6), man(12e6)], [man(12.26e6)]).fix, /at least \$12\.1M, or get \$2\.3M under/);
+  assert.equal(flow([man(12.1e6)], [man(12.26e6)]).tone, 'good');
+  assert.match(flow([man(12e6)], [man(12.31e6)]).fix, /send \$0\.1M more, or finish \$14\.4M lower/);
 });
 
 test('a trade that would hard cap you says so before you offer it', () => {

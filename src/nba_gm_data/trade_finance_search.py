@@ -28,6 +28,11 @@ class MovementClass:
     manual: tuple = ()
 
 
+# Facts kept at once. A league needs about 30 teams x several seasons x a few kinds; at 256 one finder search filled
+# the store, emptied it and worked the same payrolls and blocked players out again some 500 times (2026-12-24).
+FINANCIAL_FACT_LIMIT = 4096
+
+
 def financial_fact(canonical, key, compute):
     facts = canonical.get('_trade_financial_facts')
     if facts is None:
@@ -38,7 +43,7 @@ def financial_fact(canonical, key, compute):
         return facts[key]
     result = compute()
     # Team/season raw facts only, not participant conclusions or career graphs.
-    if len(facts) >= 256:
+    if len(facts) >= FINANCIAL_FACT_LIMIT:
         facts.clear()
     facts[key] = result
     if canonical.get('_search_work_counts') is not None:

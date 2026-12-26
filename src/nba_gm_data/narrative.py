@@ -1710,6 +1710,9 @@ def validate_no_unsupported_team_abbrevs(text: str, context: dict[str, Any], all
 def alias_appears(alias: str, text: str) -> bool:
     if not alias or not text:
         return False
+    # Most of the league's names are nowhere in the text: a plain look settles that (each name's pattern took far longer).
+    if alias.isascii() and text.isascii() and alias.lower() not in text.lower():
+        return False
     flags = 0 if alias.isupper() and len(alias) <= 3 else re.IGNORECASE
     return re.search(rf"(?<![A-Za-z0-9]){re.escape(alias)}(?![A-Za-z0-9])", text, flags=flags) is not None
 

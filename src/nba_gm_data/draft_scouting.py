@@ -374,7 +374,9 @@ def class_scouting(canonical: dict[str, Any], year: Any, month: int | None = Non
     archived_board = any(str(record.get("season")) == year and record.get("class_type") == ARCHIVED_PUBLIC_CLASS_TYPE
                          for record in canonical.get("draft_classes") or [])
     teams = [t["id"] for t in canonical.get("teams") or []]
-    staffs = {team_id: staff_profile(canonical, team_id) for team_id in teams}
+    # Only the scouting leads: every team's search went through the whole league's staff list.
+    leads = {"gameplay_staff_slots": [s for s in canonical.get("gameplay_staff_slots") or [] if s.get("slot") == "scouting_lead"]}
+    staffs = {team_id: staff_profile(leads, team_id) for team_id in teams}
     key = (year, class_seed, int(month), ahead, archived_board, tuple(sorted(p["id"] for p in prospects)),
            tuple((t, staff["key"], staff["talent_eval"], staff["risk_modeling"],
                   staff["international_coverage"], staff["archetype"]) for t, staff in staffs.items()))

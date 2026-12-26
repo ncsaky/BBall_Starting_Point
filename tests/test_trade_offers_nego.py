@@ -157,9 +157,8 @@ class ReadTests(Patched):
     def test_the_check_action_hides_his_numbers_and_never_writes(self):
         save = game()
         cand = candidate(deal(["u2"]))
-        with patch.object(aa, "active_canonical", return_value=self.active), \
-             patch.object(aa, "load_save", return_value=save), \
-             patch.object(aa, "ensure_league_save_defaults", side_effect=lambda s, c: s), \
+        shared = {"save": save, "active": self.active, "dashboard_active": self.active}   # what the page was drawn from
+        with patch.object(aa, "dashboard_read_context", return_value=shared), \
              patch.object(aa, "evaluate_trade", return_value=cand), \
              patch.object(aa, "enhance_trade_candidate", side_effect=lambda a, c, **kw: deepcopy(c)), \
              patch("nba_gm_data.front_office.office_hints", return_value={"lines": []}), \

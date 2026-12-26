@@ -440,20 +440,20 @@ function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
     const compared = state.freeAgentCompareIds.includes(player.id);
     const bar = (value) => `<span class="fa-rating player-rating-bar" style="${playerRatingBarStyle(value)}"><em>${draftMetric(value)}</em><i aria-hidden="true"><b style="${playerRatingBarStyle(value)}"></b></i></span>`;
     return `<tr class="${selected ? "is-selected" : ""}" data-fa-select="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-selected="${selected}">
-      ${state.freeAgentCompareMode ? `<td class="fa-col-compare"><input type="checkbox" class="free-agency-compare-checkbox" data-fa-compare="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-label="Compare ${escapeAttr(player.name)}" ${compared ? "checked" : ""} /></td>` : ""}
-      <td class="fa-col-shortlist"><button type="button" class="fa-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from" : "Add to"} shortlist: ${escapeAttr(player.name)}" title="${shortlisted ? "On your shortlist" : "Add to shortlist"}">${shortlisted ? "★" : "☆"}</button></td>
-      <th scope="row" class="fa-col-name${sorted("name")}"><span class="fa-player">${playerHeadshotMarkup(player, "roster-player-headshot") || playerHeadshotMarkup({ is_prospect: true }, "roster-player-headshot")}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" title="Open ${escapeAttr(player.name)}'s player card">${playerNameWithInjuryMarkup(player)}</button>${globalThis.PlayerFriends?.freeAgencyMark?.(player) || ""}</span></th>
-      <td class="${sorted("position").trim()}">${escapeHtml(player.position || "—")}</td>
-      <td class="${sorted("age").trim()}">${escapeHtml(Number.isFinite(Number(player.age)) ? Math.round(Number(player.age)) : "—")}</td>
-      <td class="${sorted("overall").trim()}">${bar(ratings.overall)}</td>
-      <td class="${sorted("offense").trim()}">${bar(ratings.offense ?? ratings.overall)}</td>
-      <td class="${sorted("defense").trim()}">${bar(ratings.defense)}</td>
-      <td class="${sorted("production").trim()}">${Number(player.games || 0) ? `${draftMetric(player.ppg)}/${draftMetric(player.rpg)}/${draftMetric(player.apg)}` : `<span class="fa-muted" title="No games played last season">—</span>`}</td>
-      <td class="${sorted("market").trim()}">${freeAgencyMarketCell(player)}</td>
-      <td class="${sorted("ask_millions").trim()}">${freeAgencyAskCell(player, room)}</td>
-      <td class="${sorted("can_pay").trim()}">${freeAgencyCanPayCell(player, room)}</td>
-      ${bidding ? `<td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
-      <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>` : ""}
+      ${state.freeAgentCompareMode ? `<td class="fa-cell fa-col-compare"><input type="checkbox" class="free-agency-compare-checkbox" data-fa-compare="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-label="Compare ${escapeAttr(player.name)}" ${compared ? "checked" : ""} /></td>` : ""}
+      <td class="fa-cell fa-col-shortlist"><button type="button" class="fa-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from" : "Add to"} shortlist: ${escapeAttr(player.name)}" title="${shortlisted ? "On your shortlist" : "Add to shortlist"}">${shortlisted ? "★" : "☆"}</button></td>
+      <th scope="row" class="fa-cell fa-col-name${sorted("name")}"><span class="fa-player">${playerHeadshotMarkup(player, "roster-player-headshot") || playerHeadshotMarkup({ is_prospect: true }, "roster-player-headshot")}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" title="Open ${escapeAttr(player.name)}'s player card">${playerNameWithInjuryMarkup(player)}</button>${globalThis.PlayerFriends?.freeAgencyMark?.(player) || ""}</span></th>
+      <td class="fa-cell${sorted("position")}">${escapeHtml(player.position || "—")}</td>
+      <td class="fa-cell${sorted("age")}">${escapeHtml(Number.isFinite(Number(player.age)) ? Math.round(Number(player.age)) : "—")}</td>
+      <td class="fa-cell${sorted("overall")}">${bar(ratings.overall)}</td>
+      <td class="fa-cell${sorted("offense")}">${bar(ratings.offense ?? ratings.overall)}</td>
+      <td class="fa-cell${sorted("defense")}">${bar(ratings.defense)}</td>
+      <td class="fa-cell${sorted("production")}">${Number(player.games || 0) ? `${draftMetric(player.ppg)}/${draftMetric(player.rpg)}/${draftMetric(player.apg)}` : `<span class="fa-muted" title="No games played last season">—</span>`}</td>
+      <td class="fa-cell${sorted("market")}">${freeAgencyMarketCell(player)}</td>
+      <td class="fa-cell${sorted("ask_millions")}">${freeAgencyAskCell(player, room)}</td>
+      <td class="fa-cell${sorted("can_pay")}">${freeAgencyCanPayCell(player, room)}</td>
+      ${bidding ? `<td class="fa-cell${sorted("bids")}">${freeAgencyBidsCell(player, exclusive)}</td>
+      <td class="fa-cell${sorted("interest")}">${freeAgencyMoodCell(player, exclusive)}</td>` : ""}
     </tr>${freeAgencyReadoutRow(player, columns.length)}`;
   }).join("");
   return `<table class="fa-market-table" style="min-width:${width}px" aria-label="Free agents" aria-rowcount="${rows.length}">

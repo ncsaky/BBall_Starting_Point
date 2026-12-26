@@ -127,6 +127,7 @@ from .save import (
     set_save_date_phase,
     team_cap_summary,
     team_dashboard,
+    share_trait_index,
     team_identity_report,
     team_id_to_abbrev,
     team_rotation_projection,
@@ -779,9 +780,28 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
 NO_STAFF_ACTIONS = frozenset({"player_finder"})
 
 
+# Pages that only read the save and always give the same answer until it changes: the answer is kept with the read
+# context, which is thrown away with every change of the save, so opening one again costs nothing.
+KEPT_READS = frozenset({"player_finder", "roster_cutdown", "league_leaders", "league_traits", "extension_room"})
+_KEPT_READS_LIMIT = 40
+
+
+def _kept_read(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    context = dashboard_read_context(canonical, save_path)
+    kept = context.setdefault("kept_reads", {})
+    key = (action, json.dumps(payload, sort_keys=True, default=str))
+    if key not in kept:
+        result = _dispatch_save_action(action, payload, root, canonical, save_path)
+        if save_file_revision(save_path) != context["revision"]:
+            return result
+        _cache_put(kept, key, result, _KEPT_READS_LIMIT)
+        return result
+    return kept[key]
+
+
 def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     # An unproven coach's exact ratings never leave the server (PASS83-COACH-MARKET).
-    result = _dispatch_save_action(action, payload, root, canonical, save_path)
+    result = (_kept_read if action in KEPT_READS else _dispatch_save_action)(action, payload, root, canonical, save_path)
     return result if action in NO_STAFF_ACTIONS else veil_payload(result)
 
 
@@ -1195,7 +1215,7 @@ def _dispatch_save_action(action: str, payload: dict[str, Any], root: Path, cano
         )
         return enhance_trade_finder_report(active, report, save_path)
     if action == "find_trade_for_assets":
-        active = active_canonical(canonical, save_path)
+        active = transaction_read_active(dashboard_read_context(canonical, save_path))   # a search only reads
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules
         seller = str(payload.get("seller_team") or user_team_abbrev(canonical, save_path))
         user = str(payload.get("for_team") or user_team_abbrev(canonical, save_path))
@@ -1225,8 +1245,10 @@ def _dispatch_save_action(action: str, payload: dict[str, Any], root: Path, cano
         # PASS6-NEGO: the Builder's Check is private. It writes nothing (no dealing, no bid, no standing, no counter)
         # and answers with the assistant GM's read of each computer team instead of its exact numbers
         # (trade_offers.private_read); a real offer is "make_trade_offer".
-        active = active_canonical(canonical, save_path)
-        save = ensure_league_save_defaults(load_save(save_path), canonical)
+        # It only reads, so it shares the league and the valuations the page was drawn from (2026-12-24: each check
+        # built both again).
+        context = dashboard_read_context(canonical, save_path)
+        active, save = transaction_read_active(context), context["save"]
         user_team_id = save.get("meta", {}).get("user_team_id")
         today = str(payload.get("date") or save.get("state", {}).get("current_date") or CANONICAL_START_DATE)[:10]
         if payload.get('transfers'):
@@ -1958,10 +1980,12 @@ def dashboard_snapshot_payload(
     stat = save_path.stat()
     revision = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
     team_query = str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or "GSW")
+    # Your live promises come with the page: asked for afterwards, they drew the whole of Home a second time.
+    promises = contract_promises_action(canonical, save_path, {}, prepared_save=save)
     if phase_only:
         # The offseason pages load their own data, but the depth chart's morale faces read this one (user notes,
         # 2026-12-09: "Where are the smiley faces?"); it is a lookup, about a millisecond.
-        result = {"revision": revision, "home": home, "phase_only": True,
+        result = {"revision": revision, "home": home, "contract_promises": promises, "phase_only": True,
                   "morale": morale_report(canonical, save_path, team_query, prepared_save=save, prepared_active=active)}
         context["snapshots"][cache_key] = result
         return result
@@ -2009,6 +2033,7 @@ def dashboard_snapshot_payload(
     result = {
         "revision": revision,
         "home": home,
+        "contract_promises": promises,
         "dashboard": dashboard,
         "standings": league_standings(canonical, save_path, prepared_save=save),
         "summary_leaders": dashboard_summary_leaders_payload(
@@ -3646,12 +3671,11 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
     minutes the coach's projection gives it. A team with the GM's own minutes gets them as its next game day will set
     them (save.arrivals_view: an arriving player gets the coach's minutes for him on the new roster, a player who left
     none), so the "Who plays" table and the fit map agree on a newcomer; tonight's injuries still count here."""
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
-    # "Before" and "after" are the coach's reading of the roster at the same moment (in memory; nothing is saved).
-    from .coach_view import read_current
-    if read_current(active, save, (save.get("meta") or {}).get("user_team_id")):
-        active = canonical_with_save(canonical, save)
+    # "Before" and "after" are the coach's reading of the roster at the same moment (in memory; nothing is saved): the
+    # league the same page's net ratings and fit map use, built once per save revision and not again for every trade.
+    from .trade_forecast import coach_base
+    context = dashboard_read_context(canonical, save_path)
+    active, save = coach_base(canonical, context)
     teams_by_id = {team["id"]: team for team in active.get("teams", [])}
     players_by_id = {player.get("id"): player for player in active.get("players", [])}
     moves: dict[str, str] = {}
@@ -3672,7 +3696,10 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
                 continue
             note(player.get("team_id"))
             moves[str(player_id)] = destination
-    before = team_identity_report(active, save)
+    before = context.get("trade_impact_now")
+    if before is None:
+        before = team_identity_report(active, save)
+        context["trade_impact_now"] = before
     after = before
     hypothetical = active
     after_save = save
@@ -3685,6 +3712,7 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
             {**player, "team_id": moves[player["id"]]} if player.get("id") in moves else player
             for player in active.get("players", [])
         ]
+        share_trait_index(hypothetical, active)
         # PASS 6: the GM's minutes as the next game day seeds them for the new roster (the same rule as the fit map).
         from .coach_view import forecast
         from .save import arrivals_view
@@ -4927,6 +4955,7 @@ def _fit_projection(active: dict[str, Any], save: dict[str, Any], team_id: str, 
         view_active = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
         view_active["players"] = [{**p, "team_id": moves[str(p.get("id"))]} if str(p.get("id")) in moves else p
                                   for p in active.get("players", [])]
+        share_trait_index(view_active, active)
     if view_active is not active:
         from .coach_view import forecast
         save = forecast(view_active, save, team_id)
@@ -4974,8 +5003,8 @@ def team_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payl
     """FIT-1213: a player's fit with each teammate (pair_fit.team_fit). payload: player_id, and for a trade or a signing
     `without` (players leaving) and `adding` (players joining) to read the roster after the move."""
     from .pair_fit import team_fit
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
     user_team = str(save.get("meta", {}).get("user_team_id") or "")
     team_id = user_team
     if payload.get("team"):
@@ -4999,8 +5028,8 @@ def move_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payl
     player fits once the outgoing players have left, and the fit that leaves with the outgoing players. payload:
     `without` (the GM's players leaving), `adding` (players joining)."""
     from .pair_fit import move_fit
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
     team_id = str(save.get("meta", {}).get("user_team_id") or "")
     mine = {str(p.get("id")) for p in active.get("players", []) if p.get("team_id") == team_id}
     without = [str(i) for i in payload.get("without") or [] if str(i) in mine]
@@ -5148,8 +5177,8 @@ def roster_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, pa
     players who stay); or `scan` for the Minutes chart (each player's effect if he left the rotation or joined it).
     `minutes` (optional, the GM's players only) replaces the plan's minutes, so Minutes reads the chart as it stands."""
     from . import roster_fit as RF
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
     team_id = str(save.get("meta", {}).get("user_team_id") or "")
     players = {str(p.get("id")): p for p in active.get("players", [])}
     mine = {pid for pid, p in players.items() if p.get("team_id") == team_id}
@@ -6393,12 +6422,13 @@ def contract_comparables_action(canonical: dict[str, Any], save_path: Path, payl
     return {"status": "ok", "player_id": player_id, **comparable_contracts(active, player, current, start)}
 
 
-def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], *,
+                             prepared_save: dict[str, Any] | None = None) -> dict[str, Any]:
     """Read-only: the live promises the team has made to its players, for a mark beside their names.
     {"team", "promises": {player_id: {"no_trade_until": date | None, "minutes": N | None}}}."""
     from .contract_talks import contract_promises_view
 
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     team = resolve_team(canonical, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or ""))
     from .owner import costly_favourites
     return {"team": team.get("abbrev"), "promises": contract_promises_view(save, str(team.get("id"))),
@@ -11044,6 +11074,7 @@ def dashboard_read_context(canonical: dict[str, Any], save_path: Path) -> dict[s
         save = ensure_league_save_defaults(load_save(save_path), canonical)
         carried = _talk_league_for_reads(key, save, canonical_identity)
         active = carried["base"] if carried else canonical_with_save(canonical, save)
+        active["_read_only_league"] = True   # nothing edits it in place: playoff_level keeps each team's rotation
         context = {
             "revision": revision,
             "canonical_identity": canonical_identity,

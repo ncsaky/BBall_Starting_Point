@@ -678,17 +678,16 @@ def season_end(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any
 
 
 def development_met(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> bool:
-    """A development year is met when the team's under-24 players played real minutes: at least two of them averaged
-    20 minutes or more."""
+    """A development year is met when under-24 players played real minutes for this team: at least two of them averaged
+    20 minutes or more over 30 games here (whoever they play for now; games for another team don't count)."""
     stats = save.get("player_season_stats") or {}
     from .save import canonical_with_save
     active = canonical_with_save(canonical, save)
     young = 0
     for player in active.get("players") or []:
-        if player.get("team_id") != team_id:
-            continue
         age = _age(player, _season(save))
-        row = stats.get(player.get("id")) or {}
+        season = stats.get(player.get("id")) or {}
+        row = (season.get("by_team") or {season.get("team_id"): season}).get(team_id) or {}
         games = float(row.get("games") or 0)
         if age is not None and age < 24 and games >= 30 and float(row.get("minutes") or 0) / max(1.0, games) >= 20:
             young += 1

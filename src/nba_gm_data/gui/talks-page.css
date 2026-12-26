@@ -117,7 +117,7 @@
 .tk .o3-plot .o3-q:is(.is-ask, .is-counter) > circle { fill: #f5c76a !important; stroke: #060607 !important; stroke-width: 1.5px !important; }
 .tk .o3-plot .o3-q.is-last > circle { fill: #060607 !important; stroke: #6fb1ea !important; stroke-width: 2.5px !important; }
 .tk .o3-plot .o3-q.is-draft .o3-grip { fill: #2f86c9 !important; stroke: #fff !important; stroke-width: 2px !important; }
-.tk .o3-years > button, .tk .o3-path > button { height: 28px !important; padding: 0 3px !important; color: #d3d3d9 !important; border-bottom: 2px solid transparent !important; }
+.tk .o3-years > button, .tk .o3-path > button { height: var(--o3-choice, 28px) !important; padding: 0 3px !important; color: #d3d3d9 !important; border-bottom: 2px solid transparent !important; }
 .tk :is(.o3-years, .o3-path) { display: flex !important; gap: 17px !important; }
 .tk .o3-years > button { min-width: 22px !important; text-align: center !important; }
 .tk :is(.o3-years, .o3-path) > button:not(:disabled):hover { color: #fff !important; }
@@ -139,7 +139,7 @@
 .tk .o3-total { margin-left: auto !important; } .tk .o3-byyear .o3-field { flex-wrap: nowrap !important; padding: 4px 0 !important; }
 
 /* Once figures are on the table the rows sit a little closer, so the whole form stays in view. */
-.tk:has(.o3-sides) .o3-row { min-height: 28px !important; } .tk:has(.o3-sides) .o3-row.o3-salary { padding: 4px 0 !important; } .tk:has(.o3-sides) .ct-box { height: 38px !important; } .tk:has(.o3-sides) .o3-compare { flex-basis: 108px !important; min-height: 108px !important; } .tk:has(.o3-sides) .o3-plotbox { min-height: 84px !important; } .tk:has(.o3-sides) :is(.cx-check, .o3-years > button, .o3-path > button) { height: 26px !important; }
+.tk:has(.o3-sides) .o3-row { min-height: 28px !important; } .tk:has(.o3-sides) .o3-row.o3-salary { padding: 4px 0 !important; } .tk:has(.o3-sides) .ct-box { height: 38px !important; } .tk:has(.o3-sides) .o3-compare { flex-basis: 108px !important; min-height: 108px !important; } .tk:has(.o3-sides) .o3-plotbox { min-height: 84px !important; } .tk:has(.o3-sides) .cx-check { height: 26px !important; } .tk:has(.o3-sides) :is(.o3-years, .o3-path) { --o3-choice: 26px; }
 
 /* ---- The buttons: words for the quiet moves, one white button. */
 .tk .o3-bar { flex: none !important; position: relative !important; display: flex !important; align-items: center !important; gap: 14px !important; padding-top: 10px !important; border-top: 1px solid rgba(255,255,255,.1) !important; }

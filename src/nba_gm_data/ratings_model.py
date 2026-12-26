@@ -23,6 +23,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
+from .resource_paths import game_resource_root
 from .trait_adapter import FittedAdapter, derive_traits, fit_adapter, trait_input_weights
 
 LEGACY = "legacy_traits"
@@ -544,7 +545,7 @@ _STEPS: dict[str, float] | None = None
 
 
 def _spread_table() -> dict[str, Any] | None:
-    path = Path(__file__).resolve().parents[2] / INPUT_SPREAD_FILE
+    path = game_resource_root() / INPUT_SPREAD_FILE
     try:
         return json.loads(path.read_text())
     except (OSError, ValueError):
@@ -745,7 +746,7 @@ _SCALE_MAP_CACHE: dict[str, Any] = {}
 
 def _scale_map(root: Path | None) -> dict[str, Any] | None:
     from .bbi_evidence import load_scale_map
-    base = Path(root) if root is not None else Path(__file__).resolve().parents[2]
+    base = Path(root) if root is not None else game_resource_root()
     key = str(base)
     if key not in _SCALE_MAP_CACHE:
         _SCALE_MAP_CACHE[key] = load_scale_map(base)
@@ -781,6 +782,8 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
         if definition is None:
             definition = {k: v for k, v in player.items() if k not in _ESTIMATOR_IGNORED_PLAYER_KEYS}
         key = hashlib.sha256(json.dumps([definition, traits], sort_keys=True, default=str).encode()).hexdigest()
+        if (pid, key) not in _GENERATED_CACHE and (pid, key) in _PROSPECT_LAST:
+            _GENERATED_CACHE[(pid, key)] = _PROSPECT_LAST[(pid, key)]
         if (pid, key) not in _GENERATED_CACHE:
             estimator = estimator or InputEstimator()
             estimated = estimator.estimate_player_inputs(player, traits, prospect=True).to_dict()["inputs"]
@@ -798,6 +801,10 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
 
 
 _PROSPECT_LOCK = threading.Lock()     # two careers may read the same class at once
+# The last few prospects' estimates (about 360 KB each): a draft board asks for a prospect's ratings and then for his
+# playing style, and each used to estimate him from scratch.
+_PROSPECT_LAST: dict[tuple[str, str], Any] = {}
+_PROSPECT_LAST_LIMIT = 4
 
 
 def estimate_prospect(canonical: Mapping[str, Any], context: dict[str, Any], read: Callable[[], Any]) -> Any:
@@ -815,6 +822,11 @@ def estimate_prospect(canonical: Mapping[str, Any], context: dict[str, Any], rea
             return read()
         finally:
             for pid, key in context[MODEL_KEY]["generated"].items():
+                estimated = _GENERATED_CACHE.get((pid, key))
+                if estimated is not None and (pid, key) not in _PROSPECT_LAST:
+                    while len(_PROSPECT_LAST) >= _PROSPECT_LAST_LIMIT:
+                        _PROSPECT_LAST.pop(next(iter(_PROSPECT_LAST)))
+                    _PROSPECT_LAST[(pid, key)] = estimated
                 dict.pop(_GENERATED_CACHE, (pid, key), None)
 
 

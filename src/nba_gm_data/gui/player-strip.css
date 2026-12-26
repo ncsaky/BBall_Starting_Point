@@ -207,13 +207,13 @@ button.px-gh:hover > b { text-decoration: underline !important; text-underline-o
 .px-main tbody tr:hover > *, .px-lost tbody tr:hover > * { background: rgba(255,255,255,.08) !important; }
 .px-main tr.is-career > * { border-top-color: rgba(255,255,255,.45) !important; font-weight: var(--gm-card-weight-bold) !important; }
 .px-main tr:is(.is-career, .is-versus) > * { position: sticky !important; bottom: 0 !important; background: #070708 !important; }
-.px-main tr.is-career:has(+ tr.is-versus) > * { bottom: var(--cr) !important; }
+.px-main tr.is-career.is-over-versus > * { bottom: var(--cr) !important; }
 .px-main tr.is-versus > * { border-top-color: rgba(255,255,255,.2) !important; }
 .px-main .pp-vs-mark { font-size: 11px !important; margin-right: 6px !important; }
 .px-main .pp-team img { width: 22px !important; height: 22px !important; object-fit: contain !important; display: inline-block !important; vertical-align: middle !important; filter: drop-shadow(0 0 .6px #fff) !important; cursor: pointer !important; }
 .px-main .pp-team img + img { margin-left: 4px !important; }
 .px-main .pp-team span { display: none !important; }
-.px-main .pp-team:not(:has(img)) span { display: inline !important; }
+.px-main .pp-team:not(:has(img)) .pp-team-word { display: inline !important; }
 .px-outlook > h4 { height: 28px !important; line-height: 28px !important; flex: none !important; }
 .px-outlook > .pp-outlook-body { flex: 1 1 0 !important; min-height: 0 !important; overflow: hidden !important; }
 .px-figs { position: absolute !important; right: 0 !important; top: 0 !important; height: 28px !important; display: flex !important; align-items: center !important; gap: 18px !important; font-size: 14px !important; color: #d3d3d9 !important; }
@@ -362,7 +362,7 @@ button.px-gh:hover > b { text-decoration: underline !important; text-underline-o
 }
 /* An option or a signing fits a small window whole, so its buttons never sit below the edge (the talks fit themselves:
    talks-page.css). */
-@media (max-width: 1360px), (max-height: 800px) { .px-first:not(:has(.tk)) > * { zoom: .8 !important; } }
+@media (max-width: 1360px), (max-height: 800px) { .px-first > :not(:has(.tk)) { zoom: .8 !important; } }
 /* A short window: the talks keep a workable height, and the strip moves down a little under the player bar. */
 @media (max-height: 800px) { .px-strip.px-strip { --rh: 27px; } .px-strip > .px-first:has(.tk) { min-height: 548px !important; }
   .px-college .prospect-outlook-line, .px-college > .px-legacy > .pc-plays-like { margin-top: 6px !important; } .px-college .prospect-outlook-grid > span { min-height: 66px !important; } .px-college .pc-plays-like > h4 { line-height: 27px !important; } .px-college .pb-closest-body { margin-top: 7px !important; }

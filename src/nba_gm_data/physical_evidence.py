@@ -31,6 +31,8 @@ from pathlib import Path
 from statistics import fmean, pstdev
 from typing import Any, Mapping
 
+from .resource_paths import game_resource_root
+
 COMBINE_FILE = "data/research/draft_combine_2000_2025.json"
 VERSION = "physical_evidence_v1_2026_11_19"
 SEASON_START = _dt.date(2026, 10, 21)
@@ -445,7 +447,7 @@ def apply_physical_evidence(section: dict[str, Any], root: Path, universe: Mappi
 
 
 def main() -> int:   # diagnostics: PYTHONPATH=src python -m nba_gm_data.physical_evidence
-    root = Path(__file__).resolve().parents[2]
+    root = game_resource_root()
     from .ratings_model import INPUTS_FILE
     section = json.loads((root / INPUTS_FILE).read_text())
     universe = json.loads((root / "data/canonical/universe_2026_27_offseason.json").read_text())

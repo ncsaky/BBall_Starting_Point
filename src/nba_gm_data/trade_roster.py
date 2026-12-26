@@ -53,7 +53,13 @@ def roster_projection(canonical, team_id, outgoing_ids=(), incoming_ids=()):
         return copy_plain(cache[signature])
     if forecast is None:
         from .roster_forecast import ForecastSnapshot
-        forecast = ForecastSnapshot(canonical)
+        held = canonical.get('_finder_forecast')
+        if held is not None and held.get('league') is canonical:
+            forecast = held['forecast']
+        else:
+            forecast = ForecastSnapshot(canonical)
+            if held is not None:
+                held.update(league=canonical, forecast=forecast)
     saved = {**saved, '_forecast_season_windows': forecast.season_windows}
     trial = forecast.view(canonical, roster, traits=roster_traits)
     cuts, kept = [], roster

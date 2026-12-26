@@ -28,6 +28,7 @@ def standing(view: dict[str, Any], save: dict[str, Any], team_id: str, season: s
     from .sign_and_trade import over_first_apron
     from .transactions import adds_past_apron, adds_past_hard_cap, default_transaction_model_config, \
         matching_applies, team_current_salary_total
+    # Aprons and hard caps go by the ledger's apron payroll, salary matching by the salaries (as the trade check does).
     pay = cap_ledger.team_payroll(view, save, team_id, season, today=today)
     figures = keep_both.figures(view, save, team_id, season, today)
     total = team_current_salary_total(view, team_id)
@@ -38,14 +39,15 @@ def standing(view: dict[str, Any], save: dict[str, Any], team_id: str, season: s
     small = float(cap_ledger.minimum_salary(season, 0)) + 200_000
     can = {route: cap_ledger.quote(view, save, team_id, probe, small, 1, season=season, route=route, bird=None,
                                    today=today, payroll=pay)["ok"] for route in (*EXCEPTIONS, "room_mle")}
-    can["add_salary"] = not (adds_past_apron(total, total + step, season) or adds_past_hard_cap(total, total + step, triggered))
+    apron = float(pay["apron_payroll"])
+    can["add_salary"] = not (adds_past_apron(apron, apron + step, season) or adds_past_hard_cap(apron, apron + step, triggered))
     # Matching bites when the trade ends over the tax line; taking back more than it allows adds at least its flat part,
     # so it is gone for good only when even that much would put the team over.
     plus = min(float(default_transaction_model_config()["salary_matching"]["incoming_plus"]), 5_000_000)
     can["big_return"] = not matching_applies(total + plus, season)
-    can["combine"] = total <= pay["lines"]["second_apron"]
-    can["sign_and_trade"] = not over_first_apron(float(pay["apron_payroll"]), pay["lines"])
-    return {"can": can, "hard_cap": ceiling, "apron_payroll": float(pay["apron_payroll"]),
+    can["combine"] = apron <= pay["lines"]["second_apron"]
+    can["sign_and_trade"] = not over_first_apron(apron, pay["lines"])
+    return {"can": can, "hard_cap": ceiling, "apron_payroll": apron,
             "second_apron": float(pay["lines"]["second_apron"]), "frozen_year": int(season[:4]) + 1 + YEARS_AHEAD, **{
         "tax_bill": figures["tax_bill"]}}
 
@@ -85,7 +87,8 @@ def note(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any] | None
     if cap and (not had or float(cap["amount"]) < float(had["amount"])):
         left = float(cap["amount"]) - after["apron_payroll"]
         lines.append(f"Hard cap at {cap_ledger.HARD_CAP_WORDS[cap['level']]} ({_money(float(cap['amount']))}) until "
-                     f"June 30. {_money(max(0.0, left))} left under it after this.")
+                     f"June 30. " + (f"{_money(left)} left under it after this." if left >= 0
+                                         else f"{_money(-left)} over it after this."))
     over = after["apron_payroll"] >= before["apron_payroll"] and after["apron_payroll"] > after["second_apron"]
     if over:
         # "There" needs something to point at; a line above that names the apron already does.

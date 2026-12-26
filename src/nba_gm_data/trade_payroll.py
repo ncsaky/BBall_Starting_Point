@@ -22,6 +22,7 @@ def builder_payroll(active: dict, team_id: str, players: list[dict]) -> dict:
         player["trade_pay"] = {
             "salary": tx.current_salary(contract),
             "credit": tx.package_matching_credit(active, [player]),
+            "charge": tx.player_cap_charge(active, player["id"], season),   # what the aprons and hard caps count
             "future": [tx.contract_salary_for_trade_season(contract, year) for year in future],
             # A minimum contract comes in under its own exception, so it never needs salaries added together.
             "minimum": (tx.current_salary(contract) or 0) <= minimum_salary(season, years_of_service(player, season)),
@@ -29,6 +30,9 @@ def builder_payroll(active: dict, team_id: str, players: list[dict]) -> dict:
     return {
         "season": season,
         "payroll": tx.team_current_salary_total(active, team_id),
+        # The aprons and hard caps go by this one: cap charges and qualifying offers still out (tx.team_apron_total).
+        "apron": tx.team_apron_total(active, team_id),
+        "offers": tx.offers_total(active, team_id),
         "tax": lines["tax_line"],
         "hard": lines["hard_cap"],
         "second": lines["second_apron"],

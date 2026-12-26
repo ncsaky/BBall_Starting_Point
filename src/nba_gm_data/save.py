@@ -1607,6 +1607,19 @@ def attach_trade_market(active: dict[str, Any], save: dict[str, Any]) -> None:
     active.pop('_fo_opinions', None)
 
 
+def attach_triggered_hard_caps(active: dict[str, Any], save: dict[str, Any]) -> None:
+    ledger_year = (((save.get("cap_ledger") or {}).get("seasons") or {}).get(str(active["meta"]["active_season"])) or {})
+    active['triggered_hard_caps'] = {tid: float(row["hard_cap"]["amount"]) for tid, row in ledger_year.items()
+                                     if (row or {}).get("hard_cap")}
+
+
+def attach_outstanding_offers(active: dict[str, Any], save: dict[str, Any]) -> None:
+    """Qualifying offers count against the aprons and hard caps (cap_ledger), so the trade code's check needs them
+    (transactions.team_apron_total). Read-only, and made again from the save with every rebuild and refresh."""
+    from .cap_ledger import _today, outstanding_offers
+    active['outstanding_offers'] = outstanding_offers(active, save, str(active["meta"]["active_season"]), _today(save))
+
+
 def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *,
                         include_retired: bool = False) -> dict[str, Any]:
     """Return a disposable active universe with one save's overrides applied.
@@ -1651,9 +1664,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical['team_trade_wants'] = copy_plain(save.get('team_trade_wants', {}))
     canonical['team_payroll_history'] = save.get('team_payroll_history') or {}  # read-only: repeat taxpayers (trade step 4)
     # FA-REAL slice 4: hard caps triggered this cap year (cap_ledger), for the trade code's salary check (read-only).
-    ledger_year = (((save.get("cap_ledger") or {}).get("seasons") or {}).get(str(active_season)) or {})
-    canonical['triggered_hard_caps'] = {tid: float(row["hard_cap"]["amount"]) for tid, row in ledger_year.items()
-                               if (row or {}).get("hard_cap")}
+    attach_triggered_hard_caps(canonical, save)
     from .trade_ownership import LEDGER_KEY, tenure_ledger_view
     canonical[LEDGER_KEY] = tenure_ledger_view(save)  # read-only for trade code; never written back from here
     attach_trade_market(canonical, save)
@@ -1827,6 +1838,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
         canonical["retired_players"] = []
     else:
         _set_retired_players_aside(canonical, inactive_player_ids)
+    attach_outstanding_offers(canonical, save)
     return canonical
 
 
@@ -2087,6 +2099,8 @@ def refresh_active_runtime_state(
     active_season = save_active_contract_season(save)
     active.setdefault("meta", {})["active_season"] = active_season
     active["meta"]["current_date"] = save.get("state", {}).get("current_date")
+    attach_triggered_hard_caps(active, save)
+    attach_outstanding_offers(active, save)
     active["save_team_records"] = copy_plain(save.get("team_records", {}))
     active["save_own_pick_history"] = own_first_round_slots(save)
     active["transaction_logs"] = _history_rows(save.get("transaction_logs"))
@@ -2584,7 +2598,7 @@ def advance_lifecycle_to(
     ``reuse_view``: the playoff callers, whose league is only read by the lifecycle and the game simulation, share
     one league across the day's calls while no rebuild input changes (``_AdvanceRuntimeState.keep_view``).
     """
-    root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
+    root = Path(root) if root is not None else game_resource_root()
     clock = save.setdefault("lifecycle_state", {})
     cursor = clock.setdefault("through_date", from_date or save.get("state", {}).get("current_date") or target)
     processed = set(clock.get("health_game_ids") or [])
@@ -4506,7 +4520,12 @@ def league_events_view(
             for event in save.get("league_events", [])
         }
     )
-    events = [enriched_league_event(canonical, save, event) for event in event_rows.values()]
+    rows = list(event_rows.values())
+    if kind:
+        # Filling a row in never changes its kind, so only the kinds this view lists are filled in: by season eight
+        # Home's transactions strip was copying some 6,800 rows to show 60.
+        rows = [event for event in rows if league_event_kind_matches(event, kind) or (also and event.get("kind") == also[0])]
+    events = [enriched_league_event(canonical, save, event) for event in rows]
     extra: list[dict[str, Any]] = []
     if also:
         extra = sorted((event for event in events if event.get("kind") == also[0]),
@@ -6605,7 +6624,23 @@ def season_team_ratings(canonical: dict[str, Any], save: dict[str, Any], team_id
     return (offense, defense) if valued else None
 
 
+_IDENTITY_MINUTES = ("starting_lineups", "coach_view", "minutes_rules", "rotation_overrides",
+                     "rotation_locked_player_ids", "health_states")
+
+
 def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every team's ratings. A league the app only reads keeps the last answer (Home asks three times: your team, the
+    opponent and the trends): same players, same save, and nothing that decides minutes changed in between."""
+    if not canonical.get("_read_only_league"):
+        return _team_identity_report(canonical, save)
+    minutes = pickle.dumps([save.get(key) for key in _IDENTITY_MINUTES], protocol=pickle.HIGHEST_PROTOCOL)
+    held = canonical.get("_identity_report")
+    if held is None or held[0] is not canonical.get("players") or held[1] is not save or held[2] != minutes:
+        held = canonical["_identity_report"] = (canonical.get("players"), save, minutes, _team_identity_report(canonical, save))
+    return copy_plain(held[3])
+
+
+def _team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
     teams = {team["id"]: team for team in canonical.get("teams", [])}
     players_by_team: dict[str, list[dict[str, Any]]] = {team_id: [] for team_id in teams}
     for player in canonical.get("players", []):
@@ -7263,6 +7298,19 @@ def count_award_game(totals: dict[str, Any], line: dict[str, Any], top_minutes_i
         totals[key] = int(totals.get(key) or 0) + 1
 
 
+def count_team_split(totals: dict[str, Any], line: dict[str, Any]) -> None:
+    """Games and minutes for each team, kept from a player's first game for a second one ("by_team"; everyone else's
+    whole season is with ``team_id``). Called before the game is added to the season's totals."""
+    team_id = line.get("team_id")
+    if "by_team" not in totals:
+        if not totals.get("games") or totals.get("team_id") == team_id:
+            return
+        totals["by_team"] = {totals.get("team_id"): {"games": totals["games"], "minutes": totals.get("minutes") or 0.0}}
+    split = totals["by_team"].setdefault(team_id, {"games": 0, "minutes": 0.0})
+    split["games"] += 1
+    split["minutes"] = round(split["minutes"] + float(line.get("minutes") or 0.0), 2)
+
+
 def update_player_stats(save: dict[str, Any], line: dict[str, Any], game: dict[str, Any], top_minutes_ids: set[str] | None = None,
                         *, log_ids: set[Any] | None = None) -> None:
     """log_ids: the ids already in save["player_game_logs"] (kept up to date here); gathered fresh when not given."""
@@ -7306,6 +7354,7 @@ def update_player_stats(save: dict[str, Any], line: dict[str, Any], game: dict[s
         totals["team_id"] = line.get("team_id")
         totals["team_abbrev"] = line.get("team_abbrev")
         return
+    count_team_split(totals, line)
     totals["game_ids"].append(game_id)
     totals["game_ids"] = sorted(set(totals["game_ids"]))
     totals["games"] += 1
@@ -8213,10 +8262,17 @@ def queue_ai_recommendations(
                 # the room two-team offers leave.
                 user_offers, room = user_offers[:market['offer_slots'] - 1], 1
             user_offers += absorbers[:room]
+            # The three follow-ups below (offers about players you took off the market, premium calls, call-backs) read
+            # the same league: built once, and only if one of them needs it.
+            from .transactions import with_transaction_context
+            follow_up: list[dict[str, Any]] = []
+
+            def follow_up_league() -> dict[str, Any]:
+                if not follow_up:
+                    follow_up.append(with_transaction_context(canonical))
+                return follow_up[0]
             if user_offers:
-                from .transactions import with_transaction_context
-                queue_user_trade_offers(save, user_offers, through_date,
-                                        active_fn=lambda: with_transaction_context(canonical))
+                queue_user_trade_offers(save, user_offers, through_date, active_fn=follow_up_league)
             eligible = [
                 proposal for proposal in legal_accepted
                 if not human_team_ids.intersection(trade_team_ids(proposal))
@@ -8236,16 +8292,15 @@ def queue_ai_recommendations(
             # TRADE-TALKS-2: a team that starts shopping a player calls the user about him; a team that really
             # wants a player the user took off the market may call with a premium (checked every two weeks).
             from .trade_talks import open_shopping_talks, premium_calls
-            from .transactions import with_transaction_context
             open_shopping_talks(save, through_date, {v.get('player_id'): float(v.get('player_value') or 0.0)
                                                      for v in canonical.get('player_asset_valuations') or []})
-            premium = premium_calls(lambda: with_transaction_context(canonical), save,
+            premium = premium_calls(follow_up_league, save,
                                     (save.get("meta") or {}).get("user_team_id"), through_date)
             if premium:
                 queue_user_trade_offers(save, premium, through_date)
             # TALKS-CALLBACK: a talk left waiting, or one it is thinking over, may get a call back today.
             from .trade_talks import talk_callbacks
-            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
+            talk_callbacks(follow_up_league, save, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
@@ -10815,6 +10870,17 @@ def trait_values_by_player(canonical: dict[str, Any]) -> dict[str, dict[str, flo
     return values
 
 
+def share_trait_index(view: dict[str, Any], league: dict[str, Any]) -> dict[str, Any]:
+    """Give a hypothetical league (players on new teams, the same trait rows) the real league's trait lookup and its
+    own fresh caches. Without it every rating summary in the view rescanned the whole league's trait rows, about 1,500
+    times for one trade (2026-12-24). Returns the view."""
+    if view.get("traits") is not league.get("traits"):
+        raise ValueError("share_trait_index needs a view over the same trait rows")
+    view["_allow_internal_caches"] = True
+    view["_trait_values_by_player"] = trait_values_by_player(league)
+    return view
+
+
 def players_by_id_index(canonical: dict[str, Any]) -> dict[str, dict[str, Any]]:
     cached = canonical.get("_players_by_id")
     if isinstance(cached, dict):
@@ -10908,6 +10974,17 @@ def player_display_attribute_summary(canonical: dict[str, Any], player_id: str,
     universe for a stand-alone preview context (a draft prospect), whose summary-scale numbers are converted through it.
     Outside new-ratings mode OVR/OFF/DEF keep their grade, as before."""
     from .impact_value import DISPLAY_KEYS, display_rating, player_impact
+    kept = None
+    if reference is None and canonical.get("_read_only_league"):
+        # A league the app only reads (app_actions.dashboard_read_context): Home, the leaders, the cut-off marks and
+        # each table asked for the same players again. Kept with the tables the numbers come from.
+        source = (canonical.get("players"), canonical.get("traits"), canonical.get("_ratings_model"))
+        held = canonical.get("_display_summaries")
+        if held is None or any(a is not b for a, b in zip(held[0], source)):
+            held = canonical["_display_summaries"] = (source, {})
+        kept = held[1]
+        if player_id in kept:
+            return dict(kept[player_id])
     summary = player_attribute_summary(canonical, player_id)
     shown = {key: presentation_rating_value(value) for key, value in summary.items()}
     player = players_by_id_index(canonical).get(player_id)
@@ -10921,6 +10998,8 @@ def player_display_attribute_summary(canonical: dict[str, Any], player_id: str,
             shown["playoff"] = round(playoff_level(canonical, player, shown["overall"]), 1)
     elif reference is not None:
         shown.update({key: display_rating_from_summary(reference, key, summary[key]) for key in DISPLAY_KEYS if key in summary})
+    if kept is not None:
+        kept[player_id] = dict(shown)
     return shown
 
 
@@ -14787,7 +14866,7 @@ def validate_regular_season_schedule(games: list[dict[str, Any]]) -> None:
 def generate_future_schedule(root: str | Path, season: str, start_year: int) -> dict[str, Any]:
     schedule_root = Path(root)
     if not (schedule_root / SCHEDULE_FILE).exists():
-        schedule_root = Path(__file__).resolve().parents[2]
+        schedule_root = game_resource_root()
     template_games = regular_schedule_template(schedule_root)
     matched = season_matchups(template_games, season)
     games = []

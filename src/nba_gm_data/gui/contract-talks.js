@@ -2871,6 +2871,13 @@
   }
   // Load the user's live promises once per dashboard refresh; a change repaints the lists that carry the mark.
   let promiseRun = null;
+  // The promises that came with Home's snapshot: kept without a redraw (Home is about to be drawn). True when taken.
+  function takePromises(res) {
+    if (!res?.promises) return false;
+    promiseState = res.promises;
+    favouriteState = res.owner_favourites || [];
+    return true;
+  }
   function loadPromises() {
     const st = appState();
     if (promiseRun) return promiseRun;
@@ -2959,5 +2966,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({compsMarkup, plotModel, markTip, shapeRatio, mainMove, moreItems, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, favouriteWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, payBars, columnWheel, othersMeter, infoMark});
+  globalThis.ContractTalks = Object.freeze({compsMarkup, plotModel, markTip, shapeRatio, mainMove, moreItems, worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, favouriteWarningMarkup, warningsMarkup, breakLine, loadPromises, takePromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarTable, fitCalendar, answerLine, domain, isCounterDraft, verdictOf, payrollChart, payBars, columnWheel, othersMeter, infoMark});
 })();

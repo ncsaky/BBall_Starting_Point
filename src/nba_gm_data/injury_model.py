@@ -19,8 +19,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-# The source checkout root (data/ lives here); resolved once instead of on every lookup.
-_PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+from .resource_paths import game_resource_root
+
+# Where data/ lives (the checkout, or the packaged app's game folder); resolved once instead of on every lookup.
+_PACKAGE_ROOT = game_resource_root()
 
 MODEL_FILE = "data/canonical/injury_model_v2.json"
 POSSESSIONS_PER_MINUTE = 2.1      # a player's on-court possessions per minute at a ~101-possession pace

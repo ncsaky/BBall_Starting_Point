@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Mapping
 
+from .resource_paths import game_resource_root
 from .schema import (
     CANONICAL_SEASON,
     CANONICAL_START_DATE,
@@ -1147,7 +1148,7 @@ def season_start_injuries(root: str | Path, canonical: dict[str, Any], states: l
     new injury events (the caller adds them to the save's injury events)."""
     root = Path(root)
     model = _season_start_model(str(root / SEASON_START_FILE)) or _season_start_model(
-        str(Path(__file__).resolve().parents[2] / SEASON_START_FILE))
+        str(game_resource_root() / SEASON_START_FILE))
     if not model or not games:
         return []
     from . import injury_model as im
@@ -1255,7 +1256,7 @@ OPENING_NIGHT_HISTORY_DAYS = 400     # a same-part injury in his real record thi
 
 def load_opening_night_list(root: str | Path, season: str) -> dict[str, Any] | None:
     """The real opening-night injury list for this season, when the game has one."""
-    for base in (Path(root), Path(__file__).resolve().parents[2]):
+    for base in (Path(root), game_resource_root()):
         data = _season_start_model(str(base / OPENING_NIGHT_FILE))
         if data and str(data.get("season")) == str(season):
             return data
@@ -1620,7 +1621,7 @@ def add_box_score_fatigue(canonical: dict[str, Any], states: list[dict[str, Any]
     lines = [line for line in result.get("player_lines", []) or [] if float(line.get("minutes") or 0) > 0 and line.get("player_id")]
     if not game_id or not lines:
         return 0
-    config = _box_fatigue_config(str(root or Path(__file__).resolve().parents[2]))
+    config = _box_fatigue_config(str(root or game_resource_root()))
     line_ids = {line["player_id"] for line in lines}
     players = {player["id"]: player for player in canonical.get("players", []) if player["id"] in line_ids}
     by_id = {state.get("player_id"): state for state in states}

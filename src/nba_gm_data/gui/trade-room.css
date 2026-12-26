@@ -318,7 +318,6 @@ body.unified-terminal-ui #modalRoot table.tr-table .trade-ledger-contract summar
 body.unified-terminal-ui #modalRoot table.tr-table .trade-ledger-contract summary::-webkit-details-marker { display: none; }
 body.unified-terminal-ui #modalRoot table.tr-table .trade-ledger-contract details[open] > div { display: grid; gap: 1px; padding: 3px 0 4px; font-size: 11px; color: var(--tr-muted); }
 body.unified-terminal-ui #modalRoot table.tr-table .trade-ledger-contract details[open] b { color: var(--tr-ink); font-weight: var(--gm-weight-bold) !important; }
-body.unified-terminal-ui #modalRoot table.tr-table tbody tr:has(details[open]) > :is(td, th) { vertical-align: top; padding-top: 8px !important; }
 body.unified-terminal-ui #modalRoot table.tr-table tbody tr:has(details[open]) > .trade-ledger-portrait { vertical-align: bottom !important; padding-top: 0 !important; }
 body.unified-terminal-ui #modalRoot table.tr-table .trade-ledger-route select { min-height: 22px !important; font-size: 11px !important; }
 /* Narrow lists drop the least-used columns first; Roles always stays (it carries the picks' terms too). */

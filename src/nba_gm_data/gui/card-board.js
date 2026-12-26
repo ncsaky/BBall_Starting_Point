@@ -470,6 +470,10 @@
       for (let node = element; node; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }
       return { x, y };
     };
+    // The depth chart fills its place on a page, so its size here is never used. Measured with its contents in, squeezed
+    // into the old grid before the page is arranged, it cost over half a second each time Home was drawn (2026-12-24).
+    const unmeasured = window.CardPages?.enabled?.() ? [...(board.querySelector(".season-depth-panel")?.children || [])].map((node) => [node, node.style.getPropertyValue("display"), node.style.getPropertyPriority("display")]) : [];
+    for (const [node] of unmeasured) node.style.setProperty("display", "none", "important");
     const origin = offset(board);
     const nodes = new Map();
     const measurements = [];
@@ -483,7 +487,8 @@
       const [widthFactor, heightFactor] = CARD_SIZE_FACTORS[id] || [1, 1];
       measurements.push({ id, x: position.x - origin.x, y: position.y - origin.y, width: Math.max(CARD_MIN_DEFAULT_WIDTHS[id] || 0, Math.ceil((id === "staff" ? Math.max(width, 292) : width) * widthFactor)), height: Math.ceil(height * heightFactor), sizeRevision: 1 });
     }
-    if (!nodes.size) return;
+    const showUnmeasured = () => { for (const [node, display, priority] of unmeasured) node.style.setProperty("display", display, priority); };
+    if (!nodes.size) { showUnmeasured(); return; }
     const defaults = defaultLayout(measurements);
     for (const [id, selector, title] of ASSET_CARDS) {
       const card = options.assetsRoot?.querySelector(selector);
@@ -507,6 +512,7 @@
       const teamBlockHeight = id === "team-block" ? Math.max(40, blockTable?.offsetHeight || 20 + 6 * 28) : id === "league-block" ? 24 + 20 + 6 * 28 + 2 : 0;
       defaults[id] = {x:16, y:16, width:contractTable ? contractWidth : Math.max(100,parseFloat(style.width),rosterTable ? rosterTable.scrollWidth + 24 : 0,blockTable ? blockTable.scrollWidth + 16 : 0), height:contractTable ? Math.max(40,(contractTable.tHead?.offsetHeight || 22) + contractRowsHeight + 2) : id === "roster" ? rosterContentHeight : id === "stats" ? statsContentHeight : id === "team-block" ? teamBlockHeight + 2 : Math.max(40,parseFloat(style.height),teamBlockHeight), scale:1, minScale:minimumScaleFor(id), visible:false, pinned:false, minimized:false, z:nodes.size};
     }
+    showUnmeasured();
     if (defaults["league-block"]) defaults["league-block"].width = Math.max(defaults["league-block"].width, 740);
     for (const [id, minimum] of Object.entries(CARD_MIN_DEFAULT_WIDTHS)) if (defaults[id]) defaults[id].width = Math.max(defaults[id].width, minimum);
     for (const {id, title, card, width, height, locked, measured, required, galleryVisible, sizeRevision, initialScale = 1, minScale} of options.extraCards || []) {
@@ -728,7 +734,7 @@
       // Pages mode: a floating window is a pop-up. It closes; it does not pin or shrink (user, 2026-12-07).
       const pinControl = pagesMode ? "" : `<button type="button" class="card-board-control" data-board-pin="${safeId}" aria-label="Pin ${safeTitle}" title="Pin ${safeTitle}" aria-pressed="false">${icon("pin")}</button>`;
       const minimizeControl = pagesMode ? "" : `<button type="button" class="card-board-control" data-board-minimize="${safeId}" aria-label="Minimize ${safeTitle}" title="Minimize ${safeTitle}" aria-expanded="true">${icon("minus")}</button>`;
-      frame.innerHTML = `<header class="card-board-titlebar"><button type="button" class="card-board-move" data-board-move="${safeId}" aria-label="Move ${safeTitle}" aria-keyshortcuts="Escape Shift+Escape M P Space" title="Move ${safeTitle}; Esc closes, Shift+Esc minimizes or restores; M minimizes or restores, P pins, Space expands or collapses"><span class="card-board-window-mark" aria-hidden="true"></span><span>${safeTitle}</span></button><div class="card-board-window-controls">${EXPANDABLE_CARDS.has(id) ? `<button type="button" class="card-board-control" data-board-expand="${safeId}" aria-label="Expand ${safeTitle}" title="Expand ${safeTitle}" aria-pressed="false">${icon("plus")}</button>` : ""}${pinControl}${minimizeControl}<button type="button" class="card-board-control card-board-close" data-board-close="${safeId}" aria-label="Close ${safeTitle}" title="Close ${safeTitle}">${icon("x")}</button></div><div class="card-board-actions" hidden></div></header><button type="button" class="card-board-resize-handle card-board-resize-handle--left" data-board-resize="${safeId}" data-board-resize-edge="left" aria-label="Resize ${safeTitle} from bottom left" title="Resize ${safeTitle} from bottom left"></button><button type="button" class="card-board-resize-handle card-board-resize-handle--right" data-board-resize="${safeId}" data-board-resize-edge="right" aria-label="Resize ${safeTitle} from bottom right" title="Resize ${safeTitle} from bottom right"></button>`;
+      frame.innerHTML = `<header class="card-board-titlebar"><button type="button" class="card-board-move" data-board-move="${safeId}" aria-label="Move ${safeTitle}" aria-keyshortcuts="Escape Shift+Escape M P Space" title="Move ${safeTitle}; Esc closes, Shift+Esc minimizes or restores; M minimizes or restores, P pins, Space expands or collapses"><span class="card-board-window-mark" aria-hidden="true"></span><span class="card-board-window-name">${safeTitle}</span></button><div class="card-board-window-controls">${EXPANDABLE_CARDS.has(id) ? `<button type="button" class="card-board-control" data-board-expand="${safeId}" aria-label="Expand ${safeTitle}" title="Expand ${safeTitle}" aria-pressed="false">${icon("plus")}</button>` : ""}${pinControl}${minimizeControl}<button type="button" class="card-board-control card-board-close" data-board-close="${safeId}" aria-label="Close ${safeTitle}" title="Close ${safeTitle}">${icon("x")}</button></div><div class="card-board-actions" hidden></div></header><button type="button" class="card-board-resize-handle card-board-resize-handle--left" data-board-resize="${safeId}" data-board-resize-edge="left" aria-label="Resize ${safeTitle} from bottom left" title="Resize ${safeTitle} from bottom left"></button><button type="button" class="card-board-resize-handle card-board-resize-handle--right" data-board-resize="${safeId}" data-board-resize-edge="right" aria-label="Resize ${safeTitle} from bottom right" title="Resize ${safeTitle} from bottom right"></button>`;
       if (pagesMode) plainMoveHint(frame.querySelector?.("[data-board-move]"), title || "Card");
       const body = document.createElement("div");
       body.className = `card-board-body${assets ? " assets-desktop" : ""}${card.matches("[data-assets-trade]") ? " assets-trade-tools" : ""}`;

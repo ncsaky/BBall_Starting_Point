@@ -114,6 +114,62 @@ class OwnerTests(unittest.TestCase):
         self.assertFalse(save["meta"].get("out_of_work"))
 
 
+class DevelopmentYearTests(unittest.TestCase):
+    """A development year counts the young players' games and minutes for this team only (review finding 4)."""
+    KIDS = ("kid1", "kid2")
+
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+        self.addCleanup(self._env.stop)
+
+    def play(self, save, team, games, start=0, minutes=25.0):
+        from nba_gm_data.save import update_player_stats
+        for n in range(start, start + games):
+            for pid in self.KIDS:
+                update_player_stats(save, {"player_id": pid, "player_name": pid, "team_id": team, "team_abbrev": team[-3:].upper(),
+                                           "minutes": minutes, "points": 10}, {"externalGameId": f"g{n}", "gameDate": "2026-11-01"})
+
+    def judged(self, save, team_now):
+        """The whole year-end verdict, with the two 22-year-olds on ``team_now``."""
+        plan = owner.job(save)["plans"]["2026-27"]
+        plan["options"] = [owner.make_option("develop", 25.0)]
+        plan["chosen"] = "develop"
+        canonical = {"teams": TEAMS, "players": [{"id": pid, "name": pid, "age": 22, "team_id": team_now} for pid in self.KIDS]}
+        with mock.patch("nba_gm_data.save.canonical_with_save", side_effect=lambda data, _save, **_k: data):
+            owner.season_end(canonical, save)
+        return plan["result"]["met"]
+
+    def test_minutes_played_for_another_team_do_not_count(self):
+        save = started()
+        self.play(save, "team_sac", 40)
+        self.assertFalse(self.judged(save, "team_bos"))      # traded for after the season: they never played here
+
+    def test_a_deadline_arrival_counts_only_what_he_played_here(self):
+        save = started()
+        self.play(save, "team_sac", 50)
+        self.play(save, "team_bos", 28, start=50)
+        self.assertFalse(self.judged(save, "team_bos"))
+        save = started()
+        self.play(save, "team_sac", 50, minutes=10)
+        self.play(save, "team_bos", 31, start=50)
+        self.assertTrue(self.judged(save, "team_bos"))       # 25 a game here, 16 over the whole season
+
+    def test_young_players_traded_away_later_still_count(self):
+        save = started()
+        self.play(save, "team_bos", 50)
+        self.play(save, "team_sac", 30, start=50)
+        self.assertTrue(self.judged(save, "team_sac"))
+
+    def test_a_player_who_left_and_came_back(self):
+        save = started()
+        self.play(save, "team_bos", 20)
+        self.play(save, "team_sac", 10, start=20)
+        self.play(save, "team_bos", 20, start=30)
+        self.assertTrue(self.judged(save, "team_bos"))
+        self.assertEqual({"games": 40, "minutes": 1000.0}, save["player_season_stats"]["kid1"]["by_team"]["team_bos"])
+
+
 class JobMarketTests(unittest.TestCase):
     def setUp(self):
         self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})

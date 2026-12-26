@@ -3300,7 +3300,12 @@ def ai_draft_trade_options(
         return []
     seller = team_by_id(active, seller_team_id)
     unavailable = taken_draft_prospect_ids(state)
-    seller_recs = pick_recommendations(active, seller["abbrev"], pick_id, limit=5, seed=seed, unavailable_prospect_ids=unavailable).get("recommendations") or []
+    # Up to thirty teams are asked about this one pick and nothing changes in between: the league and its draft boards
+    # are prepared once (they were checked and copied several times per team, most of a draft night's wait).
+    from .draft import held_draft_context
+    league = with_transaction_context(active)
+    board = held_draft_context(league)
+    seller_recs = pick_recommendations(board, seller["abbrev"], pick_id, limit=2, seed=seed, unavailable_prospect_ids=unavailable).get("recommendations") or []
     seller_top = float(((seller_recs[0] or {}).get("entry") or {}).get("risk_adjusted_grade") or 0.0) if seller_recs else 0.0
     seller_second = float(((seller_recs[1] or {}).get("entry") or {}).get("risk_adjusted_grade") or seller_top) if len(seller_recs) > 1 else seller_top
     seller_willingness = max(0.0, 8.0 - max(0.0, seller_top - seller_second))
@@ -3316,7 +3321,7 @@ def ai_draft_trade_options(
         lower_pick = draft_trade_lower_pick_for_buyer(active, state, buyer["id"], overall)
         if not lower_pick and overall <= 10:
             continue
-        buyer_recs = pick_recommendations(active, buyer["abbrev"], pick_id, limit=3, seed=seed, unavailable_prospect_ids=unavailable).get("recommendations") or []
+        buyer_recs = pick_recommendations(board, buyer["abbrev"], pick_id, limit=1, seed=seed, unavailable_prospect_ids=unavailable).get("recommendations") or []
         if not buyer_recs:
             continue
         buyer_grade = float(((buyer_recs[0] or {}).get("entry") or {}).get("risk_adjusted_grade") or 0.0)
@@ -3329,7 +3334,7 @@ def ai_draft_trade_options(
         if not to_assets:
             continue
         try:
-            report = evaluate_trade(active, seller["abbrev"], buyer["abbrev"], [{"kind": "pick", "value": pick_id}], to_assets, seed=seed, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE)
+            report = evaluate_trade(league, seller["abbrev"], buyer["abbrev"], [{"kind": "pick", "value": pick_id}], to_assets, seed=seed, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE, context_ready=True)
         except ValueError:
             continue
         candidate = candidate_from_evaluation(active, report)
@@ -3348,8 +3353,8 @@ def ai_draft_trade_options(
         # The target is the prospect this team would actually take here (the same choice the draft makes for a
         # team that acquires a pick), so it never trades up for one player and drafts another.
         target_entry = (buyer_recs[0] or {}).get("entry") or {}
-        target_prospect = draft_trade_target_prospect(active, state, buyer["id"], overall) or target_entry.get("prospect") or {}
-        board_rank = draft_target_board_rank(active, buyer["abbrev"], pick_id, target_prospect.get("id") or target_entry.get("prospect_id"), seed)
+        target_prospect = draft_trade_target_prospect(board, state, buyer["id"], overall) or target_entry.get("prospect") or {}
+        board_rank = draft_target_board_rank(board, buyer["abbrev"], pick_id, target_prospect.get("id") or target_entry.get("prospect_id"), seed)
         premium = draft_target_premium(active, buyer["id"], board_rank, overall)
         if board_rank >= overall:
             continue  # a team trades up only for a prospect it rates above this pick (trade 2b: one run had a team
@@ -3780,12 +3785,9 @@ def draft_target_board_rank(active: dict[str, Any], team_abbrev: str, pick_id: s
     """Where a prospect sits on the team's whole board for this draft (taken players included), 1 = its best."""
     if not prospect_id:
         return 99
-    full = pick_recommendations(active, team_abbrev, pick_id, limit=120, seed=seed).get("recommendations") or []
-    for rank, rec in enumerate(full, start=1):
-        entry = rec.get("entry") or {}
-        if ((entry.get("prospect") or {}).get("id") or entry.get("prospect_id")) == prospect_id:
-            return rank
-    return 99
+    from .draft import pick_board_order
+    order = pick_board_order(active, team_abbrev, pick_id)[:120]
+    return order.index(prospect_id) + 1 if prospect_id in order else 99
 
 
 def draft_slot_value(active: dict[str, Any], team_id: str, slot: int) -> float:
@@ -4106,6 +4108,9 @@ def refresh_live_draft_state_ownership(canonical: dict[str, Any], save: dict[str
         changed = True
         if position >= current_index:
             rechoose.append(position)
+    if rechoose:
+        # The new owners' choices read the teams' needs: worked out once here, not again for every pick that moved.
+        active = with_transaction_context(active)
     for position in rechoose:
         rechoose_pending_draft_pick(active, state, pending, position)
     return changed
@@ -7239,6 +7244,7 @@ def upgrade_free_agency_offer_after_dump_state(
 def free_agency_fallback_trade_candidates(active: dict[str, Any], save: dict[str, Any], user_team_id: str, seed: int) -> list[dict[str, Any]]:
     processed = set((save.get("free_agency_state") or {}).get("ai_fallback_trade_offer_ids") or [])
     candidates: list[dict[str, Any]] = []
+    prepared: dict[str, Any] | None = None   # one league with its trade values and lookups for every search below
     for offer in save.get("free_agent_offers", []):
         if offer.get("id") in processed or offer.get("source") != "ai" or offer.get("team_id") == user_team_id:
             continue
@@ -7252,7 +7258,10 @@ def free_agency_fallback_trade_candidates(active: dict[str, Any], save: dict[str
             continue
         seller = team_by_id(active, target.get("team_id"))
         buyer = team_by_id(active, offer.get("team_id"))
-        report = find_trade_for_assets(active, seller["abbrev"], [{"kind": "player", "value": target["name"]}], for_team=buyer["abbrev"], limit=5, seed=seed,
+        if prepared is None:
+            from .transactions import with_finder_memos
+            prepared = with_finder_memos(with_transaction_context(active))
+        report = find_trade_for_assets(prepared, seller["abbrev"], [{"kind": "player", "value": target["name"]}], for_team=buyer["abbrev"], limit=5, seed=seed,
                                        ai_buyer=True)
         accepted = next((candidate for candidate in report.get("candidates", []) if candidate.get("accepted_by_all") and candidate.get("legality", {}).get("status") == "legal"), None)
         if not accepted:

@@ -46,7 +46,8 @@ def without_player(active: dict[str, Any], player_id: str) -> dict[str, Any]:
 
     view = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
     view["players"] = [{**p, "team_id": None} if p.get("id") == player_id else p for p in active.get("players", [])]
-    return view
+    from .save import share_trait_index
+    return share_trait_index(view, active)
 
 
 def plan_for(active: dict[str, Any], save: dict[str, Any], team_id: str, head: dict[str, Any],

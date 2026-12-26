@@ -146,7 +146,7 @@ function playerHeaderFacts(detail) {
   // (same font, size, colours and row spacing), so the header reads as one piece.
   const coach = detail.inputs_profile?.coach || {};
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
-  const row = (label, value, extra = "", info = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}${info}</small><span>${value}${extra}</span></div>`;
+  const row = (label, value, extra = "", info = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}${info}</small><span class="fact-words">${value}${extra}</span></div>`;
   // Signed seasons, then any option years named in their colour (user, 2026-12-06).
   // A free agent's header says so, not the deal that ended (UI notes Dec 11).
   const contract = detail.free_agent ? row("Contract", "Free agent")

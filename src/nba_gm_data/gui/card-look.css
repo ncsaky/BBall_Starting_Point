@@ -73,7 +73,7 @@
 #modalRoot#modalRoot .modal-shell.modal-staff-room, .card-board-window:has(.coach-profile-card.is-strip) { background: rgb(9,9,11) !important; border: 0 !important; border-radius: 3px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 24px 80px rgba(0,0,0,.6) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 #modalRoot#modalRoot .modal-staff-room :is(.modal-head, .modal-body), .card-board-window:has(.coach-profile-card.is-strip) :is(.card-board-titlebar, .card-board-body) { background: none !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* The coach's name is on the card once; the window's title stays for screen readers. */
-.card-board-window:has(.coach-profile-card.is-strip) .card-board-move > span:not(.card-board-window-mark) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
+.card-board-window:has(.coach-profile-card.is-strip) .card-board-move > .card-board-window-name { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; }
 
 #modalRoot#modalRoot .modal-staff-room :is(h3, strong, em, span, button) { font-family: "Inter Tight", var(--jf-font, sans-serif) !important; font-variant-numeric: tabular-nums !important; text-shadow: none !important; letter-spacing: 0 !important; }
 #modalRoot#modalRoot .modal-staff-room .season-staff-summary strong { text-transform: none !important; font-size: 15px !important; font-weight: var(--gm-weight-regular) !important; color: #d3d3d9 !important; }

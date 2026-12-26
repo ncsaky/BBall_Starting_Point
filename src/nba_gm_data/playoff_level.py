@@ -49,10 +49,13 @@ def _root():
 def card(canonical: Mapping[str, Any], player: Mapping[str, Any]):
     """The player's Stage 2 card (the same one the game builds), or None without inputs."""
     from .stage2.cards import card_for, flat_for_player, means_for
+    from .stage2.engine import _group
     flat = flat_for_player(canonical, player)
     if not flat:
         return None
-    return card_for(player.get("id") or "", player.get("name") or "", flat, means_for(_root()))
+    # With his position group, as everyone else asks: one card is kept per player, so asked for here first without it, a
+    # big man was a wing on the fit map until the game was restarted.
+    return card_for(player.get("id") or "", player.get("name") or "", flat, means_for(_root()), _group(dict(player)))
 
 
 def _usage_power() -> float:
@@ -61,6 +64,20 @@ def _usage_power() -> float:
 
 
 def _rotation(canonical: Mapping[str, Any], team_id: Any) -> list[Mapping[str, Any]]:
+    # A league the app only reads (app_actions.dashboard_read_context) keeps each team's rotation: every player shown
+    # asked for his own team's again, a scan of the whole league each time. Kept with the player list it was read from,
+    # so a what-if league with other rosters never uses it.
+    if canonical.get("_read_only_league"):
+        kept = canonical.get("_playoff_rotations")
+        if kept is None or kept[0] is not canonical.get("players"):
+            kept = canonical["_playoff_rotations"] = (canonical.get("players"), {})
+        if team_id not in kept[1]:
+            kept[1][team_id] = _read_rotation(canonical, team_id)
+        return kept[1][team_id]
+    return _read_rotation(canonical, team_id)
+
+
+def _read_rotation(canonical: Mapping[str, Any], team_id: Any) -> list[Mapping[str, Any]]:
     return sorted((p for p in canonical.get("players", []) if p.get("team_id") == team_id and not p.get("_inactive_player")),
                   key=lambda p: (-float(p.get("minutes_projection") or 0.0), str(p.get("id"))))[:ROTATION]
 
@@ -137,7 +154,9 @@ def ai_playoff_values(canonical: dict[str, Any], on_court: Mapping[str, float], 
         for mate in _rotation(canonical, team_id):
             if mate.get("id") not in cards:
                 cards[mate.get("id")] = card(canonical, mate)
-    levels = {pid: level(on_court[pid], kept_share(canonical, p, cards), AI_BASE) for pid, p in players.items()}
+    # Each team's rotation is read once for all its players (a league-wide search per player).
+    rosters = {"players": canonical.get("players", []), "_read_only_league": True}
+    levels = {pid: level(on_court[pid], kept_share(rosters, p, cards), AI_BASE) for pid, p in players.items()}
     scale = sorted(float(v) for v in scale_values.values())
     order = sorted(levels, key=lambda pid: (levels[pid], pid))
     n, m = len(order), len(scale)

@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 from typing import Any, Mapping
 
+from .resource_paths import game_resource_root
 from .trait_adapter import LEGACY_TRAITS
 
 FIT_FILE = "data/canonical/impact_value_fit.json"
@@ -84,7 +85,7 @@ def orb_per75(rating: float) -> float:
     beyond the ends the end segments continue, so the top keeps separating and nothing is clipped)."""
     global _ORB_KNOTS
     if _ORB_KNOTS is None:
-        path = Path(__file__).resolve().parents[2] / ORB_SCALE_FILE
+        path = game_resource_root() / ORB_SCALE_FILE
         # The knots ship with the repo; a straight line through the league's typical range keeps a stripped checkout
         # working (rating 0 -> 0.3 per 75, rating 100 -> 6.5 per 75).
         _ORB_KNOTS = json.loads(path.read_text())["knots"] if path.exists() else [[0.0, 0.3], [100.0, 6.5]]
@@ -159,7 +160,7 @@ def load_fit(root: Path | None = None) -> dict[str, Any] | None:
     if root is None:
         global _DEFAULT_ROOT
         if _DEFAULT_ROOT is None:
-            _DEFAULT_ROOT = Path(__file__).resolve().parents[2]
+            _DEFAULT_ROOT = game_resource_root()
         root = _DEFAULT_ROOT
     key = str(Path(root) / FIT_FILE)
     if key not in _FIT_CACHE:

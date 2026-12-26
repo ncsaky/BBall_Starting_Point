@@ -14,6 +14,16 @@ function draftPositionGroup(position) {
   return ["PG", "SG", "G"].includes(first) ? "guard" : ["SF", "F"].includes(first) ? "wing" : ["PF", "C"].includes(first) ? "big" : "";
 }
 
+// Two prospects too close to call on the numbers the board shows: expected peak within a point, floor and ceiling
+// within two. A number missing on either side is no reason to call it close.
+function draftCloseCall(a, b) {
+  const near = (key, most) => {
+    const [one, two] = [a?.[key], b?.[key]].map((value) => value === null || value === undefined || value === "" ? NaN : Number(value));
+    return Math.abs(one - two) <= most;
+  };
+  return near("potential", 1) && near("floor", 2) && near("ceiling", 2);
+}
+
 function draftScoutLines({rows = [], picks = [], clock = 0, me = "", needs = {}, grade = 60, down = []}) {
   const sharp = grade >= 70;
   const num = (value, fallback) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) ? fallback : Number(value);
@@ -39,7 +49,8 @@ function draftScoutLines({rows = [], picks = [], clock = 0, me = "", needs = {},
       line = {pick: overall, kind, key, text: words[(count[kind] || 0) % words.length], ...extra};
     };
     if (pick.team === me && available.length) {
-      const top = available[0], next = available[1], need = needs[me];
+      const top = available[0], need = needs[me];
+      const next = draftCloseCall(top, available[1]) ? available[1] : null;
       const league = num(top.consensusRank, num(top.rank));
       // One honest doubt, and not the one already given tonight.
       const doubts = [
@@ -51,8 +62,8 @@ function draftScoutLines({rows = [], picks = [], clock = 0, me = "", needs = {},
       ].filter(([, words]) => words);
       const [kind, doubt] = doubts.find(([name]) => !doubted.has(name)) || ["", next ? `${next.name} is the other one.` : ""];
       const again = backed === String(top.id);
-      say("mine", `mine-${overall}`, [again ? `Still ${top.name} for me.` : `My pick is ${top.name}. ${doubt}`,
-        again ? `I haven't moved: ${top.name}.` : `Take ${top.name}. ${doubt}`], {prospectId: String(top.id)});
+      say("mine", `mine-${overall}`, [again ? `Still ${top.name} for me.` : `My pick is ${top.name}. ${doubt}`.trim(),
+        again ? `I haven't moved: ${top.name}.` : `Take ${top.name}. ${doubt}`.trim()], {prospectId: String(top.id)});
       if (!again) doubted.add(kind);
       backed = String(top.id);
       // Better to move down than to take him here: only when the estimate keeps him a few picks and a team will move up.
@@ -227,7 +238,8 @@ function draftOffersPanel(draft) {
     aims.players = [{value: keep.target, label: `Keep ${keep.name}`}, ...aims.players.filter((item) => item.value !== keep.target)];
   }
   const option = (item) => `<option value="${item.value}" ${Number(state.draftCall.target) === item.value ? "selected" : ""}>${escapeHtml(item.label)}</option>`;
-  const body = !held?.offers ? `<p class="draft-calling">Calling teams…</p>`
+  const body = held?.failed ? `<p>Couldn't reach the teams. <button type="button" class="ui-command" data-draft-offers-retry>Try again</button></p>`
+    : !held?.offers ? `<p class="draft-calling">Calling teams…</p>`
     : !held.offers.length ? `<p>${side === "up" ? "No team will let you in at this price." : "No team will move up for it."}</p>`
     : held.offers.map((offer) => draftOfferMarkup(draft, offer, side)).join("");
   return `<div class="draft-offers" data-draft-offers aria-live="polite">
@@ -270,6 +282,7 @@ function keepClockPickInView() {
 function queueDraftOffers(key) {
   if (state.draftOffersAsked === key || state.draftPlaybackRunning) return;
   state.draftOffersAsked = key;
+  const run = state.draftOffersRun = (state.draftOffersRun || 0) + 1;
   setTimeout(async () => {
     try {
       const answer = await action("draft_offers", {...savePayload(), team: userTeam(), seed: 7, ...draftCallPayload(state.data.draft)});
@@ -281,9 +294,19 @@ function queueDraftOffers(key) {
         document.querySelectorAll(".draft-scout").forEach((box) => { box.outerHTML = draftScoutMarkup(state.data.draft); });
       }
     } catch (error) {
+      // Only the newest search may say it failed, and only while its question is still on screen and unanswered.
+      if (state.draftOffersRun !== run) return;
       if (state.draftOffersAsked === key) state.draftOffersAsked = "";
+      if (draftCallsKey(state.data.draft) !== key || state.draftOffers?.key === key) return;
+      state.draftOffers = {key, failed: true};
+      redrawDraftOffers();
     }
   }, 0);
+}
+
+function retryDraftOffers() {
+  state.draftOffers = null;
+  redrawDraftOffers();
 }
 
 function draftOffer(id) {
@@ -326,7 +349,8 @@ if (globalThis.document?.addEventListener) {
     const target = (selector) => event.target?.closest?.(selector);
     const open = target("[data-draft-offer-open]"), accept = target("[data-draft-offer-accept]");
     const call = target("[data-draft-call]"), line = target("[data-draft-scout]"), mute = target("[data-draft-scout-mute]");
-    if (open) openDraftOffer(open.dataset.draftOfferOpen);
+    if (target("[data-draft-offers-retry]")) retryDraftOffers();
+    else if (open) openDraftOffer(open.dataset.draftOfferOpen);
     else if (accept) acceptDraftOffer(accept.dataset.draftOfferAccept);
     else if (call) {
       state.draftCall.side = state.draftCall.side === call.dataset.draftCall ? "" : call.dataset.draftCall;

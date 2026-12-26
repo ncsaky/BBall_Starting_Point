@@ -868,7 +868,8 @@ def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scal
     # An AI piece keeps the short team under the tax. A piece from the human team may take it as far as the second
     # apron: the full check still charges the team for any tax it adds, and the human team is asked, not told.
     lines = tx.cap_lines_for_season(season)
-    room = (lines['second_apron'] if human_piece else lines['tax_line']) - _season_payroll(canonical, short_id)
+    room = (lines['second_apron'] - tx.team_apron_total(canonical, short_id) if human_piece
+            else lines['tax_line'] - _season_payroll(canonical, short_id))
     options = []
     for row in tt.player_rows(canonical).values():
         third = row['team_id']

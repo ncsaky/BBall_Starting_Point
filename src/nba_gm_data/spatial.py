@@ -16,13 +16,14 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .utils import clamp, normalize_name
+from .resource_paths import game_resource_root
 from .defense import COMPONENT_VERSION, zone_defense
 from .shot_chart import combine_team_charts, fallback_chart, project_player_chart
 from .court_influence import GROUPS as PLAYMAKING_GROUPS, playmaking_by_group, team_playmaking_grade, zone_group as playmaking_group
 
 
 SPATIAL_PROFILE_VERSION = "spatial_profile_v1"
-OFFICIAL_SPATIAL_PRIORS_FILE = Path(__file__).resolve().parents[2] / "data/research/player_shot_zones_2025_26.json"
+OFFICIAL_SPATIAL_PRIORS_FILE = game_resource_root() / "data/research/player_shot_zones_2025_26.json"
 
 ZONE_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {"key": "restricted_area", "label": "Restricted area", "x": 11, "y": 50, "group": "rim"},

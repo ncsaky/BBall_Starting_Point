@@ -60,6 +60,9 @@ def with_moves(league: dict[str, Any], moved: dict[str, str], moved_picks: dict[
     if moved_picks:
         out["draft_picks"] = [{**row, "current_owner_team_id": moved_picks[row["id"]]} if row.get("id") in moved_picks
                               else row for row in league.get("draft_picks", [])]
+    if fresh:
+        from .save import share_trait_index
+        share_trait_index(out, league)
     return out
 
 

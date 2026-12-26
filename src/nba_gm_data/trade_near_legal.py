@@ -214,7 +214,8 @@ def near_legal_offers(canonical: dict[str, Any], *, user_team: dict[str, Any], s
         # The player can't be traded yet: what teams would offer once he can (the search run as if he could).
         facts = dict(canonical.get("_trade_financial_facts") or {})
         facts[("unavailable", today)] = frozenset(set(held) - lift)
-        lifted = {**canonical, "_trade_financial_facts": facts}
+        # The salary rules' kept answers go with the old list of who can't be traded.
+        lifted = {**canonical, "_trade_financial_facts": facts, "_trade_movement_classes": {}}
         try:
             raw = rerun(lifted)
         except (ValueError, KeyError):

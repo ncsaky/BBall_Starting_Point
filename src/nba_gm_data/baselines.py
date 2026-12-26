@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-DIRECTORY = Path(__file__).resolve().parents[2] / "data/canonical/baselines"
+from .resource_paths import game_resource_root
+
+DIRECTORY = game_resource_root() / "data/canonical/baselines"
 
 @lru_cache(maxsize=8)
 def _read_baseline(path: str) -> dict[str, Any]:

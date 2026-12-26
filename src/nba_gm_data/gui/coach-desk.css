@@ -68,10 +68,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 .cd-compare:hover {background:#2d4a66; text-decoration:underline;}
 .coach-profile-record {margin:0; padding:7px 10px; font-size:13px; border-top:1px solid #ffffff1f;}
 /* Keep-or-replace: the replacements table gives the fourth column (his plan, hire) room. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(1) {width:34% !important;}
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(2) {width:22% !important;}
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(3) {width:20% !important;}
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table:has(th:nth-child(4)) :is(th,td):nth-child(4) {width:24% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table.retention-market :is(th,td):nth-child(1) {width:34% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table.retention-market :is(th,td):nth-child(2) {width:22% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table.retention-market :is(th,td):nth-child(3) {width:20% !important;}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .phase-staff-retention-layout .staff-retention-market table.retention-market :is(th,td):nth-child(4) {width:24% !important;}
 .staff-retention-market .retention-actions {display:flex; justify-content:flex-end; gap:8px;}
 html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button {display:inline-block !important; padding:4px 10px !important; border:1px solid #ffffff55 !important; border-radius:7px !important; background:#203448 !important; color:#f5f8fc !important; font-weight:var(--gm-weight-semibold) !important; cursor:pointer;}
 html body.unified-terminal-ui #app#app .staff-retention-market table.retention-market.data-table .retention-actions button:hover {background:#2d4a66 !important; text-decoration:underline;}

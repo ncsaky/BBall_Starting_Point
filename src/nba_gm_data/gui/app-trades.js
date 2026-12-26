@@ -90,14 +90,22 @@ function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
   const triggered = facts ? facts.triggered : raw == null || raw > 10000 ? raw : dollars(raw);
   const after = payroll == null || out == null || back == null ? null : payroll - out + back;
   const limit = credit == null ? null : Math.max(facts?.floor ?? 7500000, credit * (facts?.multiplier ?? 1.25) + (facts?.plus ?? 5000000));
+  // The aprons and hard caps go by their own payroll: cap charges and qualifying offers still out (trade_payroll.py).
+  const charge = asset => asset.trade_pay?.charge ?? salary(asset);
+  const apron = facts?.apron ?? payroll;
+  const apronAfter = after == null ? null : apron - sum(outgoing, charge) + sum(incoming, charge);
   const players = Array.isArray(payload.players) ? payload.players.length : null;
   const moved = incoming.length - outgoing.length;
   const rosterAfter = players == null ? null : players + moved;
   const flow = {team, season, out: millions(out), incoming: millions(back), credit: millions(credit), payroll: millions(payroll),
     after: millions(after), tax: millions(tax), hard: millions(triggered == null ? hard : Math.min(triggered, hard ?? Infinity)),
-    limit: millions(limit), rosterNow: players, rosterAfter, triggered: triggered != null};
+    apronAfter: millions(apronAfter ?? apron), limit: millions(limit), rosterNow: players, rosterAfter, triggered: triggered != null};
   const result = (tone, status) => ({...flow, tone, status});
-  const gap = n => n < 50000 ? (n < 1000 ? "under $1K" : `$${Math.ceil(n / 1000)}K`) : money(millions(n));
+  // Rounded up, so doing what the line says is always enough.
+  const least = n => money(Math.ceil((n - 1) / 100000) / 10);
+  const gap = n => n < 50000 ? (n < 1000 ? "under $1K" : `$${Math.ceil(n / 1000)}K`) : least(n);
+  const offers = (line) => facts?.offers && apronAfter > line && apronAfter - facts.offers <= line
+    ? ` (its ${money(millions(facts.offers))} in qualifying offers counts: withdrawing would fix this)` : "";
   if (!sends.length && !receives.length) return result("", "");
   if (facts?.unresolved) return result("unknown", "Waived salary unresolved");
   if (after == null || credit == null || tax == null || hard == null) return result("unknown", "Salary unknown");
@@ -106,19 +114,20 @@ function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
     const need = Math.max(1, (back - (facts?.plus ?? 5000000)) / (facts?.multiplier ?? 1.25) - credit);
     return {...result("bad", `Takes back ${gap(back - limit)} too much`), fix: `${team} must send ${gap(need)} more`};
   }
-  if (facts?.second != null && after > facts.second && combinesSalaries(outgoing, incoming, facts.slack)) {
+  if (facts?.second != null && apronAfter > facts.second && combinesSalaries(outgoing, incoming, facts.slack)) {
     const need = Math.max(0, back - facts.slack);
     return {...result("bad", "Over the second apron"),
-      fix: `${team} can't add salaries together: send one player who makes at least ${money(millions(need))}, or get ${money(millions(after - facts.second))} under`};
+      fix: `${team} can't add salaries together: send one player who makes at least ${least(need)}, or get ${least(apronAfter - facts.second)} under${offers(facts.second)}`};
   }
-  if (after > hard && after > payroll + 250000) return {...result("bad", `${gap(after - hard)} over the hard cap`),
-    fix: `${team} can't take back more than it sends up here: send ${gap(after - payroll - 250000)} more, or finish ${gap(after - hard)} lower`};
-  if (triggered != null && after > triggered + 1 && after > payroll + 1) return result("bad", `${gap(after - triggered)} over the hard cap`);
+  if (apronAfter > hard && apronAfter > apron + 250000) return {...result("bad", `${gap(apronAfter - hard)} over the hard cap`),
+    fix: `${team} can't take back more than it sends up here: send ${gap(apronAfter - apron - 250000)} more, or finish ${gap(apronAfter - hard)} lower${offers(hard)}`};
+  if (triggered != null && apronAfter > triggered + 1 && apronAfter > apron + 1) return {...result("bad", `${gap(apronAfter - triggered)} over the hard cap`),
+    ...(offers(triggered) ? {fix: `${team} is over its hard cap${offers(triggered)}`} : {})};
   const reserve = facts?.reserve;
   if (reserve) {
     const fill = change => Math.max(0, reserve.places - reserve.active - change) * reserve.salary;
-    const need = after + fill(moved);
-    if (need > triggered + 1 && need > payroll + fill(0) + 1) return result("bad", "No room to fill roster");
+    const need = apronAfter + fill(moved);
+    if (need > triggered + 1 && need > apron + fill(0) + 1) return result("bad", "No room to fill roster");
   }
   for (const [i, year] of (facts?.future || []).entries()) {
     if (year.payroll == null) continue;
@@ -130,7 +139,7 @@ function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
   if (players != null && moved < 0 && rosterAfter < (facts?.minimum ?? 12)) return result("bad", `Roster drops to ${rosterAfter}`);
   if (facts?.maximum != null && moved > 0 && rosterAfter > facts.maximum) return result("bad", `Roster rises to ${rosterAfter}`);
   // Legal, and it adds salaries together: the team is hard capped at the second apron from then on. Said before the offer.
-  const caps = facts?.second != null && facts.cap != null && after > facts.cap && after <= facts.second
+  const caps = facts?.second != null && facts.cap != null && after > facts.cap && apronAfter <= facts.second
     && combinesSalaries(outgoing, incoming, 0, salary => Math.max(facts.floor, salary * facts.multiplier + facts.plus));
   return {...result("good", after <= tax ? "Under the tax" : back ? "Salaries match" : "Salary works"),
     ...(caps ? {warn: `Combining salaries hard caps ${team} at ${money(millions(facts.second))} this season`} : {})};
@@ -147,7 +156,8 @@ function tradeSalaryGauge(flow, {bars = true} = {}) {
   const line = (value, cls, label) => value === null ? "" : `<i class="tr-salary-mark ${cls}" style="left:${pct(value)}" title="${escapeAttr(`${label} ${money(value)}`)}"><span>${label}</span></i>`;
   const limitText = flow.tax !== null && after > flow.tax && flow.limit !== null ? ` · can take back up to ${money(flow.limit)}` : "";
   const detail = `Payroll ${money(flow.payroll)}${flow.after !== null && (flow.out || flow.incoming) ? ` → ${money(flow.after)}` : ""} · sends ${money(flow.out || 0)} · takes back ${money(flow.incoming || 0)}${limitText}${flow.tax !== null ? ` · tax line ${money(flow.tax)}` : ""}${flow.hard !== null ? ` · ${flow.triggered ? "its own hard cap" : "hard cap"} ${money(flow.hard)}` : ""}`;
-  const room = flow.hard === null ? "" : `${money(Math.abs(flow.hard - after))} ${after <= flow.hard ? "under" : "over"} the hard cap`;
+  const counted = flow.apronAfter ?? after;
+  const room = flow.hard === null ? "" : `${money(Math.abs(flow.hard - counted))} ${counted <= flow.hard ? "under" : "over"} the hard cap`;
   const mark = flow.tone === "good" ? "✓" : flow.tone === "bad" ? "✕" : "";
   return `<div class="tr-salary" title="${escapeAttr(detail)}">
     <div class="tr-salary-line"><span>Payroll</span><strong>${money(flow.payroll)}${flow.after !== null && (flow.out || flow.incoming) ? ` <em>→</em> ${money(flow.after)}` : ""}</strong>

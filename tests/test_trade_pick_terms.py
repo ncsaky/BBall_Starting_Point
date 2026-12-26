@@ -233,15 +233,14 @@ class TradePickTermsTests(unittest.TestCase):
                     'from_assets':[{'kind':'pick','id':'a27'}],'to_assets':[]},'evaluations':[]}
         payload={'from_team':'AAA','to_team':'BBB','from_assets':self.sides[0]['assets'],
                  'to_assets':[],'pick_rules':[self.protected],'seed':7,'seller_team':'AAA','for_team':'AAA'}
-        with patch.object(aa,'active_canonical',return_value=self.data), \
-             patch.object(aa,'load_save',return_value={'state':{'current_date':'2026-10-01'}}), \
-             patch.object(aa,'ensure_league_save_defaults',side_effect=lambda s,c:s), \
+        shared={'save':{'state':{'current_date':'2026-10-01'}},'active':self.data,'dashboard_active':self.data}
+        with patch.object(aa,'dashboard_read_context',return_value=shared), \
              patch.object(aa,'evaluate_trade',return_value=result()) as evaluate, \
              patch.object(aa,'enhance_trade_candidate',side_effect=lambda c,r,**kw:r):
             response=aa.dispatch_save_action('evaluate_trade',payload,Path('.'),self.data,Path('unused.json'))
         self.assertEqual(len(evaluate.call_args.args[0]['pick_obligations']),1)
         self.assertEqual(response['pick_obligation_terms'][0]['protected_range'],{'from':1,'through':4})
-        with patch.object(aa,'active_canonical',return_value=self.data), \
+        with patch.object(aa,'dashboard_read_context',return_value=shared), \
              patch.object(aa,'find_trade_for_assets',return_value={'candidates':[result()]}), \
              patch.object(aa,'enhance_trade_finder_report',side_effect=lambda c,r,p:r):
             response=aa.dispatch_save_action('find_trade_for_assets',{**payload,'assets':self.sides[0]['assets']},Path('.'),self.data,Path('unused.json'))

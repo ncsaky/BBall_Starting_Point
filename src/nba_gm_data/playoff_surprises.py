@@ -1,7 +1,7 @@
 """PASS15: at most one line per playoff series saying who the surprising team is doing it with.
 
-Facts from games played, never a cause. Only the lower seed can be a surprise. In this order: a top-two player who
-missed a long stretch and is back (the team much better with him), a player far above his season in the series, a
+Facts from games played, never a cause. Only the lower seed can be a surprise. In this order: a top-two player the
+team was much better with (and "he is back" when he has just returned), a player far above his season in the series, a
 trade after January 1 the team has been much better since. Nothing changes a result, a rating or a random draw."""
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ MIN_GAMES = 15          # on each side of "with / without" and "before / since"
 CLEARLY_BETTER = 0.150  # in win share (the trade)
 # A returning star needs more, so that a line appears in about one series in four (measured on ten playoffs).
 STAR_BETTER = 0.200
+# "He is back": he missed at least AWAY_GAMES in a row (about three weeks; shorter absences are everyday ones) and
+# returned within the team's last BACK_WITHIN games (about a month), or only in this series.
+AWAY_GAMES = 10
+BACK_WITHIN = 15
 # Before the lower seed has led: how far its record with him (or since the trade) must reach past the opponent's season.
 REACH = 0.05
 BREAKOUT_GAMES = 3
@@ -80,17 +84,33 @@ def _available(season: Season, team: str, pid: str, series_games: list[dict[str,
     return any(played(game["lines"].get(pid)) for game in season.teams.get(team, [])[-3:])
 
 
-def returning_star(season: Season, team: str, series_games: list[dict[str, Any]], out: set[str]):
+def just_back(games: list[dict[str, Any]], pid: str) -> bool:
+    """``games``: the team's season while he was on it, in order, for a player who is playing now."""
+    away, returned = 0, None
+    for index, game in enumerate(games):
+        if not played(game["lines"].get(pid)):
+            away += 1
+            continue
+        if away >= AWAY_GAMES:
+            returned = index
+        away = 0
+    return away >= AWAY_GAMES or (returned is not None and len(games) - returned <= BACK_WITHIN)
+
+
+def returning_star(season: Season, team: str, series_games: list[dict[str, Any]], out: set[str],
+                   trades: dict[str, str] | None = None):
+    """A top-two player the team was much better with: (player, record with, record without, just back). A player
+    traded for is judged from the trade: he did not miss the games before it."""
     ranked = sorted(((sum(map(game_score, lines)) / len(lines), pid)
                      for pid in season.roster(team) if len(lines := season.mine(pid, team)) >= MIN_GAMES), reverse=True)
     for _score, pid in ranked[:2]:
-        since = season.joined(pid, team) or ""
+        since = str((trades or {}).get(pid) or season.joined(pid, team) or "")[:10]
         games = [g for g in season.teams[team] if g["date"] >= since]
         with_him = record(g for g in games if played(g["lines"].get(pid)))
         without = record(g for g in games if not played(g["lines"].get(pid)))
         if (sum(with_him[:2]) >= MIN_GAMES and sum(without[:2]) >= MIN_GAMES
                 and with_him[2] - without[2] >= STAR_BETTER and _available(season, team, pid, series_games, out)):
-            return pid, with_him, without
+            return pid, with_him, without, just_back(games, pid)
     return None
 
 
@@ -143,10 +163,11 @@ def series_line(season: Season, series: dict[str, Any], names: dict[str, str], t
     def made(kind: str, pid: str, text: str) -> dict[str, str]:
         return {"kind": kind, "team_id": team, "player_id": pid, "text": text}
 
-    back = returning_star(season, team, games, out)
+    back = returning_star(season, team, games, out, trades)
     if back and (ahead or back[1][2] >= season.share(other) + REACH):
-        pid, (w, l, _), (wo, lo, _) = back
-        return made("returning", pid, f"{team_names[team]} went {w}-{l} with {names[pid]}, {wo}-{lo} without him. He is back.")
+        pid, (w, l, _), (wo, lo, _), returned = back
+        return made("returning", pid, f"{team_names[team]} went {w}-{l} with {names[pid]}, {wo}-{lo} without him."
+                    + (" He is back." if returned else ""))
     if ahead and len(games) >= BREAKOUT_GAMES:
         found = breakout(season, team, games)
         if found:

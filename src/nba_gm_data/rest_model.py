@@ -17,7 +17,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
 
-ARENAS_FILE = Path(__file__).resolve().parents[2] / "data" / "canonical" / "arenas.json"
+from .resource_paths import game_resource_root
+
+ARENAS_FILE = game_resource_root() / "data" / "canonical" / "arenas.json"
 EARTH_RADIUS_MILES = 3958.8
 
 

@@ -30,7 +30,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Iterable
 
-FIT_PATH = Path(__file__).resolve().parents[2] / "data/canonical/lineup_fit.json"
+from .resource_paths import game_resource_root
+
+FIT_PATH = game_resource_root() / "data/canonical/lineup_fit.json"
 
 # Game-rating definitions, chosen to agree with Basketball Index's descriptions of the same 2025-26 players
 # (non-shooter 90% possession-weighted agreement, creator 88%; see scripts/fit_lineup_fit.py).

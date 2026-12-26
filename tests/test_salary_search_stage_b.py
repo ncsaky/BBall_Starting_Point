@@ -220,12 +220,12 @@ class SalaryAwareSearchTests(unittest.TestCase):
         self.assertLessEqual(len(repairs),12)
 
     def test_fact_and_movement_tables_evict_without_changing_answers(self):
-        from nba_gm_data.trade_finance_search import financial_fact
+        from nba_gm_data.trade_finance_search import FINANCIAL_FACT_LIMIT, financial_fact
         source=tx.trade_search_context(self.basic())
         intent=TradeSearchIntent('a','b',({'kind':'player','id':'out'},),'2027-02-03',{'salary_matching':{'minimum_roster':0}})
         expected=classify_movements(source,intent,[{'kind':'player','id':'in'}])
-        for i in range(260):financial_fact(source,('probe',i),lambda:i)
-        self.assertLessEqual(len(source['_trade_financial_facts']),256)
+        for i in range(FINANCIAL_FACT_LIMIT+4):financial_fact(source,('probe',i),lambda:i)
+        self.assertLessEqual(len(source['_trade_financial_facts']),FINANCIAL_FACT_LIMIT)
         for i in range(2100):classify_movements(source,intent,[{'kind':'player','id':str(i)}])
         self.assertLessEqual(len(source['_trade_movement_classes']),2048)
         self.assertEqual(classify_movements(source,intent,[{'kind':'player','id':'in'}]),expected)

@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import leader_rule
+from .resource_paths import game_resource_root
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = game_resource_root()
 REAL_SUMMARY_PATH = ROOT / "data/canonical/real_season_summary_2025_26.json"
 LOG = logging.getLogger(__name__)
 

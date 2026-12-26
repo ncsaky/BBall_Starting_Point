@@ -29,8 +29,6 @@ from nba_gm_data.utils import clear_utility_caches
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_STAFF_SLOTS = {
     "head_coach",
-    "offensive_coordinator",
-    "defensive_coordinator",
     "development_lead",
     "performance_lead",
     "scouting_lead",

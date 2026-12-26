@@ -441,6 +441,33 @@ def team_holds(active: dict[str, Any], save: dict[str, Any], team_id: str, seaso
     return holds
 
 
+def outstanding_offers(active: dict[str, Any], save: dict[str, Any], season: str, today: str
+                       ) -> dict[str, list[dict[str, Any]]]:
+    """team_id -> its outstanding qualifying offers [{"player_id", "name", "amount"}], the money ``team_payroll`` adds to
+    apron salary: the same offers ``team_holds`` counts, for every team at once (canonical_with_save keeps them on the
+    league for the trade code, which never sees the save). Empty outside June 17 - October 20."""
+    if not offseason_window(season, today)[0]:
+        return {}
+    records = (save.get("offseason_decisions") or {}).get("qualifying_offers") or {}
+    live = {pid: qo for key, qo in records.items() if qo.get("status") == "tendered"
+            for at, _, pid in [str(key).partition(":")] if at == season}
+    if not live:
+        return {}
+    expiring = _label(season_start(season) - 1)
+    players = {p["id"]: p for p in active.get("players", []) if p.get("id") in live}
+    owners = save.get("roster_overrides") or {}
+    found: dict[str, dict[str, dict[str, Any]]] = {}
+    for right in save.get("re_signing_rights", []) or []:
+        pid, team_id = str(right.get("player_id") or ""), str(right.get("team_id") or "")
+        if (pid not in players or str(right.get("season")) != expiring or owners.get(pid, players[pid].get("team_id"))
+                or pid in renounced_ids(save, team_id, season)):
+            continue
+        qo = live[pid]
+        amount = round(float((qo.get("max_qo_amount") if qo.get("maximum") else qo.get("amount")) or 0.0))
+        found.setdefault(team_id, {})[pid] = {"player_id": pid, "name": players[pid].get("name"), "amount": amount}
+    return {team_id: list(rows.values()) for team_id, rows in found.items()}
+
+
 def unsigned_pick_holds(save: dict[str, Any], team_id: str, season: str) -> list[dict[str, Any]]:
     """First-round picks drafted but not yet signed: 120% of their scale salary (the game signs most picks on draft
     night, so this is usually empty)."""

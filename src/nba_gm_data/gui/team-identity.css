@@ -10,7 +10,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(.ti-page) .front-standings { --front-row: 20px; }
 html body #app .team-page .tp-card:has(.ti-page) .tp-staff-row { height: 27px; }
 html body #app .team-page .tp-card:has(.ti-page) .tp-staff-photo,
-html body #app .team-page .tp-card:has(.ti-page) :is(.tp-staff-photo img, .tp-staff-photo .hstaff-face) { width: 24px; height: 24px; }
+html body #app .team-page .tp-card:has(.ti-page) :is(.tp-staff-photo :is(.coach-portrait-face, .coach-portrait-silver, .coach-portrait-ink), .tp-staff-photo .hstaff-face) { width: 24px; height: 24px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .ti-page.front-block { grid-column: 2; grid-row: 4; flex: 0 0 auto; gap: 4px; overflow: hidden; }
 
 /* The header's phrases, set like the record beside them: a small label, then the bold value. */
